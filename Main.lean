@@ -9,6 +9,11 @@ def review (ids : List String) :=
 def run (input : String) : Json := Id.run do
   let .ok json := Json.parse input | return failure "invalidInput"
   if let .ok mode := json.getObjVal? "mode" then
+    if mode == .str "balances" then
+      let .ok q := fromJson? (α := CashBatch) json | return failure "invalidInput"
+      if toJson q != json || q.items.any (fun i => i.returned > i.paid) then
+        return failure "invalidCash"
+      return balances q
     if mode == .str "batch" then
       let .arr ledgers := json.getObjValD "ledgers" | return failure "invalidInput"
       if ledgers.isEmpty || json != Json.mkObj [("mode", mode), ("ledgers", .arr ledgers)] then

@@ -18,3 +18,4 @@ runs/
 *.csv
 !examples/payroll.csv
 !examples/zup-t13.csv
+!examples/fno-control.csv

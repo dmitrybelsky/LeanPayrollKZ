@@ -1,0 +1,163 @@
+from html import escape
+
+from report import amount
+from statement import STATUS, table
+
+
+def page(report):
+    status = report["status"]
+    title = "Совпали проверенные ячейки" if status == "matched" else STATUS[status]
+    parts = [
+        """<!doctype html><html lang="ru"><meta charset="utf-8">
+<title>Взаиморасчёты и ФНО 200.00</title><style>
+body{color:#15364b;background:#f4f7fa;margin:4vw;font:15px system-ui}
+h1{font-size:2rem}h2{font-size:1.16rem;margin-top:2em}
+div{overflow:auto}table{border-collapse:collapse;width:100%;background:white}
+td,th{padding:.6rem;text-align:right;white-space:nowrap;border-bottom:1px solid #dce6ed}
+td:first-child,th:first-child{text-align:left}th{background:#184764;color:white}
+strong{display:inline-block;background:#dcf2ed;padding:12px}aside{background:#ffeace;padding:15px}
+@media print{body{margin:0;font-size:9px}td,th{padding:4px}div{overflow:visible}h2{break-after:avoid}}
+</style><body><h1>Взаиморасчёты и ФНО 200.00</h1>""",
+        f"<p>{escape(report['organization'])} · на {report['asOf']} · тенге</p>",
+        f"<strong>{title} · сверено ячеек {report.get('controls', 0)}</strong>",
+    ]
+    if report["warnings"]:
+        parts.append("<aside>" + escape(", ".join(report["warnings"])) + "</aside>")
+
+    def block(label, headers, rows):
+        parts.extend(["<h2>" + escape(label) + "</h2>", table(headers, rows)])
+
+    labels = ["К выдаче", "Выдано", "Возвраты", "Задолженность", "Переплата", "Сальдо"]
+
+    def amounts(r):
+        return [amount(r[k]) for k in ("net", "paid", "returned", "due", "overpaid", "balance")]
+
+    block("Организация", labels, [amounts(report["totals"])])
+    block(
+        "По сотрудникам",
+        ["Лицо", *labels],
+        [[p, *amounts(r)] for p, r in report["byPerson"].items()],
+    )
+    for key, label in [
+        ("differences", "Расхождения с декларацией"),
+        ("adjustments", "Изменения после перерасчёта"),
+    ]:
+        rows = report.get(key)
+        if rows:
+            block(
+                label,
+                [
+                    "Квартал",
+                    "Форма / строка",
+                    "Лицо",
+                    "Кат.",
+                    "Графа",
+                    "Расчёт",
+                    "Контроль" if key == "differences" else "Было",
+                    "Δ",
+                ],
+                [
+                    [
+                        r[k] if r[k] is not None else "—"
+                        for k in (
+                            "quarter",
+                            "line",
+                            "person",
+                            "category",
+                            "slot",
+                            "calculated",
+                            "declared",
+                            "delta",
+                        )
+                    ]
+                    for r in rows
+                ],
+            )
+    block(
+        "По периодам начисления",
+        ["Лицо", "Месяц", *labels, "ИПН остаток", "ОПВ остаток"],
+        [
+            [
+                r["person"],
+                r["period"],
+                *amounts(r),
+                amount(r["ipnPending"]),
+                amount(r["opvPending"]),
+            ]
+            for r in report["accounts"]
+        ],
+    )
+    if report["cash"]:
+        block(
+            "ИПН по месяцу выплаты",
+            ["Месяц", "Удержано", "Перечислено", "Остаток", "Превышение", "25-е без переносов"],
+            [
+                [
+                    p,
+                    *[amount(b[k]) for k in ("ipn", "remitted", "outstanding", "excess")],
+                    b["nominalDeadline"],
+                ]
+                for p, b in report["cash"].items()
+            ],
+        )
+        block(
+            "Документы",
+            ["Дата", "Документ", "Вид", "Лицо", "Период", "Сумма", "Основание"],
+            [
+                [
+                    e["date"],
+                    e["id"],
+                    e["kind"],
+                    e.get("person", ""),
+                    e.get("period", e.get("month")),
+                    amount(e["amount"]),
+                    e.get("reference", ""),
+                ]
+                for e in report["journal"]
+            ],
+        )
+    if report["versions"]:
+        block(
+            "Перерасчёты",
+            ["Дата", "Документ", "Лицо", "Период", "Причина", "Δ доход", "Δ ИПН", "Δ к выдаче"],
+            [
+                [
+                    v["date"],
+                    v["id"],
+                    v["person"],
+                    c["period"],
+                    v["reason"],
+                    *[amount(c["delta"][k]) for k in ("gross", "ipn", "net")],
+                ]
+                for v in report["versions"]
+                for c in v["changes"]
+            ],
+        )
+    for f in report["forms"]:
+        block(
+            f"{f['quarter']} · приказ № {f['edition']} · на {f['through']}",
+            ["Строка", "I", "II", "III", "IV / значение"],
+            [
+                [k, *(nums if isinstance(nums, list) else ["", "", "", nums])]
+                for k, nums in sorted(f["lines"].items())
+            ],
+        )
+        if f["rounding"]:
+            block(
+                "Разница округления",
+                ["Строка", "Сумма трёх округлений минус округление суммы"],
+                sorted(f["rounding"].items()),
+            )
+        if f["persons"]:
+            block(
+                "Приложения",
+                ["Форма", "Лицо", "Категория", "Графа", "Сумма"],
+                [
+                    [r["form"], r["person"], r["category"], col, n]
+                    for r in f["persons"]
+                    for col, n in r["columns"].items()
+                ],
+            )
+    return (
+        "".join(parts) + "<p>Выборочная сверка. Отчёт не предназначен для подачи.</p></body></html>"
+    )

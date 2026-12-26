@@ -6,7 +6,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 MODULES = [f"LeanPayrollKZ/{name}.lean" for name in
-           ("Calendar", "Input", "Core", "Time", "Shifts", "Settlement", "Extensions", "Taxes", "BenefitCore",
+           ("Balances", "Calendar", "Input", "Core", "Time", "Shifts", "Settlement", "Extensions", "Taxes", "BenefitCore",
             "Average", "BenefitInput", "Benefits")] + ["LeanPayrollKZ.lean", "Main.lean"]
 CHANGES = [
     ("432500, 8500000, 35", "432500, 8500000, 45", "opvr", 1350000),
