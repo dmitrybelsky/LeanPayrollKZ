@@ -6,8 +6,10 @@ namespace Payroll
 def averagePay (earnings worked units : Nat) : Option Nat :=
   if worked == 0 then none else some (roundRatio (earnings * units) worked)
 
-def sickLimit (mrp used requested : Nat) (injury : Bool) : Nat :=
-  if injury then requested else min requested (25 * mrp - used)
+def sickCap (ym mrp : Nat) := (if ym < 202307 then 15 else 25) * mrp
+
+def sickLimit (mrp used requested : Nat) (injury : Bool) (ym : Nat := 202307) : Nat :=
+  if injury then requested else min requested (sickCap ym mrp - used)
 
 def advanceTotals (payments : List (String × Nat)) : Except String Nat :=
   let rec go (rest seen : List (String × Nat)) : Except String Nat :=
@@ -37,16 +39,19 @@ def nthWorking (date week hours n : Nat) (before : Bool) : Option Nat :=
     let dates := allDates.filter fun d =>
       (if before then decide (d < date) else decide (date < d)) &&
         decide (0 < dayNorm d week hours)
-    let ordered := if before then dates.reverse else dates
+    -- A January 2023 vacation may require a December 2022 payment.
+    -- Only the three preceding working days are available as deadline context.
+    let prior := if week == 5 then [20221230,20221229,20221228] else [20221231,20221230,20221229]
+    let ordered := if before then dates.reverse ++ prior else dates
     ordered[n - 1]?
 
-theorem sickLimit_le_requested (mrp used requested : Nat) (injury : Bool) :
-    sickLimit mrp used requested injury ≤ requested := by
+theorem sickLimit_le_requested (mrp used requested ym : Nat) (injury : Bool) :
+    sickLimit mrp used requested injury ym ≤ requested := by
   unfold sickLimit
   split <;> omega
 
-theorem sickLimit_le_cap (mrp used requested : Nat) :
-    sickLimit mrp used requested false ≤ 25 * mrp - used := by
+theorem sickLimit_le_cap (mrp used requested ym : Nat) :
+    sickLimit mrp used requested false ym ≤ sickCap ym mrp - used := by
   unfold sickLimit
   simp only [Bool.false_eq_true, ↓reduceIte]
   omega

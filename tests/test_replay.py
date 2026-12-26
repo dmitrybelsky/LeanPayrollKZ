@@ -101,6 +101,6 @@ class Replay(unittest.TestCase):
         p.update(first=20260607, last=20260630, months=[month(202606,30000000)],
                  shifts=[shift(20260608)], opening=dict(taxable=0, tax=0, basic=0, unused=0))
         data = dict(original=p, corrections=[])
-        self.assertEqual(replay(data), {"error":"historicalRulesRequired"})
+        self.assertEqual(len(replay(data)["versions"]), 1)
         p["first"] += 1
         self.assertEqual(len(replay(data)["versions"]), 1)

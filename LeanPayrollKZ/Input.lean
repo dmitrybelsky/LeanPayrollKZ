@@ -39,10 +39,18 @@ structure Rules where
 
 def rulesFor (ym : Nat) (rounded : Bool) : Rules :=
   let year := ym / 100
-  let old := year == 2026
   let version := "kz-" ++ toString year ++ (if rounded then "-v2" else "-v1")
-  ⟨version, year, if old then 432500 else 469300, if old then 8500000 else 11000000,
-   if old then 35 else 45, ym % 100 - 1, rounded⟩
+  let (mrp, mzp, opvr) := match year with
+    | 2023 => (345000, 7000000, 0)
+    | 2024 => (369200, 8500000, 15)
+    | 2025 => (393200, 8500000, 25)
+    | 2026 => (432500, 8500000, 35)
+    | 2027 => (469300, 11000000, 45)
+    | _ => (0, 0, 0) -- Rejected by all public entry points.
+  ⟨version, year, mrp, mzp, opvr, ym % 100 - 1, rounded⟩
+
+def Rules.legacy (r : Rules) : Bool := r.year < 2026
+def Rules.allowance (r : Rules) := (if r.legacy then 14 else 30) * r.mrp
 
 -- Keep the original exact-only inputs reproducible.
 def selectRules (period : String) : Except String Rules :=
@@ -57,7 +65,7 @@ def requestRules (req : Request) : Except String Rules := do
   let some year := y.toNat? | throw "unsupportedPeriod"
   let some month := m.toNat? | throw "unsupportedPeriod"
   if y.length != 4 || m.length != 2 || month < 1 || month > 12 ||
-      !(year == 2026 || year == 2027) then throw "unsupportedPeriod"
+      !supportedYear year then throw "unsupportedPeriod"
   return rulesFor (year * 100 + month) true
 
 def calendar (rules : Rules) : List Nat :=
@@ -74,7 +82,7 @@ def validate (req : Request) (r : Rules) : Except String Opening := do
   if req.deduction != "yes" && req.deduction != "no" then throw "missingApplication"
   if req.salary < r.mzp then throw "belowMinimum"
   let some prev := req.opening | throw "missingOpening"
-  if prev.basic + prev.unused > r.priorMonths * 30 * r.mrp ||
+  if prev.basic + prev.unused > r.priorMonths * r.allowance ||
      (r.priorMonths == 0 && (prev.taxable != 0 || prev.tax != 0)) then throw "invalidOpening"
   if req.days.map (·.day) != calendar r then throw "calendarMismatch"
   return prev

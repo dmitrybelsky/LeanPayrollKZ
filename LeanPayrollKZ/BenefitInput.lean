@@ -73,7 +73,7 @@ def separationDays (date : Nat) (reason : String) : Except String (List Nat) := 
     | _ => throw "terminationReview"
   let m := date / 100 % 100 - 1 + months
   let endDate := (date / 10000 + m / 12) * 10000 + (m%12+1)*100 +
-    min (date%100) (monthLengths[m%12]?.getD 0)
+    min (date%100) ((monthLengths (date / 10000 + m / 12))[m%12]?.getD 0)
   if !validDate endDate then throw "calendarExhausted"
   return allDates.filter fun d => date < d && d ≤ endDate
 where

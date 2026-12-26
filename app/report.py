@@ -37,6 +37,21 @@ def render(slip, request):
         ("СН", "sn", "НК ст. 555–558"),
         ("Затраты", "gross_plus_employer", "Начислено и четыре платежа работодателя"),
     ]
+    period = slip["period"]
+    if period < "2026-01":
+        old = {
+            "basic_deduction": ("Стандартный вычет", "НК ст. 346"),
+            "taxable": ("Облагаемый доход", "НК ст. 356"),
+            "ipn": ("ИПН", "НК ст. 320, 353"),
+            "sn": ("СН", "НК ст. 484–486, за вычетом СО"),
+        }
+        if period < "2024-01":
+            old["opvr"] = ("ОПВР", "Начало начисления с января 2024 года")
+        if period < "2023-07":
+            old["opv"] = ("ОПВ", "Закон о пенсионном обеспечении № 105-V")
+            old["so"] = ("СО", "Закон об обязательном социальном страховании № 286-VI")
+        rows = [(old[k][0], k, old[k][1]) if k in old else (label, k, basis)
+                for label, k, basis in rows]
     body = "".join(
         f"<tr><th>{label}</th><td>{amount(slip[key])}</td><td>{basis}</td></tr>"
         for label, key, basis in rows
@@ -152,6 +167,9 @@ h2{border-top:2px solid #31796b;padding-top:1em}table{border-collapse:collapse;w
 th,td{text-align:right;padding:.65em;white-space:nowrap;border-bottom:1px solid #ccd}
 td:first-child,th:first-child{text-align:left}strong{color:#126354}
 </style><h1>События и расчёты</h1><p>Казахстан · суммы в тенге · демонстрационные данные</p>"""]
+    if "historicalBenefitReview" in result.get("warnings", result.get("time", {}).get("warnings", [])):
+        rows.append("<p><strong>Расчёт за 2023 год требует сверки графика и методики "
+                    "до вступления в силу приказа № 504.</strong></p>")
     if "time" in result:
         data = data["benefits"]
         summary = result["time"]

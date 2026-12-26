@@ -66,9 +66,15 @@ def calculatePeriod (p : Period) : Except String PeriodResult := do
   let norms ← p.months.mapM (balance p dates)
   let t := totals pieces
   let closed := p.close || p.termination != 0
-  let extra := if closed then overtimeMinutes t.actual norms.sum t.special else 0
+  -- Article 75(10) applies from 8 June 2026. A period spanning the
+  -- amendment still has a single balance. Classify each piece by work date.
+  let excluded := (totals (pieces.filter (fun x => x.date ≥ 20260608))).special
+  let repeated := (p.shifts.map (fun s => s.rollbackMinutes?.getD 0)).sum
+  let extra := if closed then max repeated (overtimeMinutes t.actual norms.sum excluded) else 0
   if extra + p.priorOvertime > 7200 then throw "annualOvertimeLimit"
   let mut warnings := []
+  if p.first < 20260608 && p.untilDate ≥ 20260608 then
+    warnings := "overtimeTransitionReview" :: warnings
   if shortRest then warnings := "shortRest" :: warnings
   if extra > 120 then warnings := "dailyOvertimeReview" :: warnings
   if extra > 0 && p.months.length > 1 then warnings := "closingRateReview" :: warnings
@@ -78,10 +84,13 @@ def calculatePeriod (p : Period) : Except String PeriodResult := do
     if terms.month % 100 == 1 && terms.month != p.first / 100 then
       prev := ⟨0, 0, 0, 0⟩
     let part := totals (pieces.filter (fun x => x.date/100 == terms.month))
-    let premiumMinutes := if terms.month == p.untilDate / 100 then extra else 0
+    if terms.month < 202307 && part.actual > norm + 720 && !warnings.contains "monthlyOvertimeReview" then
+      warnings := "monthlyOvertimeReview" :: warnings
+    let premiumMinutes := (if closed && terms.month == 202402 then repeated else 0) +
+      (if terms.month == p.untilDate / 100 then extra - repeated else 0)
     let m ← payMonth p terms prev part norm premiumMinutes
-    -- Internal monthly residue is disclosed in closing, never rolled forward.
-    prev := { m.slip.closing with unused := 0 }
+    -- Carry unused allowance only under the old Code.
+    prev := carryOpening (rulesFor terms.month true) m.slip.closing
     months := m :: months
   return { toTotals := t, norm := norms.sum, closed,
            overtime := if closed then some extra else none,
@@ -139,7 +148,7 @@ def closeBenefits (c : Close) : Except String Json := do
   let times := time.months.map fun m =>
     Json.mkObj [("month",toJson m.month), ("gross",toJson m.slip.gross),
                 ("overtimePremium",toJson m.overtimePremium), ("minutes", toJson m.actual)]
-  let summary : TimeSummary := ⟨time.closed, time.overtime, time.warnings, times⟩
+  let summary : TimeSummary := ⟨time.closed, time.overtime, time.warnings ++ b.reviewFlags, times⟩
   return Json.mkObj [("time",toJson summary), ("events",toJson events), ("settlements",toJson final)]
 
 end Payroll

@@ -64,27 +64,47 @@ def payment (rules : Rules) (n d : Nat) (unit : UnitRule := .tiyn) : Except Stri
     | .medical => 100 * roundRatio n (d * 100)
     | .social => 100 * ((n + d * 100 - 1) / (d * 100))
 
+-- Under the old Code tax is rounded on each month's income. An opening
+-- aggregate can differ from 10% by up to half a tiyn per settled month.
+def validTaxOpening (r : Rules) (prev : Opening) : Bool :=
+  if r.legacy then
+    10*prev.tax ≤ prev.taxable + 5*r.priorMonths &&
+    prev.taxable ≤ 10*prev.tax + 4*r.priorMonths && prev.tax ≤ prev.taxable
+  else if r.rounded then roundRatio (annualNumerator prev.taxable r.mrp) 100 == prev.tax
+  else annualNumerator prev.taxable r.mrp == 100 * prev.tax && prev.tax % 100 == 0
+
+def carryOpening (r : Rules) (closing : Opening) : Opening :=
+  if r.legacy then closing else {closing with unused := 0}
+
 def settle (r : Rules) (prev : Opening) (period : String) (birthYear scheduled minutes gross : Nat)
     (useBasic employmentChange : Bool) : Except String Slip := do
-  if (r.rounded && prev.unused > 30*r.mrp) || prev.basic + prev.unused > r.priorMonths * 30 * r.mrp ||
+  if (r.rounded && !r.legacy && prev.unused > r.allowance) || prev.basic + prev.unused > r.priorMonths * r.allowance ||
       (r.priorMonths == 0 && (prev.taxable != 0 || prev.tax != 0)) ||
-      (if r.rounded then roundRatio (annualNumerator prev.taxable r.mrp) 100 != prev.tax
-       else annualNumerator prev.taxable r.mrp != 100 * prev.tax || prev.tax % 100 != 0) then
-    throw "invalidOpening"
-  if prev.unused > 0 then throw "K12"
+      !validTaxOpening r prev then throw "invalidOpening"
+  if !r.legacy && prev.unused > 0 then throw "K12"
+  let healthCap := (if r.legacy then 10 else 20)*r.mzp
+  let employerCap := (if r.legacy then 10 else 40)*r.mzp
   let opv ← payment r (capBase gross (50*r.mzp) * 10) 100
-  let vosms ← payment r (capBase gross (20*r.mzp) * 2) 100 .medical
+  let vosms ← payment r (capBase gross healthCap * 2) 100 .medical
   let income := gross - opv - vosms
-  let available := if useBasic then min (30*r.mrp) (360*r.mrp - prev.basic) else 0
+  let available := min (12*r.allowance - prev.basic)
+    (prev.unused + if useBasic then r.allowance else 0)
   let basic := min available income
   let taxable := income - basic
   let ytd := prev.taxable + taxable
-  let tax ← payment r (annualNumerator ytd r.mrp) 100
+  let tax ← if r.legacy then do
+      pure (prev.tax + (← payment r taxable 10))
+    else payment r (annualNumerator ytd r.mrp) 100
   let ipn := (tax : Int) - prev.tax
   let opvr ← payment r (opvrBase gross r.mzp birthYear * r.opvrPermille) 1000
-  let oosms ← payment r (capBase gross (40*r.mzp) * 3) 100 .medical
-  let so ← payment r (socialBase (gross - opv) r.mzp * 5) 100 .social
-  let sn ← payment r (snBase income r.mrp employmentChange * 6) 100
+  let oosms ← payment r (capBase gross employerCap * 3) 100 .medical
+  let soRate := if r.year < 2025 then 35 else 50
+  let so ← payment r (socialBase (gross - opv) r.mzp * soRate) 1000 .social
+  let sn ← if r.legacy then do
+      let rate := if r.year < 2025 then 95 else 110
+      let accrued ← payment r (snBase income r.mrp false * rate) 1000
+      pure (accrued - so)
+    else payment r (snBase income r.mrp employmentChange * 6) 100
   let closing : Opening := ⟨ytd, tax, prev.basic + basic, available - basic⟩
   return ⟨period, r.version, scheduled, minutes, gross, opv, vosms, basic, taxable,
     ipn, netPay gross opv vosms ipn, opvr, oosms, so, sn,

@@ -3,41 +3,50 @@ import Lean.Data.Json
 namespace Payroll
 open Lean
 
--- Both supported civil years have 365 days. January 1 = Thu and Fri.
-def monthLengths : List Nat := [31,28,31,30,31,30,31,31,30,31,30,31]
+def supportedYear (y : Nat) : Bool := 2023 ≤ y && y ≤ 2027
+
+-- 2024 is the sole leap year of this versioned range.
+def monthLengths (y : Nat) : List Nat :=
+  [31, if y == 2024 then 29 else 28,31,30,31,30,31,31,30,31,30,31]
 
 def validDate (d : Nat) : Bool :=
   let m := d / 100 % 100
   let n := d % 100
-  (d / 10000 == 2026 || d / 10000 == 2027) && m ≥ 1 && m ≤ 12 &&
-    n ≥ 1 && n ≤ monthLengths[m-1]?.getD 0
+  supportedYear (d / 10000) && m ≥ 1 && m ≤ 12 &&
+    n ≥ 1 && n ≤ (monthLengths (d / 10000))[m-1]?.getD 0
 
+-- Index into allDates, starting on Sunday, 1 January 2023.
 def ordinal (d : Nat) : Nat :=
-  (d / 10000 - 2026) * 365 + (monthLengths.take (d / 100 % 100 - 1)).sum + d % 100 - 1
+  let y := d / 10000
+  (y - 2023) * 365 + (if y > 2024 then 1 else 0) +
+    ((monthLengths y).take (d / 100 % 100 - 1)).sum + d % 100 - 1
 
 def yearDates (y : Nat) : List Nat :=
   (List.range 12).flatMap fun i =>
-    (List.range (monthLengths[i]?.getD 0)).map fun j => y*10000 + (i+1)*100 + j+1
+    (List.range ((monthLengths y)[i]?.getD 0)).map fun j => y*10000 + (i+1)*100 + j+1
 
-def allDates := yearDates 2026 ++ yearDates 2027
+def allDates := [2023, 2024, 2025, 2026, 2027].flatMap yearDates
 
 def holiday (d : Nat) : Bool :=
   [101,102,308,321,322,323,501,507,509,706,1025,1216].contains (d % 10000) ||
-  d == 20270315
+  (d < 20260101 && d % 10000 == 830) || d == 20270315
 
 def mandatoryOff (d : Nat) : Bool :=
-  d % 10000 == 107 || d == 20260527 || d == 20270516
+  d % 10000 == 107 || [20230628,20240616,20250606,20260527,20270516].contains d
 
 def transferred (d week : Nat) : Bool :=
-  [20260309,20260324,20261026,20270324,20270510].contains d ||
-    (week == 5 && [20260325,20260511,20270104,20270503,20270705,20271217].contains d)
+  [20230103,20230508,20250103,20250324,20250707,
+   20260309,20260324,20261026,20270324,20270510].contains d ||
+    (week == 5 && [20230707,20231218,20240325,20240508,20240708,
+      20250310,20250325,20250901,20251027,20260325,20260511,20270104,20270503,20270705,20271217].contains d)
 
 def validSchedule (week hours : Nat) : Bool :=
   (week == 5 || week == 6) && (hours == 36 || hours == 40)
 
 def dayNorm (date week hours : Nat) : Nat :=
-  let wd := (ordinal date + 3) % 7
-  let movedWork := week == 5 && (date == 20270703 || date == 20271211)
+  let wd := (ordinal date + 6) % 7
+  let movedWork := date == 20250105 ||
+    (week == 5 && [20230701,20240504,20270703,20271211].contains date)
   if !validDate date || !validSchedule week hours || holiday date || mandatoryOff date ||
       transferred date week || (wd ≥ week && !movedWork) then 0
   else if week == 5 then hours * 12
@@ -62,7 +71,7 @@ structure CalendarDay where
   deriving ToJson
 
 def calendarJson (q : CalendarQuery) : Except String Json := do
-  if !validSchedule q.week q.hours || !(q.year == 2026 || q.year == 2027) then
+  if !validSchedule q.week q.hours || !supportedYear q.year then
     throw "invalidCalendar"
   let rows : List CalendarDay := (yearDates q.year).map fun d =>
     ⟨d, dayNorm d q.week q.hours, holiday d, mandatoryOff d⟩

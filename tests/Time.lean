@@ -50,3 +50,24 @@ open Payroll
 #guard [0,1,100,101].map (fun n => (payment (rulesFor 202612 true) n 1 .social).toOption)
   == [some 0, some 100, some 100, some 200]
 #guard (payment (rulesFor 202612 true) 1 2).toOption == some 1
+
+#guard ordinal 20230101 == 0
+#guard ordinal 20240301 == ordinal 20240228 + 2
+#guard ordinal 20250101 == 731
+#guard dayNorm 20240229 5 40 == 480
+#guard dayNorm 20230229 5 40 == 0
+#guard dayNorm 20230701 5 40 == 480
+#guard dayNorm 20230707 5 40 == 0
+#guard dayNorm 20230707 6 40 == 420
+#guard dayNorm 20240504 5 40 == 480
+#guard dayNorm 20240508 5 40 == 0
+#guard dayNorm 20240508 6 40 == 420
+#guard dayNorm 20240617 5 40 == 480
+#guard mandatoryOff 20240616
+#guard dayNorm 20250103 6 40 == 0
+#guard dayNorm 20250105 6 40 == 420
+#guard dayNorm 20250105 5 40 == 480
+#guard dayNorm 20250901 5 40 == 0
+#guard dayNorm 20250901 6 40 == 420
+#guard holiday 20250830
+#guard !holiday 20260830

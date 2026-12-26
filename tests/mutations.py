@@ -9,9 +9,9 @@ MODULES = [f"LeanPayrollKZ/{name}.lean" for name in
            ("Calendar", "Input", "Core", "Time", "Shifts", "Settlement", "BenefitCore",
             "Average", "BenefitInput", "Benefits")] + ["LeanPayrollKZ.lean", "Main.lean"]
 CHANGES = [
-    ("if old then 35", "if old then 45", "opvr", 1350000),
+    ("432500, 8500000, 35", "432500, 8500000, 45", "opvr", 1350000),
     ("1025,1216]", "1025,1217]", "error", "calendarMismatch"),
-    ("(20*r.mzp) * 2", "(20*r.mzp) * 3", "vosms", 900000),
+    ("healthCap * 2", "healthCap * 3", "vosms", 900000),
 ]
 
 
@@ -21,7 +21,8 @@ def check_benefits(work):
     guards = (ROOT / "tests/Benefits.lean").read_text().removeprefix("import LeanPayrollKZ")
     path = Path(work) / "BenefitVariant.lean"
     changes = [
-        ("min requested (25 * mrp - used)", "min requested (24 * mrp - used)"),
+        ("then 15 else 25", "then 15 else 24"),
+        ("ym < 202307", "ym < 202306"),
         ("decide (start ≤ d) && !holiday d", "decide (start ≤ d)"),
         ("then go tail seen", "then go tail ((id, amount) :: seen)"),
     ]
@@ -47,7 +48,7 @@ def main():
         check_benefits(temp)
         path = Path(temp) / "Variant.lean"
 
-        def run(text):
+        def run(text, data=data):
             path.write_text(text)
             proc = subprocess.run(["lean", "--run", path], input=data, text=True,
                                   capture_output=True, check=True, timeout=60)
@@ -61,6 +62,19 @@ def main():
                 raise ValueError(old)
             changed = run(source.replace(old, new))
             if changed.get(key) != expected or baseline.get(key) == expected:
+                raise RuntimeError(changed)
+            print(f"Detected {old} -> {new} ({key})")
+
+        historical = (ROOT / "examples/2023-01.json").read_text()
+        original = run(source, historical)
+        for old, new, key, expected in [
+            ("then 14 else 30", "then 30 else 30", "net", 24795000),
+            ("pure (accrued - so)", "pure accrued", "sn", 2508000),
+        ]:
+            if source.count(old) != 1:
+                raise ValueError(old)
+            changed = run(source.replace(old, new), historical)
+            if changed.get(key) != expected or original.get(key) == expected:
                 raise RuntimeError(changed)
             print(f"Detected {old} -> {new} ({key})")
 

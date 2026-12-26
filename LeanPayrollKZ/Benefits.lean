@@ -46,7 +46,7 @@ def Benefits.validate (b : Benefits) : Except String (List Nat) := do
   if !distinctKeys (b.events.map Event.key) then throw "duplicateEvent"
   if b.events.map Event.date != (b.events.map Event.date).mergeSort then throw "eventOrder"
   if !distinctKeys (b.used.map Prod.fst) || b.used.any (fun (ym,amount) =>
-      !validDate (ym*100+1) || amount > 25*(rulesFor ym true).mrp) then throw "invalidUsed"
+      !validDate (ym*100+1) || amount > sickCap ym (rulesFor ym true).mrp) then throw "invalidUsed"
   if !distinctKeys b.absences || b.absences.any (!validDate ·) then throw "invalidAbsence"
   let mut vacation := []
   let mut sick := []
@@ -112,11 +112,12 @@ def sickLines (b : Benefits) (a : Average) (ds : List Nat) (injury : Bool)
     let counted := ((priorMinutes.filter (fun x => x.1 == ym)).map Prod.snd).sum
     let units := if b.basis == "day" then
         (dates.filter fun d => dayNorm d b.week b.hours > 0).length
-      else min (monthNorm ym b.week b.hours - counted)
-        ((missed.filter (fun x => dates.contains x.1)).map Prod.snd).sum
+      else
+        let roster := ((missed.filter (fun x => dates.contains x.1)).map Prod.snd).sum
+        if ym < 202401 then roster else min (monthNorm ym b.week b.hours - counted) roster
     let requested := paidFor a units
     let prior := ((used.filter (fun x => x.1 == ym)).map Prod.snd).sum
-    let amount := sickLimit (rulesFor ym true).mrp prior requested injury
+    let amount := sickLimit (rulesFor ym true).mrp prior requested injury ym
     let line : BenefitLine := ⟨ym, units, requested, amount⟩
     lines := line :: lines
   return lines.reverse
@@ -195,8 +196,15 @@ def settlements (b : Benefits) (events : List EventResult) : Except String (List
     let balance := balanceDue slip.net.toNat paid
     let pay : PayResult := ⟨slip, benefits, paid, balance.toNat, (-balance).toNat⟩
     result := pay :: result
-    opening := {slip.closing with unused := 0}
+    opening := carryOpening r slip.closing
   return result.reverse
+
+-- The specific summed-time formulas and termination rule were inserted
+-- by Order 504. Earlier roster-based estimates require confirmation.
+def Benefits.reviewFlags (b : Benefits) : List String :=
+  if b.events.any (fun e => e.date < 20240101 &&
+      (b.basis == "summed" || match e with | .termination .. => true | _ => false))
+  then ["historicalBenefitReview"] else []
 
 def runBenefits (b : Benefits) : Except String Json := do
   let events ← eventResults b
@@ -204,6 +212,7 @@ def runBenefits (b : Benefits) : Except String Json := do
   let rows := payments.map fun payment =>
     let slip := (toJson payment.slip).setObjVal! "worked_minutes" .null
     (toJson payment).setObjVal! "slip" (slip.setObjVal! "scheduled_minutes" .null)
-  return Json.mkObj [("events", toJson events), ("settlements", toJson rows)]
+  let result := Json.mkObj [("events", toJson events), ("settlements", toJson rows)]
+  return if b.reviewFlags.isEmpty then result else result.setObjVal! "warnings" (toJson b.reviewFlags)
 
 end Payroll

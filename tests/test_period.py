@@ -62,7 +62,7 @@ class Calendar(unittest.TestCase):
                     self.assertEqual(sum(cal["monthlyMinutes"]), cal["minutes"])
 
     def test_invalid_calendar(self):
-        for args in [(2025,), (2027, 7), (2026, 5, 37)]:
+        for args in [(2022,), (2028,), (2027, 7), (2026, 5, 37)]:
             self.assertEqual(calendar(*args), {"error": "invalidCalendar"})
 
 
@@ -117,7 +117,7 @@ class Period(unittest.TestCase):
             (dict(shifts=[shift(20261231, 1320, 1800, []), shift(20270101, 359, 500, [])]), "overlap"),
             (dict(shifts=[shift(20261201, 540, 900, [[600, 700], [650, 680]])]), "invalidBreak"),
             (dict(shifts=[shift(20261232)]), "invalidShift"),
-            (dict(first=20260607), "historicalRulesRequired"),
+            (dict(first=20221231), "invalidPeriod"),
             (dict(confirmed=False), "unconfirmed"),
             (dict(months=[]), "monthMismatch"),
             (dict(disputes=["K15"]), "reviewRequired"),
@@ -166,8 +166,8 @@ class Period(unittest.TestCase):
         ref["months"][0] = month(202612, data["salary"], "yes")
         self.assertEqual(compute(data), compute(ref)["months"][0]["slip"])
 
-    def test_all_24_salaried_months(self):
-        for y in (2026, 2027):
+    def test_all_60_salaried_months(self):
+        for y in range(2023, 2028):
             rows = calendar(y)["days"]
             for m in range(1, 13):
                 data = facts("2027-01")
