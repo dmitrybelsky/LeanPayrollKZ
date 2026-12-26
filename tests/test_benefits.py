@@ -217,3 +217,66 @@ class AdvancePlan(unittest.TestCase):
         p = dict(mode="advance", approvedNet=10000000, paid=[], confirmed=True)
         for rule in [dict(percent=10001),dict(fixed=10000001),dict(worked=dict(actual=1,scheduled=0))]:
             self.assertEqual(compute(dict(p,rule=rule)),{"error":"invalidAdvanceRule"})
+
+
+class Regression(unittest.TestCase):
+    def test_separate_sick_documents_share_balance(self):
+        dates=[20261200+i for i in range(1,21)]
+        p=request(sick(20261201,10,"a",[[d,720] for d in dates[:10]]),
+                  sick(20261211,10,"b",[[d,720] for d in dates[10:]]))
+        p.update(basis="summed",history=[row(202611,960000,9600,9600)])
+        r=compute(p)
+        self.assertEqual(sum(e["gross"] for e in r["events"]),1056000)
+
+    def test_annual_payment_cutoff_and_partial_quarter(self):
+        p=request(avg())
+        p.update(history=[row(202611,10000000,10,20)],
+                 bonuses=[dict(id="B",kind="quarter",first=202609,paid=202611,amount=9000000)])
+        self.assertEqual(compute(p)["events"][0]["average"]["rate"],1150000)
+        p["bonuses"]=[dict(id="B",kind="annual",first=202512,paid=202612,amount=12000000)]
+        self.assertEqual(compute(p)["events"][0]["average"]["rate"],1000000)
+
+    def test_history_24_months_without_earnings(self):
+        p=request(avg())
+        p.update(hired=202412,history=[row(y*100+m,0,0)
+                 for y in (2024,2025,2026) for m in range(1,13) if 202412<=y*100+m<202612])
+        self.assertEqual(compute(p)["events"][0]["average"]["source"],"salary")
+
+    def test_no_implicit_net_or_double_advance(self):
+        p=request(term(reason="reduction"))
+        self.assertEqual(compute(p)["settlements"],[])
+        p["account"]=account()
+        self.assertEqual(compute(p),{"error":"specialTaxReview"})
+
+    def test_advance_identifier_whitespace(self):
+        p = request(avg())
+        p["account"]=account()
+        p["account"]["months"][0]["advances"]=[["P1",1000000],[" P1 ",1000000]]
+        self.assertEqual(compute(p).get("error"),"invalidAdvance")
+
+    def test_review_monthly_bonus_and_missing_pay(self):
+        p=request(avg())
+        p["bonuses"]=[dict(id=k,kind="monthly",first=202611,paid=202611,amount=1000000)
+                      for k in ("M1","M2")]
+        self.assertEqual(compute(p),{"error":"invalidBonus"})
+        p.update(history=[row(202611,0)],bonuses=[])
+        self.assertEqual(compute(p),{"error":"invalidHistory"})
+
+    def test_review_sickness_splits_before_monthly_limits(self):
+        p=request(sick(20261130,2))
+        p.update(hired=202610,history=[row(202610,10000000,3,3)])
+        e=compute(p)["events"][0]
+        self.assertEqual((e["average"]["numerator"],e["average"]["denominator"]),(10000000,3))
+        self.assertEqual([r["amount"] for r in e["lines"]],[3333333,3333333])
+
+    def test_review_absence_priority_does_not_depend_on_same_day_order(self):
+        for events in [(sick(20261214,3),leave()),(leave(),sick(20261214,3))]:
+            r=compute(request(*events))
+            self.assertEqual(sum(e["gross"] for e in r["events"]),5000000)
+
+    def test_do_not_invent_time_for_external_wages(self):
+        p=request(avg())
+        p["account"]=account()
+        slip=compute(p)["settlements"][0]["slip"]
+        self.assertIsNone(slip["worked_minutes"])
+        self.assertIsNone(slip["scheduled_minutes"])

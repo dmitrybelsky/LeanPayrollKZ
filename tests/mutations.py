@@ -15,6 +15,28 @@ CHANGES = [
 ]
 
 
+def check_benefits(work):
+    # Check the affected module together with its actual boundary tests.
+    source = (ROOT / "LeanPayrollKZ/BenefitCore.lean").read_text()
+    guards = (ROOT / "tests/Benefits.lean").read_text().removeprefix("import LeanPayrollKZ")
+    path = Path(work) / "BenefitVariant.lean"
+    changes = [
+        ("min requested (25 * mrp - used)", "min requested (24 * mrp - used)"),
+        ("decide (start ≤ d) && !holiday d", "decide (start ≤ d)"),
+        ("then go tail seen", "then go tail ((id, amount) :: seen)"),
+    ]
+    for old, new in changes:
+        if source.count(old) != 1:
+            raise ValueError(old)
+        path.write_text(source.replace(old, new) + guards)
+        proc = subprocess.run(["lake", "env", "lean", path], text=True,
+                              capture_output=True, timeout=60)
+        errors = proc.stdout + proc.stderr
+        if proc.returncode != 1 or "did not evaluate to" not in errors:
+            raise RuntimeError(errors)
+        print(f"Detected {old} -> {new}")
+
+
 def main():
     source = "import Std\nimport Lean.Data.Json\n" + "\n".join(
         line for name in MODULES for line in (ROOT / name).read_text().splitlines()
@@ -22,6 +44,7 @@ def main():
     )
     data = (ROOT / "examples/2026-12.json").read_text()
     with tempfile.TemporaryDirectory() as temp:
+        check_benefits(temp)
         path = Path(temp) / "Variant.lean"
 
         def run(text):

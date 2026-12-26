@@ -80,7 +80,7 @@ def Benefits.validate (b : Benefits) : Except String (List Nat) := do
   return b.absences ++ vacation
 
 def paidFor (a : Average) (units : Nat) : Nat :=
-  roundRatio (a.numerator * units) a.denominator
+  (averagePay a.numerator a.denominator units).getD 0
 
 -- Rule 7-1 uses the balance in force at event start. The 1/12 factors cancel.
 def eventPay (b : Benefits) (a : Average) (start : Nat) (ds : List Nat) : Nat :=
@@ -105,13 +105,14 @@ def leaveLines (b : Benefits) (a : Average) (start : Nat) (ds : List Nat) : List
   return lines.reverse
 
 def sickLines (b : Benefits) (a : Average) (ds : List Nat) (injury : Bool)
-    (missed used : List (Nat × Nat)) : List BenefitLine := Id.run do
+    (missed used priorMinutes : List (Nat × Nat)) : List BenefitLine := Id.run do
   let mut lines := []
   for ym in (ds.map (· / 100)).eraseDups do
     let dates := ds.filter (fun d => d/100 == ym)
+    let counted := ((priorMinutes.filter (fun x => x.1 == ym)).map Prod.snd).sum
     let units := if b.basis == "day" then
         (dates.filter fun d => dayNorm d b.week b.hours > 0).length
-      else min (monthNorm ym b.week b.hours)
+      else min (monthNorm ym b.week b.hours - counted)
         ((missed.filter (fun x => dates.contains x.1)).map Prod.snd).sum
     let requested := paidFor a units
     let prior := ((used.filter (fun x => x.1 == ym)).map Prod.snd).sum
@@ -123,6 +124,7 @@ def sickLines (b : Benefits) (a : Average) (ds : List Nat) (injury : Bool)
 def eventResults (b : Benefits) : Except String (List EventResult) := do
   let skip ← b.validate
   let mut used := b.used
+  let mut priorMinutes := []
   let mut results := []
   for e in b.events do
     let a ← averageFor e.date b.week b.hours b.basis b.hired b.salary b.indexSalary b.history b.bonuses
@@ -139,7 +141,8 @@ def eventResults (b : Benefits) : Except String (List EventResult) := do
                             gross := (lines.map (·.amount)).sum, lines} :: results
     | .sick _ start days _ injury _ missed =>
       let span ← calendarSpan start days
-      let lines := sickLines b a (span.filter (!skip.contains ·)) injury missed used
+      let lines := sickLines b a (span.filter (!skip.contains ·)) injury missed used priorMinutes
+      priorMinutes := priorMinutes ++ lines.map (fun l => (l.month, l.units))
       if !injury then used := used ++ lines.map (fun l => (l.month, l.amount))
       results := {base with kind := if injury then "injury" else "sick",
                             last := span.getLast?.getD start, lines, gross := (lines.map (·.amount)).sum,
@@ -198,6 +201,9 @@ def settlements (b : Benefits) (events : List EventResult) : Except String (List
 def runBenefits (b : Benefits) : Except String Json := do
   let events ← eventResults b
   let payments ← settlements b events
-  return Json.mkObj [("events", toJson events), ("settlements", toJson payments)]
+  let rows := payments.map fun payment =>
+    let slip := (toJson payment.slip).setObjVal! "worked_minutes" .null
+    (toJson payment).setObjVal! "slip" (slip.setObjVal! "scheduled_minutes" .null)
+  return Json.mkObj [("events", toJson events), ("settlements", toJson rows)]
 
 end Payroll

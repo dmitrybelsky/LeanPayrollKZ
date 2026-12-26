@@ -26,3 +26,9 @@ open Payroll
 #guard leaveDates 20260230 1 = none
 #guard leaveDates 20260107 0 = none
 #guard leaveDates 20271230 4 = none
+
+#guard sickLimit 432500 0 13000000 false = 10812500
+#guard sickLimit 469300 0 13000000 false = 11732500
+#guard nthWorking 20260826 5 40 3 false = some 20260831
+#guard nthWorking 20260826 6 40 3 false = some 20260829
+#guard nthWorking 20261214 5 40 3 true = some 20261209

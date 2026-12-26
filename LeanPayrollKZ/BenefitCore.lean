@@ -14,7 +14,7 @@ def advanceTotals (payments : List (String × Nat)) : Except String Nat :=
     match rest with
     | [] => .ok (seen.foldl (fun total p => total + p.2) 0)
     | (id, amount) :: tail =>
-      if id.trim == "" || amount == 0 then .error "invalidAdvance"
+      if id.trim != id || id == "" || amount == 0 then .error "invalidAdvance"
       else match seen.find? (fun p => p.1 == id) with
         | some p =>
           if p.2 == amount then go tail seen else .error "conflictingAdvance"
