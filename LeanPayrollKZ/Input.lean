@@ -51,6 +51,15 @@ def selectRules (period : String) : Except String Rules :=
   | "2027-01" => .ok (rulesFor 202701 false)
   | _ => .error "unsupportedPeriod"
 
+def requestRules (req : Request) : Except String Rules := do
+  if !req.versions.any (·.endsWith "-v2") then return ← selectRules req.period
+  let [y,m] := req.period.splitOn "-" | throw "unsupportedPeriod"
+  let some year := y.toNat? | throw "unsupportedPeriod"
+  let some month := m.toNat? | throw "unsupportedPeriod"
+  if y.length != 4 || m.length != 2 || month < 1 || month > 12 ||
+      !(year == 2026 || year == 2027) then throw "unsupportedPeriod"
+  return rulesFor (year * 100 + month) true
+
 def calendar (rules : Rules) : List Nat :=
   let ym := rules.year * 100 + rules.priorMonths + 1
   ((List.range 31).map (· + 1)).filter fun d => dayNorm (ym*100+d) 5 40 > 0

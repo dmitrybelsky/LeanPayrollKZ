@@ -51,12 +51,78 @@ tr:nth-child(7),tr:last-child{{background:#dbf6ed;font-weight:bold}}</style>
 <h1>Расчёт за {html.escape(slip['period'])}</h1>
 <p>Демонстрационный листок · {html.escape(slip['version'])} · суммы в тенге</p>
 <p>Оклад {amount(request['salary'])} ₸. Отработано {slip['worked_minutes']} мин
-из {slip['scheduled_minutes']} мин ({slip['scheduled_minutes'] // 60} ч по графику).</p>
+из {slip['scheduled_minutes']} мин ({duration(slip['scheduled_minutes'])} по графику).</p>
 <table><thead><tr><th>Статья</th><th>Сумма, ₸</th><th>Основание</th></tr></thead>
 <tbody>{body}</tbody></table>
 <p>Облагаемый доход с начала года вырос с {amount(prior['taxable'])} до {amount(end['taxable'])} ₸.
 ИПН за месяц равен {amount(end['tax'])} − {amount(prior['tax'])} = {amount(slip['ipn'])} ₸.</p>
 <p>Выплата и перечисление налогов этим расчётом не подтверждены.</p></html>"""
+
+
+
+def duration(n):
+    h, minutes = divmod(n, 60)
+    return f"{h:02}:{minutes:02}"
+
+
+def calendar_page(result, data):
+    from datetime import date
+    names = "Январь Февраль Март Апрель Май Июнь Июль Август Сентябрь Октябрь Ноябрь Декабрь".split()
+    parts = [f"""<!doctype html><html lang="ru"><meta charset="utf-8">
+<title>Производственный календарь РК · {data['year']}</title>
+<style>body{{font:15px system-ui;margin:2em auto;max-width:1100px;color:#153853}}
+main{{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:1em}}
+section{{break-inside:avoid}}table{{width:100%;text-align:center;border-spacing:3px}}
+td{{border-radius:4px;background:#eef4f6;padding:3px}}small{{display:block;font-size:10px}}
+.off{{background:#e7e5ff}}.holiday{{background:#ffd6c2}}.special{{background:#b8eadc}}
+@media print{{body{{font-size:10px;print-color-adjust:exact}}main{{grid-template-columns:repeat(3,1fr)}}td{{padding:0}}}}</style>
+<h1>Казахстан · {data['year']}</h1>
+<p>{data['week']} рабочих дней в неделю · {data['hours']} ч · за год
+{result['workingDays']} рабочих дней · {duration(result['minutes'])} ч:мин</p>
+<p><span class="holiday">Праздник</span> · <span class="special">Религиозный выходной</span> ·
+<span class="off">Выходной по календарю</span> · под датой указана норма в часах и минутах</p><main>"""]
+    for m, name in enumerate(names, 1):
+        days = [row for row in result["days"] if row["date"] // 100 % 100 == m]
+        count = sum(bool(row["minutes"]) for row in days)
+        parts.append(f"<section><h2>{name} · {count} дн. · {duration(result['monthlyMinutes'][m-1])}</h2>"
+                     "<table><tr>" + "".join(f"<th>{w}</th>" for w in "Пн Вт Ср Чт Пт Сб Вс".split()) + "</tr>")
+        offset = date(data["year"], m, 1).weekday()
+        for i, row in enumerate(days):
+            if not i:
+                parts.append("<tr>" + "<td></td>" * offset)
+            elif (i + offset) % 7 == 0:
+                parts.append("</tr><tr>")
+            cls = ("holiday" if row["holiday"] else "special" if row["mandatoryOff"] else
+                   "off" if not row["minutes"] else "work")
+            time = duration(row["minutes"]) if row["minutes"] else "—"
+            parts.append(f'<td class="{cls}">{i+1}<small>{time}</small></td>')
+        parts.append("</tr></table></section>")
+    return "".join(parts) + "</main></html>"
+
+
+def period_page(result, data):
+    status = "Период закрыт" if result["closed"] else "Предварительно, период открыт"
+    warnings = ", ".join(result["warnings"])
+    extra = "ещё не определены" if result["overtime"] is None else duration(result["overtime"])
+    intro = f"""<h1>Суммированный учёт · {status}</h1>
+<p>Норма {duration(result['norm'])}, явка {duration(result['actual'])}, сверхурочные {extra}.</p>"""
+    if warnings:
+        intro += f"<p><strong>Требуется проверка · {html.escape(warnings)}</strong></p>"
+    if not result["closed"] or warnings:
+        intro += "<p>Не использовать для окончательной выплаты.</p>"
+    pages = []
+    for m, terms in zip(result["months"], data["months"]):
+        page = render(m["slip"], dict(salary=terms["salary"], opening=m["opening"]))
+        start = page.index("<h1>")
+        if not pages:
+            pages.append(page[:start] + intro)
+        detail = f"""<p>Ночные {m['night']} мин · Праздничные {m['holiday']} мин ·
+Праздники и выходные вместе {m['special']} мин · из них ночных {m['overlap']} мин.</p>
+<p>Месячная норма {duration(m['fullNorm'])}. Оплачиваемые минуты с коэффициентами
+{m['weightedHalfMinutes']}/2 до сверхурочных. Доплата за сверхурочные
+{amount(m['overtimePremium'])} ₸. Поправка {amount(terms['adjustment'])} ₸.</p>"""
+        pages.append(page[start:].replace("</html>", "").replace("<table>", detail + "<table>", 1))
+    return "".join(pages) + "</html>"
 
 
 def main():
@@ -72,7 +138,8 @@ def main():
     slip = json.loads(result.stdout)
     if "error" in slip:
         sys.exit(json.dumps(slip, ensure_ascii=False))
-    print(render(slip, data))
+    renderer = {"calendar": calendar_page, "period": period_page}.get(data.get("mode"), render)
+    print(renderer(slip, data))
 
 
 if __name__ == "__main__":

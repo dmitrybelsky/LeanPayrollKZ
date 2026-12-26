@@ -40,3 +40,9 @@ class Report(unittest.TestCase):
         r = report(json.dumps(p))
         self.assertIn("dailyOvertimeReview", r.stdout)
         self.assertIn("провер", r.stdout)
+
+    def test_calendar_report(self):
+        r = report(json.dumps(dict(mode="calendar",year=2027,week=5,hours=36)))
+        self.assertEqual(r.returncode, 0)
+        for word in ("2027", "1778:24", "247", "Июль", "Декабрь", "07:12"):
+            self.assertIn(word, r.stdout)
