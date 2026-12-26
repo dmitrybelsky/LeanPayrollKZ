@@ -41,14 +41,17 @@ class Video200(unittest.TestCase):
         self.assertEqual(r["status"], "partialEvidence")
         self.assertFalse(r["filingVerified"])
         self.assertEqual((r["compared"], r["matched"]), (30, 29))
-        self.assertEqual([(v["cell"], v["delta"]) for v in r["differences"]], [("5.ipn", -904360)])
+        self.assertEqual(
+            [(v["cell"], v["delta"]) for v in r["differences"]], [("5.ipn", -904360)]
+        )
         self.assertEqual(r["checks"]["documentGross"]["expected"], 310710000)
         self.assertEqual(r["checks"]["3.ipn"]["expected"], 2969520)
         self.assertEqual(r["checks"]["4.ipn"]["expected"], 2065160)
         self.assertEqual(r["checks"]["closingRow4"]["expected"], 33134840)
         self.assertEqual(r["checks"]["5.sn"]["expected"], 1491840)
         self.assertEqual(
-            r["restatedRow4"], dict(ipnTiyn=2045500, netTiyn=33154500, ipnChangeTiyn=-19660)
+            r["restatedRow4"],
+            dict(ipnTiyn=2045500, netTiyn=33154500, ipnChangeTiyn=-19660),
         )
         changed = read("zup-facts")
         changed["postingGross"][1] -= 1
@@ -87,7 +90,8 @@ class Video200(unittest.TestCase):
         changed["after"]["200.00.001"] += 120150
         changed["after"]["200.03.001"] = 0
         self.assertEqual(
-            [d["delta"] for d in report("quarter", changed)["differences"]], [120150, -120150]
+            [d["delta"] for d in report("quarter", changed)["differences"]],
+            [120150, -120150],
         )
 
     def test_legal_period_is_not_inferred_from_matching_turnovers(self):
@@ -114,7 +118,9 @@ class Video200(unittest.TestCase):
         raw = read("quarter-observed")
         raw["after"]["200.01.007"] += 34848
         other = report("quarter", raw)
-        self.assertEqual(other["movementDifferences"], [{"cell": "200.01.007", "deltaKZT": 34848}])
+        self.assertEqual(
+            other["movementDifferences"], [{"cell": "200.01.007", "deltaKZT": 34848}]
+        )
         self.assertEqual(other["matched"], 10)
 
     def test_movements_cannot_prove_the_payment_policy(self):
@@ -156,3 +162,123 @@ class Video200(unittest.TestCase):
         data = read("quarter-facts")
         data["payment"]["date"] = "2026-04-01"
         self.assertIn("error", report("quarter", facts=data, rc=2))
+
+    def test_bank_register_matches_nine_individual_balances_before_payment(self):
+        r = report("zup")
+        bank = r["settlement"]
+        self.assertEqual(bank["netTiyn"], 268079120)
+        self.assertEqual(bank["unallocatedTiyn"], 0)
+        self.assertFalse(bank["bankExecutionVerified"])
+        self.assertEqual(bank["differences"], [])
+        modified = read("zup-observed")
+        modified["bank"][0] += 1
+        modified["bank"][1] -= 1
+        changed = report("zup", modified)["settlement"]
+        self.assertEqual(changed["unallocatedTiyn"], 0)
+        self.assertEqual([v["delta"] for v in changed["differences"]], [1, -1])
+
+    def test_debt_and_current_month_are_separate_for_five_transfers(self):
+        r = report("zup")
+        b = r["contributions"]
+        self.assertEqual(b["openingTiyn"], 67185222)
+        self.assertEqual(b["currentTiyn"], 53886650)
+        self.assertEqual(b["transfersTiyn"], 121071872)
+        self.assertEqual(b["differences"], [])
+        self.assertEqual(b["rowCount"], 40)
+        self.assertEqual(b["checks"]["oosms.statement"]["expected"], 13977000)
+        self.assertEqual(b["checks"]["opv.current"]["actual"], 23071000)
+        self.assertEqual(b["checks"]["opv.statement"]["actual"], 57491972)
+        self.assertEqual(b["checks"]["oosms.order"]["actual"], 13977000)
+        self.assertEqual(b["differentDocumentMonths"], ["oosms"])
+        facts = read("zup-facts")
+        facts["debts"]["opv"][0][0] -= 1
+        facts["debts"]["opv"][1][0] += 1
+        changed = report("zup", facts=facts)["contributions"]
+        self.assertEqual([d["delta"] for d in changed["differences"]], [1, -1])
+        self.assertEqual(changed["checks"]["opv.statement"]["delta"], 0)
+
+    def test_missing_debt_lines_and_invalid_month_do_not_count_as_zero(self):
+        facts = read("zup-facts")
+        obs = read("zup-observed")
+        facts["debts"]["so"].pop()
+        obs["transfers"]["so"].pop()
+        self.assertIn("error", report("zup", obs, facts, rc=2))
+        facts = read("zup-facts")
+        facts["debts"]["vosms"][2][0] = None
+        self.assertIn("error", report("zup", facts=facts, rc=2))
+        obs = read("zup-observed")
+        obs["oosmsOrder"]["orderDate"] = "2025-05-01"
+        self.assertIn("error", report("zup", obs, rc=2))
+        obs = read("zup-observed")
+        obs["transferStatements"]["ipn"] = 14945680
+        self.assertIn("error", report("zup", obs, rc=2))
+
+    def test_q2_candidates_use_current_debt_columns_and_never_claim_a_return(self):
+        r = report("zup")
+        b = r["contributions"]
+        self.assertEqual(b["blankOpening"], ["opvr.row.7", "oosms.row.8", "so.row.9"])
+        self.assertEqual(r["settlement"]["blankWithholding"], ["bank.1"])
+        form = r["form200"]
+        self.assertEqual(form["quarter"], "2025-Q2")
+        self.assertEqual(form["missingMonths"], ["2025-05", "2025-06"])
+        self.assertEqual(
+            form["sectionsWithoutEvidence"], [f"200.0{i}" for i in range(7)]
+        )
+        self.assertEqual(form["compared"], 0)
+        self.assertEqual(
+            form["candidateTiyn"],
+            {
+                "200.00.005": 17946160,
+                "200.00.008": 14041400,
+                "200.00.010": 6921300,
+                "200.00.011": 4614200,
+                "200.00.013": 5238750,
+                "200.01.001": 310710000,
+                "200.01.003": 14945680,
+            },
+        )
+        self.assertEqual(
+            form["paymentDependentTiyn"],
+            {"200.00.001": 14945680, "200.00.002": 23071000},
+        )
+        self.assertFalse(form["recognitionVerified"])
+        changed = read("zup-observed")
+        changed["transferStatements"]["opv"] += 10000
+        other = report("zup", changed)
+        self.assertEqual(
+            other["form200"]["paymentDependentTiyn"], form["paymentDependentTiyn"]
+        )
+        self.assertEqual(other["contributions"]["differences"][0]["delta"], 10000)
+        self.assertFalse(other["filingVerified"])
+
+    def test_hourly_alternative_does_not_override_the_observed_discrepancy(self):
+        r = report("zup")
+        scenario = r["hourlyIpn"]
+        self.assertFalse(scenario["deductionVerified"])
+        self.assertEqual(scenario["standardOnlyTiyn"], 1983920)
+        self.assertEqual(scenario["with23Tiyn"], 1079560)
+        self.assertEqual(scenario["with23_5Tiyn"], 1059900)
+        self.assertEqual(r["checks"]["5.ipn"]["delta"], -904360)
+        self.assertEqual(r["form200"]["payrollControls"]["differences"], [])
+        raw = read("zup-observed")
+        raw["rows"]["5"]["ipn"] = 1983920
+        other = report("zup", raw)
+        self.assertEqual(other["hourlyIpn"], scenario)
+        self.assertEqual(other["differences"], [])
+        self.assertTrue(other["hasDiscrepancies"])
+        self.assertEqual(other["settlement"]["checks"]["5.withheld"]["delta"], -904360)
+
+    def test_equal_totals_cannot_hide_swapped_document_lines(self):
+        facts = read("zup-facts")
+        facts["postingGross"][0] += 100
+        facts["postingGross"][6] -= 100
+        raw = read("zup-observed")
+        raw["bank"][4] += 100
+        raw["bank"][1] -= 100
+        changed = report("zup", raw, facts)
+        self.assertEqual(changed["checks"]["documentGross"]["delta"], 0)
+        self.assertEqual(changed["settlement"]["unallocatedTiyn"], 0)
+        self.assertEqual(
+            [(v["cell"], v["delta"]) for v in changed["settlement"]["differences"]],
+            [("2.gross", -100), ("5.gross", 100)],
+        )
