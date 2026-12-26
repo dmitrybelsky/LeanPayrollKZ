@@ -1,0 +1,3 @@
+period,scheduled_hours,worked_hours,gross_kzt,opv_kzt,vosms_kzt,basic_deduction_kzt,taxable_kzt,ipn_kzt,net_kzt,opvr_kzt,oosms_kzt,so_kzt,sn_kzt,gross_plus_employer_kzt
+2026-12,176,176,300000,30000,6000,129750,134250,13425,250575,10500,9000,13500,15840,348840
+2027-01,144,144,300000,30000,6000,140790,123210,12321,251679,13500,9000,13500,15840,351840
