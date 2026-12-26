@@ -50,6 +50,7 @@ theorem net_balance (gross opv vosms : Nat) (ipn : Int) :
   omega
 
 def calculate (req : Request) : Except String Slip := do
+  if !req.disputes.isEmpty then throw "reviewRequired"
   let r ← selectRules req.period
   let prev ← validate req r
   if prev.unused > 0 then throw "K12"
