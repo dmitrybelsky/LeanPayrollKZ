@@ -43,7 +43,7 @@ def prepare(doc, transitional):
     return f"{year}-Q{q}"
 
 
-def fill(doc, quarter, path, gph_status):
+def payroll_form(doc, quarter, path):
     data = decode(path.read_bytes())
     r = settle(data, exact_ep=True)
     require(r["organization"] == doc["taxpayerCode"], "organizationMismatch")
@@ -57,6 +57,12 @@ def fill(doc, quarter, path, gph_status):
     )
     c = doc["fnoContent"]
     require(not (c.get("application_03") or c.get("application_04")), "splitRequiresAllocation")
+    return f, r["warnings"]
+
+
+def fill(doc, quarter, path, gph_status):
+    f, warnings = payroll_form(doc, quarter, path)
+    c = doc["fnoContent"]
     for line, value in f["lines"].items():
         _, code, n = line.split(".")
         section = c.setdefault("calculatedIndicators" if code == "00" else "application_01", {})
@@ -89,7 +95,7 @@ def fill(doc, quarter, path, gph_status):
         for col, amount in item["columns"].items():
             put(row, col, amount)
     require(not remaining, "unmappedPayrollRows")
-    return r["warnings"]
+    return warnings
 
 
 def present(obj):
@@ -144,7 +150,20 @@ def distinct(seq):
     require(len(seq) == len(set(seq)), "duplicateSection")
 
 
+def check_zup_rows(content):
+    # ZUP KZ 3.1.2.23 before the May patch could export G=0 on a blank row.
+    # Report it instead of dropping the row or translating missing money to zero.
+    for row in content.get("application_05", []):
+        if row.get("G") in (0, "0") and all(
+            value in (None, "", []) or (key == "F" and value is False)
+            for key, value in row.items()
+            if key not in ("A", "index", "G")
+        ):
+            raise ValueError("zupEmpty20005G")
+
+
 def check(doc):
+    check_zup_rows(doc["fnoContent"])
     kinds = set(doc["declarationTypes"])
     require(
         len(kinds) == len(doc["declarationTypes"])

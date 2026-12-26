@@ -41,11 +41,31 @@ def main():
     parser.add_argument("--revision", type=int, choices=[141, 142])
     parser.add_argument("--gph-status", choices=["2", "12"])
     parser.add_argument("--payroll", type=Path)
+    parser.add_argument("--reconcile-payroll", type=Path)
     parser.add_argument("--transitional", action="store_true")
     args = parser.parse_args()
     try:
         doc = read(sys.stdin.buffer.read())
         with_history = args.sono or args.zup_xml or args.previous or args.past_payroll
+        if args.reconcile_payroll:
+            from zup200 import reconcile
+
+            require(
+                not any(
+                    (
+                        args.json,
+                        args.layout_only,
+                        args.zup,
+                        args.payroll,
+                        with_history,
+                        args.revision,
+                    )
+                ),
+                "independentComparisonOnly",
+            )
+            result = reconcile(doc, args.reconcile_payroll, args.gph_status, args.transitional)
+            print(encode(result))
+            return int(result["status"] != "matchedCells")
         if args.layout_only:
             require(
                 not args.json and not args.payroll and not args.zup and not with_history,

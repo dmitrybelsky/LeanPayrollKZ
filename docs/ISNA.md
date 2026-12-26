@@ -42,6 +42,8 @@ python3 -c 'import json,sys; print(json.dumps(dict(json.load(sys.stdin),fnoYear=
 
 ## Сверка с 1С и историей
 
+[Проверка исходной выгрузки по независимой ведомости](ZUP200.md) доступна через `--reconcile-payroll`. Ниже описана сверка файлов между собой.
+
 ```sh
 python3 app/isna.py --zup imports/zup-2026-Q4.json < exports/2026-Q4.json
 python3 app/isna.py --sono imports/2025-Q4.xml --zup-xml imports/zup-2025-Q4.xml \

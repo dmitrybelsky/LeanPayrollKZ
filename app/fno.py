@@ -134,6 +134,7 @@ def build_form(request, as_of, reg, rows, opening, events, *, exact_ep=False):
         return (annual or year < 2025) and p >= start
 
     warnings = set()
+    split_people = set()
     for key, (r, m) in facts.items():
         _, p = key
         if p > end:
@@ -170,6 +171,8 @@ def build_form(request, as_of, reg, rows, opening, events, *, exact_ep=False):
                     add("200.00.013", p, r["opvr"])
         if in_detail(routes[key], p):
             detail_accrual(persons, routes[key], r, year)
+            if r.get("services"):
+                split_people.add(routes[key][:2])
     for e in events:
         if e["kind"] == "remit" or e["date"] > last:
             continue
@@ -196,6 +199,7 @@ def build_form(request, as_of, reg, rows, opening, events, *, exact_ep=False):
                 add(code, p, sign * e.get(field, 0))
         if in_detail(target, p):
             if key in facts and "services" in facts[key][0]:
+                split_people.add(target[:2])
                 warnings.add("splitPaymentReview")
                 continue
             cols = CASH_COLUMNS[target[0]][year >= 2026].split()
@@ -233,6 +237,15 @@ def build_form(request, as_of, reg, rows, opening, events, *, exact_ep=False):
     lines["200.01.004"] = kzt(sum(max(a, 0) for a, b in outstanding.values()))
     lines["200.01.005"] = kzt(sum(max(b, 0) for a, b in before.values()))
     lines["200.01.006"] = kzt(sum(max(b, 0) for a, b in outstanding.values()))
+    # Without an allocation to each income type, the initial cash zero is
+    # not an observation. Remove the entire affected slice, including partials.
+    if split_people:
+        warnings.add("splitPaymentReview")
+        for (form, name, _), amounts in persons.items():
+            if (form, name) in split_people:
+                debt = {"200.02": ("AA", "W"), "200.05": ("R", "P")}[form][year >= 2026]
+                for col in [debt, *CASH_COLUMNS[form][year >= 2026].split()]:
+                    amounts.pop(col, None)
     detail = [
         dict(
             form=f,
