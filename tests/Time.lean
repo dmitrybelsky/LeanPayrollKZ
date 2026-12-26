@@ -1,0 +1,44 @@
+import LeanPayrollKZ
+
+open Payroll
+
+#guard roundRatio 0 7 == 0
+#guard roundRatio 1 2 == 1
+#guard roundRatio 5 2 == 3
+#guard roundRatio 49 100 == 0
+#guard roundRatio 50 100 == 1
+
+#guard roundSigned 1 2 == 1
+#guard roundSigned (-1) 2 == -1
+#guard roundSigned 7 3 == 2
+#guard roundSigned (-8) 3 == -3
+
+#guard nightMinutes 0 1440 == 480
+#guard nightMinutes 300 1380 == 120
+#guard nightMinutes 1319 1321 == 1
+#guard nightMinutes 1320 1320 == 0
+
+#guard overtimeMinutes 600 480 0 == 120
+#guard overtimeMinutes 700 480 60 == 160
+#guard overtimeMinutes 500 480 60 == 0
+
+#guard dayNorm 20260831 5 40 == 480
+#guard dayNorm 20260831 6 36 == 360
+#guard dayNorm 20260324 5 40 == 0
+#guard dayNorm 20260324 6 36 == 0
+#guard dayNorm 20260325 5 40 == 0
+#guard dayNorm 20260325 6 40 == 420
+#guard dayNorm 20270703 5 40 == 480
+#guard dayNorm 20270703 6 36 == 360
+#guard dayNorm 20270705 5 40 == 0
+#guard dayNorm 20270705 6 36 == 360
+#guard dayNorm 20271211 5 36 == 432
+#guard dayNorm 20271211 6 40 == 300
+#guard dayNorm 20271217 5 36 == 0
+#guard dayNorm 20271217 6 40 == 420
+
+#guard (paidSpans 1320 1800 [(1560,1620)]).toOption == some [(1320,1560),(1620,1800)]
+#guard (paidSpans 0 90 [(0,90)]).toOption == none
+#guard (paidSpans 60 90 [(65,70),(70,75)]).toOption == some [(60,65),(75,90)]
+#guard splitSpan 1320 1560 == [(0,1320,1440),(1,0,120)]
+#guard splitSpan 1440 1500 == [(1,0,60)]
