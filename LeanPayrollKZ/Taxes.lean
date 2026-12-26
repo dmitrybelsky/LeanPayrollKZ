@@ -13,7 +13,20 @@ structure StatusSegment where
   opvElection? : Option Bool
   deriving FromJson, ToJson
 
+structure FundDecision where
+  window : String
+  evidence : String
+  deriving FromJson, ToJson
+
+structure FundDecisions where
+  pension? : Option FundDecision
+  employerPension? : Option FundDecision
+  health? : Option FundDecision
+  social? : Option FundDecision
+  deriving FromJson, ToJson
+
 structure TaxMonth where
+  funds? : Option FundDecisions
   month : Nat
   gross : Nat
   regime : String
@@ -94,6 +107,7 @@ structure Assessment where
   expenses : List ExpensePart := []
   eligible? : Option EligiblePay := none
   reduction : Nat := 0
+  qualification? : Option String := none
   deriving ToJson
 
 -- These are verified full-month statuses. Pension for service by itself
@@ -128,6 +142,13 @@ private def coverageFor (m : TaxMonth) (birth : Nat) (asOf : Option Nat := none)
   | "servicePension" => return ⟨false,false,false,0,true,false⟩
   | _ => throw "unsupportedProfile"
 
+private def fundFlag (choice : Option FundDecision) (first last current : Coverage)
+    (eligible : Coverage → Bool) : Bool :=
+  match choice.map (·.window) with
+  | some "start" => eligible first
+  | some "end" => eligible last
+  | _ => eligible current
+
 -- Determine eligibility before applying any monthly floor, cap or rounding.
 private def splitBases (m : TaxMonth) (birth : Nat) (xs : List StatusSegment) :
     Except String EligiblePay := do
@@ -135,26 +156,45 @@ private def splitBases (m : TaxMonth) (birth : Nat) (xs : List StatusSegment) :
       m.services?.isSome || m.crossBorder?.isSome || m.expenses?.isSome ||
       m.otherHealthBase?.isSome || m.opvElection?.isSome || m.hazardous?.isSome ||
       (m.evidence?.getD "").trim.isEmpty || xs.length < 2 then throw "segmentReview"
-  let mut b : EligiblePay := ⟨0,0,0,0⟩
+  let funds := m.funds?.getD ⟨none,none,none,none⟩
+  let decisions := [funds.pension?,funds.employerPension?,funds.health?,funds.social?].filterMap id
+  if m.funds?.isSome && decisions.isEmpty then throw "fundReview"
+  for f in decisions do
+    if f.evidence.trim.isEmpty || !["segments","start","end"].contains f.window then
+      throw "fundReview"
+  let mut parts := []
   let mut next := m.month*100+1
   let mut atAge := false
+  let mut retired := false
   let mut total := 0
   for x in xs do
     if x.start != next || x.stop < x.start || !validDate x.stop || x.stop/100 != m.month ||
         x.evidence.trim.isEmpty then throw "invalidSegment"
     let aged := ["ageOnly","retired"].contains x.status
-    if atAge && !aged then throw "retirementReview"
+    if (atAge && !aged) || (retired && x.status != "retired") then throw "retirementReview"
+    retired := x.status == "retired"
     atAge := aged
     let part := {m with
       status := x.status, evidence? := some x.evidence,
       statusFrom? := some x.start, opvElection? := x.opvElection?}
     let c ← coverageFor part birth (some x.start)
-    let add := fun ok : Bool => if ok then x.gross else 0
-    b := ⟨b.pension + add c.pension, b.employerPension + add c.employerPension,
-          b.health + add c.health, b.social + add c.social⟩
+    parts := (x.gross,c) :: parts
     total := total + x.gross
     next := x.stop+1
   if total != m.gross || validDate next then throw "invalidSegment"
+  let some (_,last) := parts.head? | throw "invalidSegment"
+  let some (_,first) := parts.getLast? | throw "invalidSegment"
+  let mut b : EligiblePay := ⟨0,0,0,0⟩
+  let mut disjoint := false
+  for (gross,c) in parts do
+    let amount := fun choice flag => if fundFlag choice first last c flag then gross else 0
+    let p := amount funds.pension? Coverage.pension
+    let sc := amount funds.social? Coverage.social
+    if p > sc then disjoint := true
+    b := ⟨b.pension + p, b.employerPension + amount funds.employerPension? Coverage.employerPension,
+          b.health + amount funds.health? Coverage.health, b.social + sc⟩
+  -- Only subtract all OPV when the SO base includes all pensionable earnings.
+  if disjoint && b.social > 0 then throw "opvWindowReview"
   return b
 
 -- Cumulative rounding makes each difference telescope, including at one tiyn.
@@ -210,7 +250,7 @@ private def singleAssessment (m : TaxMonth) (r : Rules) (prev : Opening) (used :
   let due := held + cost - oppv
   let slip : Slip := ⟨periodLabel m.month,r.version,0,0,m.gross,opv,vosms,0,m.gross,
     ipn,m.gross - (held : Int),opvr,oosms,so,0,m.gross+cost,prev⟩
-  return ⟨m.month,slip,oppv,cost,held,0,0,used,some ⟨total,due,total - eligible.sum,eligible.sum - due⟩, none, none, [], none, 0⟩
+  return ⟨m.month,slip,oppv,cost,held,0,0,used,some ⟨total,due,total - eligible.sum,eligible.sum - due⟩, none, none, [], none, 0, none⟩
 
 structure ClaimRoom where
   personal : Nat
@@ -276,7 +316,11 @@ private def assessMonth (m : TaxMonth) (birth : Nat) (prev : Opening) (used : Cr
   if m.expenses?.isSome && (m.regime != "company" || m.crossBorder?.any (·.treaty?.isSome)) then
     throw "expenseReview"
   let expenses ← expenseLines m.month r.mrp (m.expenses?.getD [])
-  let gross := m.gross + (expenses.map (·.taxable)).sum
+  let qualification ← m.services?.mapM (qualify m.month)
+  let reclassified := qualification == some "employment"
+  let extraWage := if reclassified then (m.services?.map (·.fee)).getD 0 else 0
+  let gross := m.gross + extraWage + (expenses.map (·.taxable)).sum
+  if m.funds?.isSome && m.segments?.isNone then throw "fundReview"
   let bases ← m.segments?.mapM (splitBases m birth)
   let localCoverage ← if bases.isSome then pure {} else coverageFor m birth
   let nonresident := m.crossBorder?.any (fun x => x.tax == "nonresident")
@@ -311,7 +355,8 @@ private def assessMonth (m : TaxMonth) (birth : Nat) (prev : Opening) (used : Cr
     claims.other - (applied - personal - dependent)⟩
   let reduction := if nonresident || contract then 0
     else gross - s.opv - s.vosms - s.basic_deduction - applied - s.taxable
-  let (s, services) ← match m.services? with
+  let fee := if reclassified then none else m.services?
+  let (s, services) ← match fee with
     | none => pure (s,none)
     | some x => do
       let (combined, part) ← addServices r s c x
@@ -320,7 +365,7 @@ private def assessMonth (m : TaxMonth) (birth : Nat) (prev : Opening) (used : Cr
   let s := {s with gross := s.gross + exempt, net := s.net + exempt}
   let cost := s.gross_plus_employer + oppv + exempt
   return ⟨m.month, {s with gross_plus_employer := cost}, oppv, cost - s.gross, (s.gross : Int) - s.net,
-          personal, applied, credits, none, treaty, services, expenses, bases, reduction⟩
+          personal, applied, credits, none, treaty, services, expenses, bases, reduction, qualification⟩
 
 def assessTaxes (q : TaxLedger) (advances : List Nat := []) : Except String Json := do
   if q.mode != "taxes" then throw "invalidInput"
@@ -353,20 +398,32 @@ def assessTaxes (q : TaxLedger) (advances : List Nat := []) : Except String Json
       if presenceRecord.any (· != record) then throw "inconsistentTreatyHistory"
       presenceRecord := some record
     let a ← assessMonth m q.birthYear prev used
+    let mut detail := toJson a
+    if m.funds?.isSome then
+      let ref ← assessMonth {m with funds? := none} q.birthYear prev used
+      detail := detail.setObjVal! "fundDelta" (Json.mkObj [
+        ("ipn", toJson (a.slip.ipn - ref.slip.ipn)),
+        ("net", toJson (a.slip.net - ref.slip.net)),
+        ("employer", toJson ((a.employer : Int) - ref.employer))])
     for line in a.expenses do
       if receipts.contains line.id then throw "duplicateExpense"
       receipts := receipts.insert line.id
     used := a.credits
     let rules := rulesFor m.month true
     let mut warnings : List String := []
+    if a.qualification? == some "legacyReview" then warnings := "contractFactsReview" :: warnings
     if a.eligible?.isSome then warnings := "midMonthReview" :: warnings
-    if a.services?.any (fun x => x.separateSO != x.sharedSO) then
+    if a.services?.any (fun x => x.roundingGap > 0) then
+      warnings := "socialRoundingReview" :: warnings
+    if rules.year == 2025 && a.services?.any (fun x => x.separateBase != x.sharedBase) then
       warnings := "mixedLimitReview" :: warnings
     if a.treaty?.any (fun r => r.late && r.exempt) then
       warnings := "lateCertificateReview" :: warnings
-    if profile == "nonresident" && !rules.legacy && m.regime == "company" &&
-        a.slip.closing.taxable > 8500*rules.mrp then
-      warnings := "nonresidentScaleReview" :: warnings
+    if profile == "nonresident" && !rules.legacy && m.regime == "company" then
+      let scale := scaleComparison rules prev a.slip
+      detail := detail.setObjVal! "scale" (toJson scale)
+      if scale.upper > 0 || scale.delta != 0 then
+        warnings := "nonresidentScaleReview" :: warnings
     if m.hazardous?.getD 0 > 50*rules.mzp && a.oppv > 0 then
       warnings := "professionalCapReview" :: warnings
     if let some ep := a.single? then
@@ -374,7 +431,7 @@ def assessTaxes (q : TaxLedger) (advances : List Nat := []) : Except String Json
       if let some rule := epTable.lookup rules.year then
         if rule.coeffBP.any (fun bp => ep.full * bp % 10000 != 0) then
           warnings := "singleRoundingReview" :: warnings
-    let row := ((toJson a).setObjVal! "paid" (toJson advance)).setObjVal! "warnings" (toJson warnings)
+    let row := (detail.setObjVal! "paid" (toJson advance)).setObjVal! "warnings" (toJson warnings)
     rows := row.setObjVal! "balance" (toJson (a.slip.net - advance)) :: rows
     prev := carryOpening (rulesFor m.month true) a.slip.closing
     expected := if m.month%100 == 12 then m.month+89 else m.month+1

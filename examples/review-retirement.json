@@ -1,0 +1,51 @@
+{
+  "mode": "taxes",
+  "birthYear": 1960,
+  "months": [
+    {
+      "month": 202301,
+      "gross": 30000000,
+      "regime": "company",
+      "status": "split",
+      "basic": true,
+      "employmentChange": false,
+      "evidence": "payroll opinion",
+      "segments": [
+        {
+          "start": 20230101,
+          "stop": 20230115,
+          "gross": 15000000,
+          "status": "ordinary",
+          "evidence": "sheet"
+        },
+        {
+          "start": 20230116,
+          "stop": 20230131,
+          "gross": 15000000,
+          "status": "retired",
+          "evidence": "proof"
+        }
+      ],
+      "funds": {
+        "pension": {
+          "window": "end",
+          "evidence": "P-1"
+        },
+        "social": {
+          "window": "end",
+          "evidence": "S-1"
+        },
+        "health": {
+          "window": "end",
+          "evidence": "H-1"
+        }
+      }
+    }
+  ],
+  "opening": {
+    "tax": 0,
+    "taxable": 0,
+    "basic": 0,
+    "unused": 0
+  }
+}

@@ -1,0 +1,54 @@
+{
+  "original": {
+    "mode": "taxes",
+    "birthYear": 1990,
+    "months": [
+      {
+        "month": 202603,
+        "gross": 2000000000,
+        "regime": "company",
+        "status": "ordinary",
+        "basic": false,
+        "employmentChange": false,
+        "crossBorder": {
+          "tax": "nonresident",
+          "citizenship": "UZ",
+          "social": "temporary",
+          "workCountry": "KZ",
+          "taxProof": "residence",
+          "socialProof": "coverage"
+        }
+      },
+      {
+        "month": 202604,
+        "gross": 2000000000,
+        "regime": "company",
+        "status": "ordinary",
+        "basic": false,
+        "employmentChange": false,
+        "crossBorder": {
+          "tax": "nonresident",
+          "citizenship": "UZ",
+          "social": "temporary",
+          "workCountry": "KZ",
+          "taxProof": "residence",
+          "socialProof": "coverage"
+        }
+      }
+    ],
+    "opening": {
+      "tax": 0,
+      "taxable": 0,
+      "basic": 0,
+      "unused": 0
+    }
+  },
+  "corrections": [
+    {
+      "id": "T-1",
+      "reason": "Исправление премии за март",
+      "month": 202603,
+      "amount": -500000000
+    }
+  ]
+}

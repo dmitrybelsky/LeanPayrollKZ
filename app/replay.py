@@ -33,6 +33,13 @@ def validate_correction(entry):
     if fields in ({"month", "amount"}, {"month", "serviceAmount"}, {"month", "amount", "segmentStart"}):
         if any(type(entry[k]) is not int or entry[k] == 0 for k in fields):
             raise ValueError("correction")
+    elif fields in ({"month", "funds"}, {"month", "serviceDecision"}):
+        decision = entry["serviceDecision"] if "serviceDecision" in entry else entry["funds"]
+        if type(entry["month"]) is not int or not isinstance(decision, dict) or not decision:
+            raise ValueError("decision")
+        if "serviceDecision" in entry and (set(decision) - {"facts", "review", "independent", "socialLimit"}
+                                           or "facts" not in decision):
+            raise ValueError("decision")
     elif keys == {"id", "reason", "shifts"}:
         if not isinstance(entry["shifts"], list):
             raise ValueError("correction")
@@ -125,11 +132,23 @@ def replay(data):
 
         candidate = copy.deepcopy(current)
         if "month" in entry:
-            if candidate["mode"] != "taxes" and ("serviceAmount" in entry or "segmentStart" in entry):
+            if candidate["mode"] != "taxes" and ("amount" not in entry or "segmentStart" in entry):
                 return {"error": "invalidCorrection"}
             for month in candidate.get("months", []):
                 if isinstance(month, dict) and month.get("month") == entry["month"]:
                     if candidate["mode"] == "taxes":
+                        if "funds" in entry:
+                            if "segments" not in month:
+                                return {"error": "invalidCorrection"}
+                            month["funds"] = copy.deepcopy(entry["funds"])
+                            break
+                        if "serviceDecision" in entry:
+                            if "services" not in month:
+                                return {"error": "invalidCorrection"}
+                            # Replace the entire classification, preserving only the actual fee.
+                            month["services"] = dict(copy.deepcopy(entry["serviceDecision"]),
+                                                     fee=month["services"]["fee"])
+                            break
                         if "serviceAmount" in entry:
                             if "services" not in month:
                                 return {"error": "invalidCorrection"}

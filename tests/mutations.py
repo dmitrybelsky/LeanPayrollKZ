@@ -79,6 +79,12 @@ def main():
             print(f"Detected {old} -> {new} ({key})")
 
         for example, old, new, select, expected, wrong in [
+            ("review-rounding", "min soBase (ceiling - wageBase)", "min soBase (ceiling - s.so * 20)",
+             lambda r: r["months"][0]["services"]["so"], 275000, 274900),
+            ("review-scale", "threshold - prev.taxable", "threshold - 0",
+             lambda r: r["months"][1]["scale"]["upper"], 323750000, 0),
+            ("review-student", 'fundFlag choice first last c', 'fundFlag choice last first c',
+             lambda r: r["months"][0]["slip"]["vosms"], 0, 600000),
             ("ext-cn", "then days < 183", "then days ≤ 183",
              lambda r: r["months"][0]["slip"]["ipn"], 6000000, 0),
             ("ext-mixed", "x.fee - opv - vosms - so", "x.fee - opv - vosms",

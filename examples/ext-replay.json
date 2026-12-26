@@ -13,7 +13,7 @@
         "services": {
           "fee": 6000000,
           "review": "separate-scope",
-          "socialLimit": "separate",
+          "socialLimit": "shared",
           "independent": true
         }
       },

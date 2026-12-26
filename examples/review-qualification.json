@@ -1,0 +1,50 @@
+{
+  "original": {
+    "mode": "taxes",
+    "birthYear": 1990,
+    "months": [
+      {
+        "month": 202606,
+        "gross": 20000000,
+        "regime": "company",
+        "status": "ordinary",
+        "basic": true,
+        "employmentChange": false,
+        "services": {
+          "fee": 10000000,
+          "review": "ACT-01",
+          "independent": true,
+          "facts": {
+            "signedOn": 20260608,
+            "jobFunction": false,
+            "personalSubordination": false,
+            "wage": false
+          }
+        }
+      }
+    ],
+    "opening": {
+      "tax": 0,
+      "taxable": 0,
+      "basic": 0,
+      "unused": 0
+    }
+  },
+  "corrections": [
+    {
+      "id": "D-1",
+      "reason": "Установлена трудовая функция",
+      "month": 202606,
+      "serviceDecision": {
+        "review": "REV-02",
+        "independent": false,
+        "facts": {
+          "signedOn": 20260608,
+          "jobFunction": true,
+          "personalSubordination": false,
+          "wage": false
+        }
+      }
+    }
+  ]
+}

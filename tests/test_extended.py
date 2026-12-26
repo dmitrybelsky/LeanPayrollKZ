@@ -186,7 +186,7 @@ class Treaties(unittest.TestCase):
 
 
 def services(fee=6000000, **kw):
-    return dict(dict(fee=fee, review="separate-scope", socialLimit="separate", independent=True), **kw)
+    return dict(dict(fee=fee, review="separate-scope", socialLimit="shared", independent=True), **kw)
 
 
 class Combined(unittest.TestCase):
@@ -218,11 +218,11 @@ class Combined(unittest.TestCase):
 
     def test_mixed_limit_conflict_is_visible_without_duplicate_caps(self):
         for policy, so in [("separate", 2975000), ("shared", 0)]:
-            x = row(202601, 420000000, services=services(100000000, socialLimit=policy))
+            x = row(202512, 420000000, services=services(100000000, socialLimit=policy))
             m = compute(ledger(x))["months"][0]
             self.assertEqual(
                 [m["slip"][k] for k in ("opv", "vosms", "oosms", "so")],
-                [42500000, 3400000, 10200000, 2975000],
+                [42500000, 1700000, 2550000, 2975000],
             )
             c = m["services"]
             self.assertEqual((c["opv"], c["vosms"], c["so"]), (500000, 0, so))

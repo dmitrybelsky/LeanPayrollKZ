@@ -266,6 +266,58 @@ td:first-child,th:first-child{text-align:left}strong{color:#126354}
     return "".join(rows) + "<p>Этот расчёт не подтверждает перечисление денег.</p></html>"
 
 
+def decision_notes(m, x):
+    out = []
+    if scale := m.get("scale"):
+        out.append(f'<h3>ИПН нерезидента</h3><p>Порог {amount(scale["threshold"])} ₸. '
+                   f'До месяца учтено {amount(scale["prior"])} ₸. В этом месяце по 10% '
+                   f'облагается {amount(scale["lower"])} ₸, по 15% — {amount(scale["upper"])} ₸.</p>'
+                   f'<p>Допущение расчёта · нарастающим итогом с января. ИПН за месяц '
+                   f'{amount(scale["annualIPN"])} ₸. Помесячно для сравнения '
+                   f'{amount(scale["monthlyIPN"])} ₸. Разница {amount(scale["delta"])} ₸.</p>')
+    if contract := x.get("services"):
+        if m["qualification"] == "employment":
+            out.append(f'<h3>Переквалификация</h3><p>{amount(contract["fee"])} ₸ включено '
+                       'в оплату труда. СО по этой сумме учтены за счёт работодателя.</p>')
+        else:
+            part = m["services"]
+            out.append(f'<h3>Зарплата и ГПХ</h3><p>В том числе ГПХ {amount(part["fee"])} ₸, '
+                       f'ИПН {amount(part["ipn"])} ₸.</p>')
+            if part["limitApplied"] != "none":
+                label = "Общий предел" if part["limitApplied"] == "shared" else "Раздельный предел"
+                out.append(f'<p>{label} базы СО · {amount(part["ceiling"])} ₸. '
+                           f'На зарплату приходится {amount(part["wageBase"])} ₸ базы, '
+                           f'на ГПХ — {amount(part["feeBase"])} ₸.</p>')
+                if "mixedLimitReview" in m["warnings"]:
+                    out.append(f'<p>База ГПХ за 2025 год при общем пределе {amount(part["sharedBase"])} ₸, '
+                               f'при раздельном {amount(part["separateBase"])} ₸. СО исполнителя. Общий предел даёт '
+                               f'{amount(part["sharedSO"])} ₸, раздельный — {amount(part["separateSO"])} ₸.</p>')
+                if part["roundingGap"]:
+                    out.append(f'<p>При раздельном округлении сумма СО выше на '
+                               f'{amount(part["roundingGap"])} ₸. Сверьте порядок перечисления.</p>')
+            else:
+                out.append('<p>До 2025 года СО с ГПХ не удерживаются.</p>')
+        if facts := contract.get("facts"):
+            signs = {"jobFunction": "трудовая функция", "personalSubordination": "личное исполнение с подчинением распорядку",
+                     "wage": "зарплата за труд"}
+            summary = ", ".join(name for key, name in signs.items() if facts[key]) or "признаки не заявлены"
+            out.append(f'<p>Договор от {facts["signedOn"]} · {summary}.</p>')
+        out.append(f'<p>Проверка договора · {html.escape(contract["review"])}</p>')
+    if bases := m.get("eligible"):
+        labels = {"pension": "ОПВ", "employerPension": "ОПВР", "health": "ОСМС", "social": "СО"}
+        method = {"start": "на начало месяца", "end": "на конец месяца", "segments": "по интервалам"}
+        out.append("<h3>Охваченные начисления до вычетов и ограничений</h3>")
+        for key, title in labels.items():
+            rule = x.get("funds", {}).get(key)
+            note = method[rule["window"]] + " · " + html.escape(rule["evidence"]) if rule else "по интервалам"
+            out.append(f'<p>{title} · {amount(bases[key])} ₸ · {note}</p>')
+        if delta := m.get("fundDelta"):
+            out.append(f'<p>Разница с расчётом по интервалам за месяц при тех же входящих остатках. '
+                       f'ИПН {amount(delta["ipn"])} ₸, на руки {amount(delta["net"])} ₸, '
+                       f'платежи работодателя {amount(delta["employer"])} ₸.</p>')
+    return "".join(out)
+
+
 def taxes_page(result, data):
     regimes = {"company":"ТОО", "contract":"ГПХ", "single":"Единый платёж",
                "entrepreneur":"ИП", "agriculture":"Сельхозпроизводитель",
@@ -289,6 +341,8 @@ p{color:#375568}small{font-weight:400}
         out.append(f'<article><h2>{s["period"]} · {regimes[x["regime"]]}</h2>')
         notes = {"nonresidentScaleReview":"Проверьте применение шкалы свыше 8 500 МРП к нерезиденту.",
                  "lateCertificateReview":"Документ получен после выплаты. Сверьте фактическое удержание и порядок возврата.",
+                 "socialRoundingReview":"Сверьте округление СО по двум источникам.",
+                 "contractFactsReview":"Проверьте признаки трудовых отношений по ст. 27 ТК.",
                  "mixedLimitReview":"Предел СО по двум договорам требует подтверждения.",
                  "midMonthReview":"Сверьте даты льгот и распределение фактического дохода.",
                  "professionalCapReview":"ОППВ свыше базы 50 МЗП требуют проверки методики.",
@@ -339,13 +393,9 @@ p{color:#375568}small{font-weight:400}
                 ("ОПВР",0,s["opvr"]), ("ОППВ",0,m["oppv"]), ("ООСМС",0,s["oosms"]),
                 ("СО исполнителя",s["so"],0) if contract else ("СО",0,s["so"]),
                 ("СН",0,s["sn"])]
+        out.append(decision_notes(m, x))
         if part := m.get("services"):
             rows.append(("СО исполнителя",part["so"],0))
-            choice = "общий" if x["services"]["socialLimit"] == "shared" else "раздельный"
-            out.append(f'<p>Расчёт требует проверки самостоятельности услуг. В том числе ГПХ {amount(part["fee"])} ₸, ИПН {amount(part["ipn"])} ₸. '
-                       f'СО исполнителя. Общий предел даёт {amount(part["sharedSO"])} ₸, '
-                       f'раздельный — {amount(part["separateSO"])} ₸. Выбран {choice}. '
-                       f'Проверка договора · {html.escape(x["services"]["review"])}</p>')
         out.append("<table><thead><tr><th>Платёж</th><th>Удержано</th>"
                    "<th>За счёт работодателя</th></tr></thead><tbody>")
         for name, held, cost in rows:

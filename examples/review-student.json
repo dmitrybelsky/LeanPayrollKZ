@@ -1,0 +1,43 @@
+{
+  "mode": "taxes",
+  "birthYear": 1990,
+  "months": [
+    {
+      "month": 202606,
+      "gross": 30000000,
+      "regime": "company",
+      "status": "split",
+      "basic": true,
+      "employmentChange": false,
+      "evidence": "payroll opinion",
+      "segments": [
+        {
+          "start": 20260601,
+          "stop": 20260615,
+          "gross": 15000000,
+          "status": "ordinary",
+          "evidence": "sheet"
+        },
+        {
+          "start": 20260616,
+          "stop": 20260630,
+          "gross": 15000000,
+          "status": "student",
+          "evidence": "proof"
+        }
+      ],
+      "funds": {
+        "health": {
+          "window": "end",
+          "evidence": "H-2"
+        }
+      }
+    }
+  ],
+  "opening": {
+    "tax": 0,
+    "taxable": 0,
+    "basic": 0,
+    "unused": 0
+  }
+}

@@ -137,18 +137,65 @@ def foreignSlip (r : Rules) (prev : Opening) (s : Slip) (contract exempt : Bool)
   if net < 0 then throw "insufficientIncome"
   return {s with taxable, ipn, net, closing := ⟨ytd,tax,0,0⟩}
 
+structure NonresidentScale where
+  threshold : Nat
+  prior : Nat
+  lower : Nat
+  upper : Nat
+  annualIPN : Int
+  monthlyIPN : Nat
+  delta : Int
+  deriving ToJson
+
+-- The comparison is informational only. Do not feed it into closing balances.
+def scaleComparison (r : Rules) (prev : Opening) (s : Slip) : NonresidentScale :=
+  let threshold := 8500*r.mrp
+  let lower := min s.taxable (threshold - prev.taxable)
+  let monthly := roundRatio (annualNumerator s.taxable r.mrp) 100
+  ⟨threshold,prev.taxable,lower,s.taxable-lower,s.ipn,monthly,s.ipn-monthly⟩
+
+structure ContractFacts where
+  signedOn : Nat
+  jobFunction : Bool
+  personalSubordination : Bool
+  wage : Bool
+  deriving FromJson, ToJson
+
 structure Services where
+  facts? : Option ContractFacts
   fee : Nat
   independent : Bool
   review : String
-  socialLimit : String
+  socialLimit? : Option String
   deriving FromJson, ToJson
+
+-- Arts. 26(1-1) and 27 of the Labour Code. The relevant date is signing.
+def qualify (ym : Nat) (x : Services) : Except String String := do
+  if x.review.trim.isEmpty || x.fee == 0 then throw "contractReview"
+  let some f := x.facts? | do
+    if ym ≥ 202606 then throw "contractFactsRequired"
+    if !x.independent then throw "contractReview"
+    return "legacyReview"
+  if !validDate f.signedOn || f.signedOn/100 > ym then throw "invalidSigningDate"
+  if f.jobFunction || f.personalSubordination || f.wage then
+    if !x.independent && x.socialLimit?.isNone then return "employment"
+    if f.signedOn ≥ 20260608 then throw "employmentRequired"
+    throw "contractReview"
+  if !x.independent then throw "contractReview"
+  return "independent"
 
 structure ServicePart where
   fee : Nat
   opv : Nat
   vosms : Nat
   so : Nat
+  wageBase : Nat
+  feeBase : Nat
+  ceiling : Nat
+  roundingGap : Nat
+  limitApplied : String
+  sharedBase : Nat
+  separateBase : Nat
   sharedSO : Nat
   separateSO : Nat
   basic : Nat
@@ -161,7 +208,7 @@ structure ServicePart where
 def addServices (r : Rules) (s : Slip) (c : Coverage) (x : Services) :
     Except String (Slip × ServicePart) := do
   if !x.independent || x.review.trim.isEmpty || x.fee == 0 ||
-      !["shared","separate"].contains x.socialLimit then throw "contractReview"
+      x.socialLimit?.any (fun z => !["shared","separate"].contains z) then throw "contractReview"
   let total := s.gross + x.fee
   let health := (if r.legacy then 10 else 20)*r.mzp - c.otherHealthBase
   let p ← if c.pension then payment r (min total (50*r.mzp)) 10 else pure 0
@@ -169,10 +216,24 @@ def addServices (r : Rules) (s : Slip) (c : Coverage) (x : Services) :
   let opv := p - s.opv
   let vosms := v - s.vosms
   let base := x.fee - opv
-  let soBase := if r.legacy then socialBase base r.mzp else min base (7*r.mzp)
-  let separate ← if !c.social || r.year < 2025 then pure 0 else payment r soBase 20 .social
-  let shared := min separate (7*r.mzp/20 - s.so)
-  let so := if x.socialLimit == "shared" then shared else separate
+  -- Rules 229 §§7,10-1 limit the assessment base. Apply §14 only afterwards.
+  let ceiling := 7*r.mzp
+  let wageBase := if c.social then socialBase (s.gross - s.opv) r.mzp else 0
+  let soBase := if !c.social || r.year < 2025 then 0
+                else if r.legacy then socialBase base r.mzp else min base ceiling
+  let sharedBase := min soBase (ceiling - wageBase)
+  let separate ← payment r soBase 20 .social
+  let shared ← payment r sharedBase 20 .social
+  if !r.legacy && x.socialLimit? == some "separate" then throw "sharedLimitRequired"
+  if r.year == 2025 && sharedBase != soBase && x.socialLimit?.isNone then
+    throw "limitDecisionRequired"
+  let method := if r.year < 2025 then "none" else x.socialLimit?.getD "shared"
+  let so := if method == "shared" then shared else separate
+  let feeBase := if method == "shared" then sharedBase else soBase
+  let gap ← if method == "shared" then do
+      let once ← payment r (wageBase + feeBase) 20 .social
+      pure (s.so + so - once)
+    else pure 0
   if opv + vosms + so > x.fee then throw "insufficientContractIncome"
   let income := x.fee - opv - vosms - so
   let basic := if r.year < 2025 then 0 else min income s.closing.unused
@@ -189,7 +250,7 @@ def addServices (r : Rules) (s : Slip) (c : Coverage) (x : Services) :
     basic_deduction := s.basic_deduction + basic, taxable := s.taxable + taxable,
     ipn := s.ipn + ipn, net := s.net + income - ipn,
     gross_plus_employer := s.gross_plus_employer + x.fee}
-  return (slip, ⟨x.fee,opv,vosms,so,shared,separate,basic,taxable,ipn⟩)
+  return (slip, ⟨x.fee,opv,vosms,so,wageBase,feeBase,ceiling,gap,method,sharedBase,soBase,shared,separate,basic,taxable,ipn⟩)
 
 structure Expense where
   id : String
