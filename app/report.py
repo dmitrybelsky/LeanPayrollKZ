@@ -188,12 +188,41 @@ def rounding_note(event):
             f"{amount(event['roundedHoursGross'])} ₸. В начислении используется точное отношение.</p>")
 
 
+def date_text(date):
+    return f"{date%100:02}.{date//100%100:02}.{date//10000}" if date else "—"
+
+
+def revision_section(event):
+    if not (revision := event.get("revision")):
+        return ""
+    out = ["<h3>Перерасчёт отпуска</h3>",
+           f"<p>До изменений {amount(revision['original'])} ₸ · "
+           f"разница {amount(revision['delta'])} ₸. Автоматического удержания нет.</p>",
+           f"<p>По исходной доле {amount(revision['initial'])} ₸ · "
+           f"по долям с дат изменений {amount(revision['effective'])} ₸.</p>"]
+    if decision := revision["decision"]:
+        method = "исходная доля" if decision["method"] == "initial" else "доля по датам"
+        out.append(f"<p>Выбор · {method} · {html.escape(decision['document'])}</p>")
+    out.append("<table><tr><th>Период</th><th>Полный оклад</th><th>Доля по договору</th>"
+               "<th>Коэф.</th><th>Дни без праздников</th><th>Сумма</th></tr>")
+    for part in revision["segments"]:
+        change = part["change"]
+        ref = "<br>" + html.escape(change["document"]) if change else ""
+        n, d = part["index"]
+        out.append(f"<tr><td>{date_text(part['first'])} — {date_text(part['last'])}{ref}</td>"
+                   f"<td>{amount(part['fullSalary'])}</td><td>{amount(part['loadBP'])}%</td>"
+                   f"<td>{n}/{d}</td><td>{part['calendarDays']}</td>"
+                   f"<td>{amount(part['amount'])}</td></tr>")
+    out.append("</table>")
+    for m in revision["months"]:
+        out.append(f"<p>{m['month']} · {amount(m['original'])} → {amount(m['amount'])} ₸ "
+                   f"· разница {amount(m['delta'])} ₸</p>")
+    return "".join(out)
+
+
 def benefit_page(result, data):
     labels = {"average":"Средний заработок", "leave":"Отпуск", "sick":"Больничный",
               "injury":"Производственная травма", "termination":"Увольнение"}
-    def date_text(date):
-        return f"{date%100:02}.{date//100%100:02}.{date//10000}" if date else "—"
-
     rows = ["""<!doctype html><html lang="ru"><meta charset="utf-8">
 <title>События и расчёты · LeanPayrollKZ</title><style>
 body{font:16px system-ui;max-width:58em;margin:3em auto;color:#16354a}
@@ -214,6 +243,7 @@ td:first-child,th:first-child{text-align:left}strong{color:#126354}
                         f"срок оплаты {date_text(event['due'])}</p>"
                         f"<p>Средний заработок {amount(event['average']['rate'])} ₸ · "
                         f"отпускные <strong>{amount(event['gross'])} ₸</strong></p>")
+            rows.append(revision_section(event))
             if "roundedHoursGross" in event:
                 rows.append(rounding_note(event))
             if "book" in job:
@@ -236,7 +266,11 @@ td:first-child,th:first-child{text-align:left}strong{color:#126354}
         rows.extend(f"<p>{NOTES.get(flag, html.escape(flag))}</p>" for flag in section["warnings"])
         if data.get("mode") in ("family", "leaveBook"):
             return "".join(rows) + "</html>"
-    if "historicalBenefitReview" in result.get("warnings", result.get("time", {}).get("warnings", [])):
+    warnings = result.get("warnings", result.get("time", {}).get("warnings", []))
+    for flag in ("leaveLoadReview", "leaveSalaryReview"):
+        if flag in warnings:
+            rows.append(f"<p><strong>{NOTES[flag]}</strong></p>")
+    if "historicalBenefitReview" in warnings:
         rows.append("<p><strong>Расчёт за 2023 год требует сверки графика и методики "
                     "до вступления в силу приказа № 504.</strong></p>")
     if "time" in result:
@@ -264,6 +298,7 @@ td:first-child,th:first-child{text-align:left}strong{color:#126354}
             rows.append(f"<p>Крайний срок оплаты · {date_text(e['due'])}</p>")
         if e["kind"] == "average":
             continue
+        rows.append(revision_section(e))
         if "roundedHoursGross" in e:
             rows.append(rounding_note(e))
         if e.get("sickDocument"):

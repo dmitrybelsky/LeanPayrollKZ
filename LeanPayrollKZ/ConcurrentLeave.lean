@@ -90,7 +90,7 @@ def runConcurrentLeave (q : ConcurrentLeave) : Except String Json := do
   let warnings := if sideDays > days then "longerSecondaryReview" :: warnings else warnings
   let header := Json.mkObj [("internal",toJson internal),("mainLast",toJson mainDates.getLast?),
     ("differenceDays",toJson gap.length),("unpaidDates",toJson unpaid),("jobs",toJson detail),("warnings",toJson warnings)]
-  if warnings.contains "historicalBenefitReview" || warnings.contains "longerSecondaryReview" then
+  if leavePending warnings then
     return (header.setObjVal! "months" (.arr #[])).setObjVal! "previews" (toJson rows)
   return header.setObjVal! "months" (toJson rows)
 

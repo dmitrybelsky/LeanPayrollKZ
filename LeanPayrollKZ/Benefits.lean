@@ -1,3 +1,4 @@
+import LeanPayrollKZ.LeaveChanges
 import LeanPayrollKZ.Average
 import LeanPayrollKZ.BenefitInput
 
@@ -63,6 +64,7 @@ structure Benefits where
   absences : List Nat
   used : List (Nat × Nat)
   account : Option Account
+  leaveChange? : Option LeaveChange := none
   loadBP? : Option Nat := none
   splitAtTermination? : Option Bool := none
   historical? : Option HistoricalPolicy := none
@@ -79,6 +81,7 @@ structure EventResult where
   average : Average
   lines : List BenefitLine
   gross : Nat
+  revision? : Option Json := none
   roundedHoursGross? : Option Nat := none
   unusedPay : Nat := 0
   severance : Nat := 0
@@ -129,6 +132,14 @@ def Benefits.validate (b : Benefits) : Except String (List Nat) := do
           | .termination id date _ reason => id == review.id && date == review.date &&
               reason == review.reason
           | _ => false) then throw "specialTaxReview"
+  if let some q := b.leaveChange? then
+    if !b.events.any (fun e => match e with
+        | .leave id .. => id == q.event
+        | _ => false) then throw "invalidLeaveChange"
+    -- Later events need their own salary, load and history after the amendment.
+    if b.events.getLast?.map Event.key != some q.event then throw "leaveChangeScope"
+    if roundRatio (q.fullSalary * b.loadBP?.getD 10000) 10000 != b.salary ||
+        (b.indexSalary != 0 && b.indexSalary != b.salary) then throw "leaveSalaryMismatch"
   let mut vacation := []
   let mut sick := []
   let mut certificates := []
@@ -141,6 +152,8 @@ def Benefits.validate (b : Benefits) : Except String (List Nat) := do
       let ds ← leaveSpan start count
       let span ← calendarSpan start (ordinal (ds.getLast?.getD start) - ordinal start + 1)
       if span.any (fun d => vacation.contains d || b.absences.contains d) then throw "duplicateAbsence"
+      if b.leaveChange?.any (·.event == e.key) && span.any sick.contains then
+        throw "leaveChangeScope"
       vacation := vacation ++ span
     | .sick _ start count cert injury act missed =>
       if b.basis == "hour" then throw "invalidBasis"
@@ -173,9 +186,7 @@ def paidFor (a : Average) (units : Nat) : Nat :=
 
 -- Rule 7-1 uses the balance in force at event start. The 1/12 factors cancel.
 def balancePay (b : Benefits) (a : Average) (start count : Nat) (rounded := false) : Nat :=
-  let year := yearDates (start/10000)
-  let minutes := (year.map (fun d => dayNorm d b.week b.hours)).sum
-  let days := (year.filter (!holiday ·)).length
+  let (minutes,days) := annualLeaveBalance start b.week b.hours
   -- Apply contractual load once to the balance. Roster minutes already reflect it.
   let load := b.loadBP?.getD 10000
   if rounded then
@@ -257,11 +268,24 @@ def eventResults (b : Benefits) : Except String (List EventResult) := do
     | .leave _ start days granted =>
       let dates ← leaveSpan start days
       let due ← workFrom (if granted == 0 then start else granted) b.week b.hours 3 (granted == 0)
-      let (comparison?, roster) ← compareHistorical b a e dates
+      let (comparison, roster) ← compareHistorical b a e dates
+      let mut comparison? := comparison
       let lines := leaveLines b a start dates roster
-      let roundedHoursGross? := if b.loadBP?.isSome && b.basis == "summed" && roster.isEmpty
+      let mut revision? := none
+      let mut updated := lines
+      let mut roundedHoursGross? := if b.loadBP?.isSome && b.basis == "summed" && roster.isEmpty
         then some (balancePay b a start days true) else none
-      results := {base with roundedHoursGross?, kind := "leave", due := some due, last := dates.getLast?.getD start,
+      if let some q := b.leaveChange?.filter (·.event == e.key) then
+        let schedule := b.historical?.bind (fun h => h.rosters.lookup e.key)
+        let r ← reviseLeave q a b.basis start (dates.getLast?.getD start)
+          b.week b.hours (b.loadBP?.getD 10000) lines (schedule.getD []) (!roster.isEmpty)
+        updated := r.lines
+        revision? := some r.report
+        if roundedHoursGross?.isSome then roundedHoursGross? := some r.rounded
+        comparison? := comparison.map (fun c => {c with
+          roster := r.roster, balance := r.balance, difference := (r.roster : Int) - r.balance})
+      let lines := updated
+      results := {base with revision?, roundedHoursGross?, kind := "leave", due := some due, last := dates.getLast?.getD start,
                             gross := (lines.map (·.amount)).sum, lines, comparison?} :: results
     | .sick _ start days _ injury _ missed =>
       let dates ← calendarSpan start days
@@ -349,6 +373,10 @@ def settlements (b : Benefits) (events : List EventResult) : Except String (List
 -- by Order 504. Earlier roster-based estimates require confirmation.
 def Benefits.reviewFlags (b : Benefits) : List String :=
   let pending := if b.splitAtTermination? == some true then ["postTerminationReview"] else []
+  let pending := if b.leaveChange?.any (fun q => q.rebaseReview && q.decision?.isNone) then
+      "leaveSalaryReview" :: pending else pending
+  let pending := if b.leaveChange?.any (fun q => q.varies && q.decision?.isNone) then
+      "leaveLoadReview" :: pending else pending
   if b.events.any (fun e => e.date < 20240101 && match e with
       | .average .. => false
       | .sick .. => b.basis == "summed" && !(b.sickReviews?.getD []).any (·.id == e.key)
@@ -357,8 +385,11 @@ def Benefits.reviewFlags (b : Benefits) : List String :=
       | .leave .. => b.basis == "summed" && b.historical?.isNone)
   then "historicalBenefitReview" :: pending else pending
 
+def leavePending (warnings : List String) : Bool :=
+  ["leaveSalaryReview","leaveLoadReview","historicalBenefitReview","longerSecondaryReview"].any warnings.contains
+
 def withPayments (result : Json) (warnings : List String) (rows : Json) : Json :=
-  if warnings.contains "historicalBenefitReview" || warnings.contains "earlyTerminationReview" then
+  if leavePending warnings || warnings.contains "earlyTerminationReview" then
     (result.setObjVal! "settlements" (.arr #[])).setObjVal! "previews" rows
   else result.setObjVal! "settlements" rows
 
