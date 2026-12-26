@@ -79,7 +79,7 @@ def revised(reg, corrections):
     return original, rows, versions
 
 
-def settle(data):
+def settle(data, *, exact_ep=False):
     require(
         isinstance(data, dict)
         and set(data) - {"forms"} == {"register", "asOf", "opening", "events", "corrections"},
@@ -100,7 +100,7 @@ def settle(data):
     )
     require(isinstance(data.get("forms", []), list), "invalidForms")
     r["forms"] = [
-        build_form(f, data["asOf"], reg, rows, data["opening"], events)
+        build_form(f, data["asOf"], reg, rows, data["opening"], events, exact_ep=exact_ep)
         for f in data.get("forms", [])
     ]
     require(len(set(f["quarter"] for f in r["forms"])) == len(r["forms"]), "duplicateQuarter")
@@ -108,7 +108,13 @@ def settle(data):
     for request, f in zip(data.get("forms", []), r["forms"], strict=True):
         if versions:
             prior = build_form(
-                request, data["asOf"], data["register"], original, data["opening"], events
+                request,
+                data["asOf"],
+                data["register"],
+                original,
+                data["opening"],
+                events,
+                exact_ep=exact_ep,
             )
             r["adjustments"].extend(compare(cells(f), cells(prior)))
         r["warnings"] = sorted(set(r["warnings"] + f["warnings"]))

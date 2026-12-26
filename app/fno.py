@@ -3,6 +3,7 @@
 import calendar
 import re
 from collections import defaultdict
+from decimal import Decimal
 
 from cash import day, require
 
@@ -97,7 +98,7 @@ def detail_accrual(persons, target, r, year):
             persons[form, name, "2"][col] += other
 
 
-def build_form(request, as_of, reg, rows, opening, events):
+def build_form(request, as_of, reg, rows, opening, events, *, exact_ep=False):
     year, q, months, last = span(request, as_of)
     end = day(last)
     initial = months[0]
@@ -216,6 +217,10 @@ def build_form(request, as_of, reg, rows, opening, events):
     lines = {}
     rounding = {}
     for code, values in sorted(monthly.items()):
+        if exact_ep and code == "200.00.015":
+            exact = [Decimal(n) / 100 for n in values]
+            lines[code] = exact + [sum(exact)]
+            continue
         rounded = list(map(kzt, values))
         lines[code] = rounded + [sum(rounded)]
         gap = sum(rounded) - kzt(sum(values))
@@ -229,7 +234,17 @@ def build_form(request, as_of, reg, rows, opening, events):
     lines["200.01.005"] = kzt(sum(max(b, 0) for a, b in before.values()))
     lines["200.01.006"] = kzt(sum(max(b, 0) for a, b in outstanding.values()))
     detail = [
-        dict(form=f, person=name, category=c, columns={k: kzt(v) for k, v in x.items()})
+        dict(
+            form=f,
+            person=name,
+            category=c,
+            columns={
+                k: Decimal(v) / 100
+                if exact_ep and year >= 2026 and f == "200.06" and k in "FGHIJKLM"
+                else kzt(v)
+                for k, v in x.items()
+            },
+        )
         for (f, name, c), x in sorted(persons.items())
     ]
     return dict(
