@@ -113,3 +113,9 @@ open Payroll
 #guard annualTax (10000000 - 12975000) 432500 == 0
 #guard annualTax (20000000 - 12975000) 432500 == 702500
 #guard annualTax (30000000 - 2 * 12975000) 432500 == 405000
+
+-- A library caller must get the same hold as a CLI caller, even if other
+-- facts still have to be collected.
+#guard (match calculate ⟨"2026-12", [], "", 1990, 0, "", none, [], ["K18"]⟩ with
+        | .error "reviewRequired" => true
+        | _ => false)

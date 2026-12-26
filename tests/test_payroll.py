@@ -129,3 +129,44 @@ class Monthly(unittest.TestCase):
         data = facts()
         data["bonus"] = 100000
         self.assertEqual(compute(data), {"error": "invalidInput"})
+
+    def test_T05_crossing_in_full_slip(self):
+        data = facts()
+        data.update(salary=8500000, deduction="no",
+                    opening=dict(taxable=3668780000, tax=366878000, basic=0, unused=0))
+        result = compute(data)
+        self.assertEqual(result["taxable"], 7480000)
+        # 74,700 KZT at 10% and the last 100 KZT at 15%.
+        self.assertEqual(result["ipn"], 748500)
+        self.assertEqual(result["net"], 6731500)
+        self.assertEqual(result["closing"]["taxable"], 3676260000)
+        self.assertEqual(result["closing"]["tax"], 367626500)
+
+    def test_minimum_salary_in_january(self):
+        data = facts("2027-01")
+        data.update(salary=11000000, deduction="no")
+        result = compute(data)
+        for key, kzt in dict(gross=110000, opv=11000, vosms=2200, ipn=9680,
+                             net=87120, opvr=4950, oosms=3300, so=5500, sn=5808,
+                             gross_plus_employer=129558).items():
+            self.assertEqual(result[key], 100 * kzt, key)
+        data["deduction"] = "yes"
+        result = compute(data)
+        self.assertEqual(result["ipn"], 0)
+        self.assertEqual(result["closing"]["unused"], 4399000)
+
+    def test_fractional_contribution_or_invalid_history(self):
+        data = facts()
+        data["salary"] = 8500100
+        self.assertEqual(compute(data), {"error": "roundingRequired"})
+        data = facts()
+        data["opening"]["basic"] += 100
+        self.assertEqual(compute(data), {"error": "invalidOpening"})
+
+    def test_nested_fields_and_types(self):
+        data = facts()
+        data["days"][0]["payment"] = 0
+        self.assertEqual(compute(data), {"error": "invalidInput"})
+        data = facts()
+        data["salary"] = "30000000"
+        self.assertEqual(compute(data), {"error": "invalidInput"})
