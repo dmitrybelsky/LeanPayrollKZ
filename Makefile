@@ -1,0 +1,13 @@
+ifeq ($(shell uname -s),Darwin)
+export MACOSX_DEPLOYMENT_TARGET := 14.0
+endif
+
+.PHONY: build test
+build:
+	lake build
+
+test: build
+	lake env lean tests/Boundaries.lean
+	python3 -m unittest discover -s tests -v
+	python3 tests/mutations.py
+	python3 cases/check_mutations.py
