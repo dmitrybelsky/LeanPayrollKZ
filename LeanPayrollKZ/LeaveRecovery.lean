@@ -23,7 +23,7 @@ structure LeaveClaim where
 
 structure LeaveRecovery where
   employer : String
-  leave : ConcurrentLeave
+  leave : Json
   claims : List LeaveClaim
   deriving FromJson, ToJson
 
@@ -49,9 +49,16 @@ private def LeaveClaim.validate (c : LeaveClaim) (sources : List ReleasedPay) : 
 -- Attach the confirmed principal once. The collection ledger supplies the
 -- outstanding balance for subsequent months, including across 1 January.
 private def withLeaveOrders (ledger : TaxLedger) (r : LeaveRecovery) : Except String TaxLedger := do
-  if r.leave.mode != "concurrentLeave" || r.employer != r.leave.secondary.employer ||
-      r.claims.isEmpty then throw "leaveDebtSource"
-  let (result,sources) ← calculateConcurrentLeave r.leave
+  if r.claims.isEmpty then throw "leaveDebtSource"
+  let (result,sources) ← if r.leave.getObjValD "mode" == .str "singleLeave" then do
+      let .ok q := fromJson? (α := SingleLeave) r.leave | throw "invalidLeaveDebt"
+      if toJson q != r.leave || r.employer != q.job.employer then throw "leaveDebtSource"
+      calculateSingleLeave q
+    else do
+      let .ok q := fromJson? (α := ConcurrentLeave) r.leave | throw "invalidLeaveDebt"
+      if toJson q != r.leave || q.mode != "concurrentLeave" || r.employer != q.secondary.employer then
+        throw "leaveDebtSource"
+      calculateConcurrentLeave q
   if (result.getObjVal? "previews").isOk then throw "leaveDebtReview"
   if !distinctKeys (r.claims.map (·.id)) || !distinctKeys (r.claims.map (·.payment)) ||
       !distinctKeys (r.claims.map fun c => (c.contract,c.event)) then throw "duplicateLeaveDebt"

@@ -27,6 +27,24 @@ strong{display:inline-block;background:#dcf2ed;padding:12px}aside{background:#ff
     def block(label, headers, rows):
         parts.extend(["<h2>" + escape(label) + "</h2>", table(headers, rows)])
 
+    if "revision" in report:
+        label = report["closedThrough"] or "—"
+        parts.append(f"<h2>Версия {report['revision']} · {escape(report['command'])}</h2>"
+                     f"<p>Закрыто по {escape(label)}</p>")
+        if report["journalDelta"]:
+            block("Изменения относительно предыдущей версии",
+                  ["Лицо", "Месяц", "Начислено", "ИПН", "На руки", "Выплачено", "Долг", "Переплата"],
+                  [[r["person"], r["period"], *[amount(r["delta"][k])
+                    for k in ("gross","ipn","net","paid","due","overpaid")]]
+                    for r in report["journalDelta"]])
+        if report["reversals"]:
+            block("Сторно", ["Документ", "Дата", "Исходный документ", "Основание"],
+                  [[r[k] for k in ("id","date","target","reason")] for r in report["reversals"]])
+    credits = [[r["person"], r["period"], amount(r["claimed"]), amount(r["recovered"])]
+               for r in report["accounts"] if "recovered" in r]
+    if credits:
+        block("Погашение переплаты отпускных",
+              ["Лицо", "Месяц выплаты отпускных", "Требование", "Зачтено удержаний"], credits)
     if ledger := report.get("funds"):
         fund_sections(ledger, block)
     labels = ["К выдаче", "Выдано", "Возвраты", "Задолженность", "Переплата", "Сальдо"]
@@ -135,6 +153,14 @@ strong{display:inline-block;background:#dcf2ed;padding:12px}aside{background:#ff
                 for c in v["changes"]
             ],
         )
+    if report.get("taxReplay"):
+        block("Изменение налогов и начислений",
+              ["Документ", "Лицо", "Записано", "Начислено за", "Доход", "ИПН", "ОПВ",
+               "ВОСМС", "ОПВР", "ОППВ", "СО", "СН", "ООСМС", "СО ГПХ", "ЕП", "До взысканий"],
+              [[v["document"], v["person"], v["recorded"], v["period"],
+                *[amount(v[k]) for k in ("gross","ipn","opv","vosms","opvr","oppv","so","sn",
+                                         "oosms","serviceSO","single","netBeforeOrders")]]
+               for v in report["taxReplay"]])
     branch_changes = [
         [v["id"], v["person"], c["period"], unit,
          *[amount(values[k]) for k in ("gross", "ipn", "net", "employer")]]

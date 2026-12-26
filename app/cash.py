@@ -83,6 +83,39 @@ def embedded(register):
                 yield doc, (emp["person"], f"{ym // 100}-{ym % 100:02}", amount)
 
 
+def apply_recoveries(accounts, lots, events):
+    # A deduction credits the original overpayment, never a bank return.
+    used = set()
+    for (person,_), closing in accounts.items():
+        for debt in closing.get("leaveDebts", []):
+            claim = debt["claim"]
+            if not claim["paidNet"]:
+                continue
+            ref = claim["payment"]
+            payment = next((e for e in events if e["id"] == ref), None)
+            require(ref in lots and ref not in used and payment["date"] <= claim["date"] and
+                    lots[ref][0][0] == person and lots[ref][2] == claim["paidNet"] and
+                    lots[ref][1]["amount"] == claim["paidNet"] - claim["returned"],
+                    "leavePaymentEvidence")
+            used.add(ref)
+            row = accounts[lots[ref][0]]
+            require(not row.get("opening"), "leavePaymentEvidence")
+            # Later salary tranches cannot establish a debt on an earlier date.
+            paid_at_act = sum(e["amount"] if e["kind"]=="payment" else -e["amount"]
+                              for e in events if e["kind"] in ("payment","return")
+                              and (e["person"],e["period"]) == lots[ref][0] and e["date"] <= claim["date"])
+            row["paidAtRecovery"] = min(row.get("paidAtRecovery", paid_at_act), paid_at_act)
+            row["recovered"] = row.get("recovered",0) + debt["taken"]
+            row["claimed"] = row.get("claimed",0) + debt["principal"]
+    for row in accounts.values():
+        if "claimed" in row:
+            same_month = sum(o["taken"] for o in row.get("collection",{}).get("orders",[])
+                             if o["kind"] == "recalledLeave")
+            available = min(row["paidAtRecovery"],row["paid"]-row["returned"])
+            require(row["claimed"] <= max(0, available-row["net"]-same_month),
+                    "leaveOverpaymentReview")
+
+
 def apply_cash(rows, register, opening, events, as_of):
     cutoff = day(as_of)
     first = min(r["period"] for r in rows)
@@ -210,10 +243,12 @@ def apply_cash(rows, register, opening, events, as_of):
                 order["unremitted"] and (datetime.strptime(str(as_of), "%Y%m%d") - start).days > 3
             ):
                 warnings.add("lateAlimonyReview")
+    apply_recoveries(accounts, lots, events)
     ordered = [accounts[k] for k in sorted(accounts)]
     result = invoke(
         dict(
-            mode="balances", items=[{k: r[k] for k in ("net", "paid", "returned")} for r in ordered]
+            mode="balances", items=[dict(net=r["net"] + r.get("recovered",0),
+                                         paid=r["paid"], returned=r["returned"]) for r in ordered]
         )
     )
     require("error" not in result, "balanceFailure")

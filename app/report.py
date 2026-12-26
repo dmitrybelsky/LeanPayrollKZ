@@ -265,8 +265,10 @@ h2{border-top:2px solid #31796b;padding-top:1em}table{border-collapse:collapse;w
 th,td{text-align:right;padding:.65em;white-space:nowrap;border-bottom:1px solid #ccd}
 td:first-child,th:first-child{text-align:left}strong{color:#126354}
 </style><h1>События и расчёты</h1><p>Казахстан · суммы в тенге · демонстрационные данные</p>"""]
-    if data.get("mode") == "concurrentLeave":
+    if data.get("mode") in ("concurrentLeave", "singleLeave"):
         title = "Внутреннее совместительство" if result["internal"] else "Внешнее совместительство"
+        if data["mode"] == "singleLeave":
+            title = "Отпуск по одному договору"
         rows.append(f"<h2>{title}</h2><p>Первоначальный основной отпуск по {date_text(result['mainLast'])}</p>")
         for flag in result["warnings"]:
             rows.append(f"<p>Проверить · {NOTES.get(flag, html.escape(flag))}</p>")
@@ -577,7 +579,7 @@ def main():
         from cash_report import fund_page
         print(fund_page(slip, data))
         return
-    renderer = {"concurrentLeave":benefit_page, "leaveBook":benefit_page, "family":benefit_page, "taxes": taxes_page, "advance": advance_page, "calendar": calendar_page, "period": period_page, "benefits": benefit_page, "close": benefit_page}.get(data.get("mode"), render)
+    renderer = {"singleLeave":benefit_page, "concurrentLeave":benefit_page, "leaveBook":benefit_page, "family":benefit_page, "taxes": taxes_page, "advance": advance_page, "calendar": calendar_page, "period": period_page, "benefits": benefit_page, "close": benefit_page}.get(data.get("mode"), render)
     print(renderer(slip, data))
 
 

@@ -1,0 +1,9 @@
+{
+  "organization": "A",
+  "action": "reverse",
+  "id": "U",
+  "expectedRevision": 3,
+  "target": "H",
+  "date": 20270201,
+  "reason": "Ошибочно зарегистрировано удержание"
+}

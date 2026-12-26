@@ -282,7 +282,7 @@ private def LeaveJob.steps (j : LeaveJob) (root : String) : Except String (List 
   let [.leave ..] := r.benefits.events | throw "invalidReplacement"
   return [⟨root,r.order,r.benefits,none,none,none⟩]
 
--- One employee, one pair of leave orders. The employer pools money only after
+-- One employee, one or two contracts. The employer pools money only after
 -- each contract has its own calendar, earnings history and cumulative rounding.
 structure ReleasedPay where
   contract : String
@@ -294,38 +294,27 @@ structure ReleasedPay where
   sickness : Nat
   compensated : Bool
 
-def calculateConcurrentLeave (q : ConcurrentLeave) : Except String (Json × List ReleasedPay) := do
-  let internal := q.main.employer == q.secondary.employer
-  for j in [q.main,q.secondary] do
-    if [j.contract,j.employer].any (fun k => k.trim.isEmpty || k.trim != k) then
-      throw "invalidLeaveJob"
-  if (internal && q.main.contract == q.secondary.contract) ||
-      (q.secondary.benefits?.bind (·.loadBP?)).isNone then throw "invalidLeaveJob"
-  let (b,sideDays) ← leaveEvent q.secondary
-  let (start,days,primary) ← if internal then do
-      let (a,n) ← leaveEvent q.main
-      pure (a.start,n,[(q.main,a)])
-    else do
-      let some order := q.main.order? | throw "primaryOrderRequired"
-      if q.main.benefits?.isSome || q.main.book?.isSome || q.main.recall?.isSome || q.main.transfer?.isSome || q.main.replacement?.isSome || q.main.sickDays?.isSome || q.main.chain?.isSome || order.document.trim.isEmpty then throw "primaryOrderRequired"
-      pure (order.start,order.days,[])
-  if start != b.start then throw "leaveDatesMismatch"
+private def priceJobs (worker : LeaveJob) (b : EventResult) (sideDays start days : Nat)
+    (primary : List (LeaveJob × EventResult)) (main? : Option LeaveJob)
+    (internal : Bool) (unpaidRequest? : Option String) (alignment? : Option LeaveAlignment) :
+    Except String (Json × List ReleasedPay) := do
   let mainDates ← leaveSpan start days
   let gap := mainDates.drop sideDays
-  if q.unpaidRequest?.any (fun x => x.trim.isEmpty || gap.isEmpty) then throw "invalidUnpaidRequest"
-  let unpaid := if q.unpaidRequest?.isSome then gap else []
-  let jobs := primary ++ [(q.secondary,b)]
+  if unpaidRequest?.any (fun x => x.trim.isEmpty || gap.isEmpty) then throw "invalidUnpaidRequest"
+  let unpaid := if unpaidRequest?.isSome then gap else []
+  let jobs := primary ++ [(worker,b)]
   let mut detail := #[]
   let mut flags := []
   let mut payments := []
   let mut records : Array LeaveEvidence := #[]
-  if let some order := q.main.order? then
-    records := records.push ⟨none,q.main.employer,q.main.contract,[order.document],mainDates,[],[]⟩
+  if let some main := main? then
+    if let some order := main.order? then
+      records := records.push ⟨none,main.employer,main.contract,[order.document],mainDates,[],[]⟩
   let mut settled : List String := []
   let mut sources : List ReleasedPay := []
   for (job,original) in jobs do
     let some terms := job.benefits? | throw "invalidLeaveJob"
-    let secondary := job.contract == q.secondary.contract
+    let secondary := job.contract == worker.contract
     let daysHere := if secondary then sideDays else days
     let root ← pricePart job original daysHere (if secondary then unpaid else [])
     if !secondary && !unpaid.isEmpty &&
@@ -348,7 +337,7 @@ def calculateConcurrentLeave (q : ConcurrentLeave) : Except String (Json × List
       if !distinctKeys seenCertificates then throw "duplicateAbsence"
       let child := {job with benefits? := some n, recall? := step.recall?, transfer? := step.transfer?, sickDays? := step.sickDays?, chain? := none, replacement? := none}
       if step.order.trim.isEmpty || n.hired != terms.hired || n.mode != "benefits" ||
-          n.account.isSome || (secondary && n.loadBP?.isNone) then throw "invalidReplacement"
+          n.account.isSome || (main?.isSome && secondary && n.loadBP?.isNone) then throw "invalidReplacement"
       let (next,count) ← leaveEvent child
       let booked := (applied.lookup step.parent).getD 0 + count
       if booked > parent.available || parts.any (·.event.id == next.id) then throw "invalidReplacement"
@@ -411,7 +400,7 @@ def calculateConcurrentLeave (q : ConcurrentLeave) : Except String (Json × List
       let vacations := parts.map fun p =>
         (⟨none,p.recall,p.event.id,p.original.start,p.span.length⟩ : Vacation)
       let gaps := if !secondary then [] else unpaid.map fun d =>
-        (⟨none,"unpaid",d,d,q.unpaidRequest?.getD ""⟩ : ServiceGap)
+        (⟨none,"unpaid",d,d,unpaidRequest?.getD ""⟩ : ServiceGap)
       let state ← runLeaveBook {book with vacations := vacations ++ book.vacations,
                                            absences := gaps ++ book.absences}
         (parts.map (fun p => (p.event.id,p.moved))) applied
@@ -420,9 +409,11 @@ def calculateConcurrentLeave (q : ConcurrentLeave) : Except String (Json × List
       flags := notes ++ flags
       row := row.setObjVal! "book" state
     detail := detail.push row
-  let [main,side] := records.toList | throw "invalidLeaveJob"
-  let mismatch := main.released != side.released || main.replacement != side.replacement
-  if let some approval := q.alignment? then
+  let mismatch ← match records.toList with
+    | [main,side] => pure (main.released != side.released || main.replacement != side.replacement)
+    | [_] => pure false
+    | _ => throw "invalidLeaveJob"
+  if let some approval := alignment? then
     if approval.document.trim.isEmpty || approval.jobs != records.toList || !mismatch then
       throw "invalidAlignment"
   else if mismatch then flags := "alignmentReview" :: flags
@@ -434,7 +425,7 @@ def calculateConcurrentLeave (q : ConcurrentLeave) : Except String (Json × List
       if items.isEmpty then none else some (key,(items.map (·.amount)).sum)
     let contracts := parts.map fun (key,gross) =>
       Json.mkObj [("contract",toJson key),("gross",toJson gross)]
-    Json.mkObj [("month",toJson ym),("employer",toJson q.secondary.employer),
+    Json.mkObj [("month",toJson ym),("employer",toJson worker.employer),
       ("gross",toJson (parts.map Prod.snd).sum),("contracts",toJson contracts)]
   let warnings := (flags ++ jobs.flatMap (fun j => j.1.benefits?.toList.flatMap Benefits.reviewFlags)).eraseDups
   let warnings := if sideDays > days then "longerSecondaryReview" :: warnings else warnings
@@ -444,6 +435,35 @@ def calculateConcurrentLeave (q : ConcurrentLeave) : Except String (Json × List
   if leavePending warnings || ["alignmentReview","compensationReview","duplicateSettlementReview"].any warnings.contains then
     return ((header.setObjVal! "months" (.arr #[])).setObjVal! "previews" (toJson rows), [])
   return (header.setObjVal! "months" (toJson rows), sources)
+
+def calculateConcurrentLeave (q : ConcurrentLeave) : Except String (Json × List ReleasedPay) := do
+  let internal := q.main.employer == q.secondary.employer
+  for j in [q.main,q.secondary] do
+    if [j.contract,j.employer].any (fun k => k.trim.isEmpty || k.trim != k) then
+      throw "invalidLeaveJob"
+  if (internal && q.main.contract == q.secondary.contract) ||
+      (q.secondary.benefits?.bind (·.loadBP?)).isNone then throw "invalidLeaveJob"
+  let (b,sideDays) ← leaveEvent q.secondary
+  let (start,days,primary) ← if internal then do
+      let (a,n) ← leaveEvent q.main
+      pure (a.start,n,[(q.main,a)])
+    else do
+      let some order := q.main.order? | throw "primaryOrderRequired"
+      if q.main.benefits?.isSome || q.main.book?.isSome || q.main.recall?.isSome || q.main.transfer?.isSome || q.main.replacement?.isSome || q.main.sickDays?.isSome || q.main.chain?.isSome || order.document.trim.isEmpty then throw "primaryOrderRequired"
+      pure (order.start,order.days,[])
+  if start != b.start then throw "leaveDatesMismatch"
+  priceJobs q.secondary b sideDays start days primary (some q.main) internal q.unpaidRequest? q.alignment?
+
+structure SingleLeave where
+  mode : String
+  job : LeaveJob
+  deriving FromJson, ToJson
+
+def calculateSingleLeave (q : SingleLeave) : Except String (Json × List ReleasedPay) := do
+  if q.mode != "singleLeave" || [q.job.contract,q.job.employer].any (fun k => k.trim.isEmpty || k.trim != k) then
+    throw "invalidLeaveJob"
+  let (b,n) ← leaveEvent q.job
+  priceJobs q.job b n b.start n [] none false none none
 
 def runConcurrentLeave (q : ConcurrentLeave) : Except String Json :=
   Prod.fst <$> calculateConcurrentLeave q

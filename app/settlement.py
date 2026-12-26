@@ -5,6 +5,8 @@ import csv
 import json
 import subprocess
 import sys
+import sqlite3
+from payroll_journal import journal
 from copy import deepcopy
 from pathlib import Path
 
@@ -14,7 +16,7 @@ from fno import build_form
 from form_control import cells, compare, reconcile, template
 from register import payroll, summary
 from funds import fund_report, sync_ipn
-from replay import decode
+from replay import decode, invoke
 from zup import MONEY, identifier
 
 
@@ -22,7 +24,75 @@ def quarter(label):
     return f"{label[:4]}-Q{(int(label[-2:]) - 1) // 3 + 1}"
 
 
-def revised(reg, corrections):
+def leave_identity(leave):
+    def root(job):
+        if "benefits" in job:
+            events = [e["leave"] for e in job["benefits"]["events"] if "leave" in e]
+            require(len(events) == 1, "leaveIdentity")
+            ident = identifier(events[0]["id"])
+        else:
+            ident = identifier(job["order"]["document"])
+        return job["employer"], job["contract"], ident
+
+    if leave["mode"] == "singleLeave":
+        return (root(leave["job"]),)
+    return root(leave["main"]), root(leave["secondary"])
+
+
+def leave_amounts(leave, organization):
+    require(leave["mode"] in ("singleLeave", "concurrentLeave"), "invalidLeaveSource")
+    job = leave["job"] if leave["mode"] == "singleLeave" else leave["secondary"]
+    require(job["employer"] == organization, "leaveEmployerMismatch")
+    priced = invoke(leave)
+    if "error" in priced:
+        raise ValueError(priced["error"])
+    require("previews" not in priced, "leaveReview")
+    return {
+        (m["month"], c["contract"]): c["gross"] for m in priced["months"] for c in m["contracts"]
+    }
+
+
+def accrue(emp, before, after, contracts):
+    ledger = emp["ledger"]
+    months = {m["month"]: m for m in ledger["months"]}
+    for key in sorted(before.keys() | after.keys()):
+        ym, contract = key
+        month = months.get(ym)
+        require(month is not None, "missingLeaveMonth")
+        require(month["regime"] != "contract" and "segments" not in month, "leaveGrossRequired")
+        target = month
+        if "contracts" not in month:
+            require(month.get("assignment", emp)["contract"] in contracts, "leaveContractRequired")
+        if "contracts" in month:
+            targets = [v for v in month["contracts"] if v["contract"] == contract]
+            require(len(targets) == 1, "leaveContractRequired")
+            target = targets[0]
+        require(
+            type(target.get("gross")) is int and target["gross"] >= before.get(key, 0),
+            "leaveGrossRequired",
+        )
+        target["gross"] += after.get(key, 0) - before.get(key, 0)
+
+
+def revised(reg, corrections, leaves):
+    require(isinstance(leaves, list), "invalidLeaveSource")
+    orders, last, roots, sources = {}, {}, {}, {}
+    used = set()
+    for item in leaves:
+        require(set(item) == {"id", "person", "leave"}, "invalidLeaveSource")
+        key = identifier(item["person"]), identifier(item["id"])
+        require(key not in orders, "duplicateLeaveSource")
+        emp = next((e for e in reg["employees"] if e["person"] == key[0]), None)
+        require(emp is not None, "unknownEmployee")
+        amounts = leave_amounts(item["leave"], reg["organization"])
+        sources[key] = item["leave"]
+        roots[key] = leave_identity(item["leave"])
+        local = {(key[0], root) for root in roots[key] if root[0] == reg["organization"]}
+        require(not used.intersection(local), "duplicateLeaveSource")
+        used.update(local)
+        accrue(emp, {}, amounts, {root[1] for _, root in local})
+        orders[key] = amounts
+    initial = deepcopy(reg)
     rows = payroll(reg)
     versions = []
     original = rows
@@ -32,7 +102,36 @@ def revised(reg, corrections):
         name = identifier(event["person"])
         emp = next((x for x in reg["employees"] if x["person"] == name), None)
         require(emp is not None, "unknownEmployee")
-        if set(event) == base | {"ledger"}:
+        if set(event) - {"supersedes"} == base | {"leaveId", "leave"}:
+            key = name, identifier(event["leaveId"])
+            require(key in orders, "unknownLeaveSource")
+            require(event.get("supersedes") == last.get(key), "staleLeaveSource")
+            require("leaveRecovery" not in emp["ledger"], "leaveRecoveryReview")
+            last[key] = event["id"]
+            amounts = leave_amounts(event["leave"], reg["organization"])
+            require(leave_identity(event["leave"]) == roots[key], "leaveIdentity")
+            for pair in amounts.keys() | orders[key].keys():
+                if amounts.get(pair, 0) != orders[key].get(pair, 0):
+                    require(pair[0] <= event["date"] // 100, "futureCorrection")
+            accrue(
+                emp,
+                orders[key],
+                amounts,
+                {c for org, c, _ in roots[key] if org == reg["organization"]},
+            )
+            orders[key] = amounts
+            sources[key] = event["leave"]
+        elif set(event) == base | {"leaveId", "supersedes", "recover"}:
+            key = name, identifier(event["leaveId"])
+            require(last.get(key) == identifier(event["supersedes"]), "staleLeaveSource")
+            ledger = emp["ledger"]
+            require("leaveRecovery" not in ledger, "duplicateLeaveDebt")
+            require(all(c["date"] == event["date"] for c in event["recover"]), "leaveDebtEvidence")
+            ledger["leaveRecovery"] = dict(
+                employer=reg["organization"], leave=sources[key], claims=event["recover"]
+            )
+        elif set(event) == base | {"ledger"}:
+            require(not any(person == name for person, _ in orders), "leaveBaseConflict")
             # Replacement supports timesheets, benefits and reclassification.
             previous = emp["ledger"]
             emp["ledger"] = deepcopy(event["ledger"])
@@ -63,15 +162,20 @@ def revised(reg, corrections):
                 continue
             delta = {k: after[k] - before[k] for k in MONEY}
             change = dict(period=after["period"], before=before, after=after, delta=delta)
-            if ("allocations" in before or "allocations" in after or
-                    any(before[k] != after[k] for k in ("contract", "department"))):
+            if (
+                "allocations" in before
+                or "allocations" in after
+                or any(before[k] != after[k] for k in ("contract", "department"))
+            ):
                 old_sums, new_sums = summary([before]), summary([after])
                 for dimension in ("byDepartment", "byContract"):
                     a, b = old_sums[dimension], new_sums[dimension]
                     change[dimension] = {
-                        unit: {k: b.get(unit, {}).get(k, 0) - a.get(unit, {}).get(k, 0)
-                               for k in MONEY}
-                        for unit in sorted(a.keys() | b.keys()) if a.get(unit) != b.get(unit)
+                        unit: {
+                            k: b.get(unit, {}).get(k, 0) - a.get(unit, {}).get(k, 0) for k in MONEY
+                        }
+                        for unit in sorted(a.keys() | b.keys())
+                        if a.get(unit) != b.get(unit)
                     }
             changes.append(change)
         require(changes, "emptyCorrection")
@@ -86,15 +190,81 @@ def revised(reg, corrections):
                 quarters=sorted({quarter(x["period"]) for x in changes}),
             )
         )
+        if "leaveId" in event:
+            versions[-1]["leaveId"] = event["leaveId"]
         updated = iter(changed)
         rows = [next(updated) if r["person"] == name else r for r in rows]
-    return original, rows, versions
+    return initial, original, rows, versions
+
+
+def tax_replay(versions):
+    """Accruals, including dependent months. These deltas are not bank entries."""
+    for version in versions:
+        for change in version["changes"]:
+            before, after = change["before"], change["after"]
+            delta = change["delta"]
+
+            def diff(group, key):
+                return after.get(group, {}).get(key, 0) - before.get(group, {}).get(key, 0)
+
+            year = int(change["period"][:4])
+            yield dict(
+                document=version["id"],
+                person=version["person"],
+                accrualYear=year,
+                priorYearReview=year < version["date"] // 10000,
+                recorded=day(version["date"]),
+                period=change["period"],
+                **{
+                    k: delta[k]
+                    for k in (
+                        "gross",
+                        "taxable",
+                        "ipn",
+                        "opv",
+                        "vosms",
+                        "opvr",
+                        "oppv",
+                        "so",
+                        "sn",
+                        "oosms",
+                        "net",
+                    )
+                },
+                serviceSO=diff("services", "so"),
+                single=diff("single", "due"),
+                netBeforeOrders=delta["net"] + diff("collection", "total"),
+            )
+
+
+def check_recovery_limits(corrections, events, replay):
+    """Never fund an order from an unrelated credit on the same employee."""
+    payments = {e["id"]: e for e in events if e["kind"] == "payment"}
+    limits = {
+        (x["document"], x["person"], x["period"]): max(0, -x["netBeforeOrders"]) for x in replay
+    }
+    for change in corrections:
+        for claim in change.get("recover", []):
+            if not claim["paidNet"]:
+                continue
+            payment = payments.get(claim["payment"])
+            require(
+                payment is not None
+                and payment["amount"] == claim["paidNet"]
+                and payment["person"] == change["person"],
+                "leavePaymentEvidence",
+            )
+            key = change["supersedes"], change["person"], payment["period"]
+            amount = max(0, claim["paidNet"] - claim["revisedNet"])
+            require(key in limits and limits[key] >= amount, "leaveTaxDeltaReview")
+            limits[key] -= amount
 
 
 def settle(data, *, exact_ep=False):
     require(
         isinstance(data, dict)
-        and set(data) - {"forms","funds"} == {"register", "asOf", "opening", "events", "corrections"},
+        and set(data) - {"forms", "funds", "leaves"}
+        == {"register", "asOf", "opening", "events", "corrections"},
         "invalidRequest",
     )
     day(data["asOf"])
@@ -102,15 +272,20 @@ def settle(data, *, exact_ep=False):
     events = documents(data["events"], data["asOf"], seen, duplicates)
     corrections = documents(data["corrections"], data["asOf"], seen, duplicates)
     reg = deepcopy(data["register"])
-    original, rows, versions = revised(reg, corrections)
+    initial, original, rows, versions = revised(reg, corrections, data.get("leaves", []))
+    replay = list(tax_replay(versions))
+    check_recovery_limits(corrections, events, replay)
     r = apply_cash(rows, reg, data["opening"], events, data["asOf"])
     r.update(
         versions=versions,
+        taxReplay=replay,
         duplicates=duplicates,
         asOf=data["asOf"],
         organization=reg["organization"],
     )
     require(isinstance(data.get("forms", []), list), "invalidForms")
+    if any("leaveId" in c for c in corrections):
+        r["warnings"].append("taxPeriodReview")
     if "funds" in data:
         f = fund_report(data["funds"], reg, rows, events, data["asOf"], seen, versions)
         r["funds"] = f
@@ -136,7 +311,7 @@ def settle(data, *, exact_ep=False):
             prior = build_form(
                 request,
                 data["asOf"],
-                data["register"],
+                initial,
                 original,
                 data["opening"],
                 events,
@@ -150,13 +325,22 @@ def settle(data, *, exact_ep=False):
 
 def main():
     parser = argparse.ArgumentParser()
+    parser.add_argument("--journal", type=Path)
     parser.add_argument("--fno", type=Path)
     group = parser.add_mutually_exclusive_group()
     group.add_argument("--template", action="store_true")
     group.add_argument("--html", action="store_true")
     args = parser.parse_args()
     try:
-        r = settle(decode(sys.stdin.read()))
+        data = decode(sys.stdin.read())
+        if args.journal:
+            require(
+                not args.fno and not args.template and (not args.html or data["action"] == "read"),
+                "conflictingOptions",
+            )
+            r = journal(args.journal, data, settle)
+        else:
+            r = settle(data)
         if args.fno:
             require(not args.template, "conflictingOptions")
             reconcile(r, args.fno)
@@ -168,6 +352,7 @@ def main():
             else json.dumps(r, ensure_ascii=False)
         )
     except (
+        sqlite3.Error,
         ValueError,
         TypeError,
         KeyError,
