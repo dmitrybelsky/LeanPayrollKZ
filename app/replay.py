@@ -1,9 +1,10 @@
 import copy
+import html
 import json
 import subprocess
 import sys
 
-from report import BINARY, unique
+from report import BINARY, unique, amount
 
 
 def reject_constant(value):
@@ -25,11 +26,11 @@ def invoke(period):
 def validate_correction(entry):
     if not isinstance(entry, dict):
         raise ValueError("correction")
-    if not all(isinstance(entry.get(k), str) and entry[k] for k in ("id", "reason")):
+    if not all(isinstance(entry.get(k), str) and entry[k].strip() for k in ("id", "reason")):
         raise ValueError("correction")
     keys = set(entry)
     if keys == {"id", "reason", "month", "amount"}:
-        if type(entry["month"]) is not int or type(entry["amount"]) is not int:
+        if type(entry["month"]) is not int or type(entry["amount"]) is not int or entry["amount"] == 0:
             raise ValueError("correction")
     elif keys == {"id", "reason", "shifts"}:
         if not isinstance(entry["shifts"], list):
@@ -42,7 +43,7 @@ def value_delta(before, after):
     result = {}
     for key, new in after.items():
         old = before.get(key)
-        if key in ("period", "minutes"):
+        if key == "period":
             result[key] = copy.deepcopy(new)
         elif type(old) is int and type(new) is int:
             result[key] = new - old
@@ -104,12 +105,14 @@ def replay(data):
     for entry in data["corrections"]:
         validate_correction(entry)
         identifier = entry["id"]
+        # Typed comparison: JSON false and 0 compare equal in Python dictionaries.
+        canonical = json.dumps(entry, sort_keys=True)
         if identifier in seen:
-            if seen[identifier] != entry:
+            if seen[identifier] != canonical:
                 return {"error": "conflictingId"}
             duplicates.append(identifier)
             continue
-        seen[identifier] = copy.deepcopy(entry)
+        seen[identifier] = canonical
 
         candidate = copy.deepcopy(current)
         if "amount" in entry:
@@ -134,12 +137,56 @@ def replay(data):
     return {"versions": versions, "duplicates": duplicates}
 
 
+def difference_page(result):
+    fields = {"gross": "Начислено", "opv": "ОПВ", "vosms": "ВОСМС", "ipn": "ИПН",
+              "net": "К выплате", "opvr": "ОПВР", "oosms": "ООСМС", "so": "СО",
+              "sn": "СН", "gross_plus_employer": "Затраты"}
+    out = ["""<!doctype html><html lang="ru"><meta charset="utf-8">
+<title>Перерасчёт · LeanPayrollKZ</title><style>
+body{max-width:65em;margin:4em auto;font:15px system-ui;color:#18334b}
+td,th{padding:.7em;text-align:right;border-bottom:1px solid #c8d6db;white-space:nowrap}
+table{width:100%;border-collapse:collapse}td:first-child,th:first-child{text-align:left}
+td:nth-child(5),td:nth-child(6){background:#d7f4eb}h2{margin-top:2em}
+</style><h1>Журнал перерасчёта</h1><p>Суммы в тенге. Для каждой поправки показано
+изменение относительно предыдущей версии. Журнал не подтверждает выплату.</p>"""]
+    for i, version in enumerate(result["versions"]):
+        if i:
+            title = html.escape(version["id"] + " · " + version["reason"])
+            rows = version["changes"]
+            out.append(f"<h2>Изменение {i} · {title}</h2><p>Проверить кварталы · "
+                       + (", ".join(version["quarters"]) or "денежных изменений нет") + "</p>")
+        else:
+            out.append("<h2>Исходные суммы</h2>")
+            rows = [m["slip"] for m in version["result"]["months"]]
+        if version["result"]["warnings"] or not version["result"]["closed"]:
+            out.append("<p>Предварительный расчёт. Требуется проверка.</p>")
+        out.append("<table><tr><th>Месяц</th>" +
+                   "".join(f"<th>{h}</th>" for h in fields.values()) + "</tr>")
+        for row in rows:
+            out.append(f'<tr><td>{row["period"]}</td>' +
+                       "".join(f"<td>{amount(row[k])}</td>" for k in fields) + "</tr>")
+        out.append("</table>")
+    if result["duplicates"]:
+        out.append("<p>Не применены повторно · " +
+                   html.escape(", ".join(result["duplicates"])) + "</p>")
+    return "".join(out) + "</html>"
+
+
 def main():
+    if sys.argv[1:] not in ([], ["--html"]):
+        sys.exit("Usage: replay.py [--html]")
     try:
         output = replay(decode(sys.stdin.read()))
-    except (ValueError, TypeError, KeyError, OSError, subprocess.SubprocessError):
+    except (OSError, subprocess.SubprocessError):
+        output = {"error": "engineUnavailable"}
+    except (ValueError, TypeError, KeyError, RecursionError):
         output = {"error": "invalidInput"}
-    sys.stdout.write(json.dumps(output, ensure_ascii=False) + "\n")
+    if sys.argv[1:]:
+        if "error" in output:
+            sys.exit(output["error"])
+        print(difference_page(output))
+    else:
+        print(json.dumps(output, ensure_ascii=False))
     return 0
 
 

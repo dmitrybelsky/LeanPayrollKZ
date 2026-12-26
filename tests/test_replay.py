@@ -62,3 +62,24 @@ class Replay(unittest.TestCase):
         self.assertEqual(replay(data), {"error":"conflictingId"})
         entry.update(id="A2", amount=-90000000)
         self.assertEqual(replay(data), {"error":"negativeGross"})
+
+    def test_duplicate_id_is_type_sensitive(self):
+        data = journal()
+        item = dict(id="R1", reason="replacement", shifts=[shift(20270301, 0, 300, [])])
+        altered = copy.deepcopy(item)
+        altered["shifts"][0]["start"] = False
+        data["corrections"] = [item, altered]
+        self.assertEqual(replay(data).get("error"), "conflictingId")
+
+    def test_empty_reason_or_fraction(self):
+        for field,value in [("reason", "   "), ("amount", 0.5), ("amount", True), ("amount", 0)]:
+            data = journal()
+            data["corrections"][0][field] = value
+            self.assertEqual(replay(data).get("error"), "invalidInput")
+
+    def test_example_delta_report(self):
+        raw = (ROOT / "examples/corrections.json").read_text()
+        proc = subprocess.run([sys.executable, ROOT / "app/replay.py", "--html"], input=raw,
+                              text=True, capture_output=True, timeout=20, check=True)
+        for text in ["<table>", "Доплата за март", "2027-Q2", "38 725", "−1 325", "5 275"]:
+            self.assertIn(text, proc.stdout)

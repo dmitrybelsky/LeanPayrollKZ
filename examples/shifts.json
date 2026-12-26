@@ -1,0 +1,282 @@
+{
+  "mode": "period",
+  "first": 20261201,
+  "last": 20261231,
+  "termination": 0,
+  "week": 5,
+  "hours": 40,
+  "schedule": "standard",
+  "offDays": [],
+  "confirmed": true,
+  "close": true,
+  "priorOvertime": 0,
+  "birthYear": 1990,
+  "profile": "ordinary-resident",
+  "opening": {
+    "taxable": 147675000,
+    "tax": 14767500,
+    "basic": 142725000,
+    "unused": 0
+  },
+  "disputes": [],
+  "months": [
+    {
+      "month": 202612,
+      "version": "kz-2026-v2",
+      "salary": 35200000,
+      "deduction": "yes",
+      "adjustment": 0,
+      "relief": 0
+    }
+  ],
+  "shifts": [
+    {
+      "date": 20261201,
+      "start": 540,
+      "stop": 1200,
+      "breaks": [
+        [
+          780,
+          840
+        ]
+      ]
+    },
+    {
+      "date": 20261202,
+      "start": 540,
+      "stop": 1080,
+      "breaks": [
+        [
+          780,
+          840
+        ]
+      ]
+    },
+    {
+      "date": 20261203,
+      "start": 540,
+      "stop": 1080,
+      "breaks": [
+        [
+          780,
+          840
+        ]
+      ]
+    },
+    {
+      "date": 20261204,
+      "start": 540,
+      "stop": 1080,
+      "breaks": [
+        [
+          780,
+          840
+        ]
+      ]
+    },
+    {
+      "date": 20261207,
+      "start": 540,
+      "stop": 1080,
+      "breaks": [
+        [
+          780,
+          840
+        ]
+      ]
+    },
+    {
+      "date": 20261208,
+      "start": 540,
+      "stop": 1080,
+      "breaks": [
+        [
+          780,
+          840
+        ]
+      ]
+    },
+    {
+      "date": 20261209,
+      "start": 540,
+      "stop": 1080,
+      "breaks": [
+        [
+          780,
+          840
+        ]
+      ]
+    },
+    {
+      "date": 20261210,
+      "start": 540,
+      "stop": 1080,
+      "breaks": [
+        [
+          780,
+          840
+        ]
+      ]
+    },
+    {
+      "date": 20261211,
+      "start": 540,
+      "stop": 1080,
+      "breaks": [
+        [
+          780,
+          840
+        ]
+      ]
+    },
+    {
+      "date": 20261214,
+      "start": 540,
+      "stop": 1080,
+      "breaks": [
+        [
+          780,
+          840
+        ]
+      ]
+    },
+    {
+      "date": 20261215,
+      "start": 540,
+      "stop": 1080,
+      "breaks": [
+        [
+          780,
+          840
+        ]
+      ]
+    },
+    {
+      "date": 20261216,
+      "start": 960,
+      "stop": 1440,
+      "breaks": []
+    },
+    {
+      "date": 20261217,
+      "start": 720,
+      "stop": 1260,
+      "breaks": [
+        [
+          960,
+          1020
+        ]
+      ]
+    },
+    {
+      "date": 20261218,
+      "start": 540,
+      "stop": 1080,
+      "breaks": [
+        [
+          780,
+          840
+        ]
+      ]
+    },
+    {
+      "date": 20261221,
+      "start": 540,
+      "stop": 1080,
+      "breaks": [
+        [
+          780,
+          840
+        ]
+      ]
+    },
+    {
+      "date": 20261222,
+      "start": 540,
+      "stop": 1080,
+      "breaks": [
+        [
+          780,
+          840
+        ]
+      ]
+    },
+    {
+      "date": 20261223,
+      "start": 540,
+      "stop": 1080,
+      "breaks": [
+        [
+          780,
+          840
+        ]
+      ]
+    },
+    {
+      "date": 20261224,
+      "start": 540,
+      "stop": 1080,
+      "breaks": [
+        [
+          780,
+          840
+        ]
+      ]
+    },
+    {
+      "date": 20261225,
+      "start": 540,
+      "stop": 1080,
+      "breaks": [
+        [
+          780,
+          840
+        ]
+      ]
+    },
+    {
+      "date": 20261228,
+      "start": 540,
+      "stop": 1080,
+      "breaks": [
+        [
+          780,
+          840
+        ]
+      ]
+    },
+    {
+      "date": 20261229,
+      "start": 540,
+      "stop": 1080,
+      "breaks": [
+        [
+          780,
+          840
+        ]
+      ]
+    },
+    {
+      "date": 20261230,
+      "start": 540,
+      "stop": 1080,
+      "breaks": [
+        [
+          780,
+          840
+        ]
+      ]
+    },
+    {
+      "date": 20261231,
+      "start": 540,
+      "stop": 1080,
+      "breaks": [
+        [
+          780,
+          840
+        ]
+      ]
+    }
+  ]
+}
