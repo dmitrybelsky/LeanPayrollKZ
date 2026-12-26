@@ -1,0 +1,101 @@
+{
+  "mode": "concurrentLeave",
+  "main": {
+    "employer": "A",
+    "contract": "C1",
+    "benefits": {
+      "mode": "benefits",
+      "week": 5,
+      "hours": 40,
+      "basis": "day",
+      "confirmed": true,
+      "hired": 202611,
+      "salary": 22000000,
+      "indexSalary": 0,
+      "history": [
+        {
+          "month": 202611,
+          "gross": 20000000,
+          "excluded": 0,
+          "worked": 20,
+          "norm": 20,
+          "salary": 20000000
+        }
+      ],
+      "bonuses": [],
+      "events": [
+        {
+          "leave": {
+            "id": "L",
+            "start": 20261214,
+            "days": 30,
+            "granted": 0
+          }
+        }
+      ],
+      "absences": [],
+      "used": [],
+      "account": null
+    },
+    "book": {
+      "mode": "leaveBook",
+      "start": 20261101,
+      "asOf": 20270131,
+      "annual": 30,
+      "rounding": "nearest",
+      "evidence": "main",
+      "absences": [],
+      "vacations": []
+    }
+  },
+  "secondary": {
+    "employer": "A",
+    "contract": "C2",
+    "benefits": {
+      "mode": "benefits",
+      "week": 5,
+      "hours": 40,
+      "basis": "day",
+      "confirmed": true,
+      "hired": 202611,
+      "salary": 10000000,
+      "indexSalary": 0,
+      "history": [
+        {
+          "month": 202611,
+          "gross": 10000000,
+          "excluded": 0,
+          "worked": 20,
+          "norm": 20,
+          "salary": 20000000
+        }
+      ],
+      "bonuses": [],
+      "events": [
+        {
+          "leave": {
+            "id": "L",
+            "start": 20261214,
+            "days": 24,
+            "granted": 0
+          }
+        }
+      ],
+      "absences": [],
+      "used": [],
+      "account": null,
+      "loadBP": 5000
+    },
+    "book": {
+      "mode": "leaveBook",
+      "start": 20261101,
+      "asOf": 20270131,
+      "annual": 24,
+      "rounding": "nearest",
+      "evidence": "secondary",
+      "absences": [],
+      "vacations": []
+    }
+  },
+  "unpaidRequest": "request-6"
+}

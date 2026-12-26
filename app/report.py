@@ -183,6 +183,11 @@ def advance_page(result, data):
 <p>Перевод денег и автоматическое удержание не выполняются.</p></html>"""
 
 
+def rounding_note(event):
+    return ("<p>Для сверки при округлении среднедневных часов до сотых · "
+            f"{amount(event['roundedHoursGross'])} ₸. В начислении используется точное отношение.</p>")
+
+
 def benefit_page(result, data):
     labels = {"average":"Средний заработок", "leave":"Отпуск", "sick":"Больничный",
               "injury":"Производственная травма", "termination":"Увольнение"}
@@ -196,6 +201,34 @@ h2{border-top:2px solid #31796b;padding-top:1em}table{border-collapse:collapse;w
 th,td{text-align:right;padding:.65em;white-space:nowrap;border-bottom:1px solid #ccd}
 td:first-child,th:first-child{text-align:left}strong{color:#126354}
 </style><h1>События и расчёты</h1><p>Казахстан · суммы в тенге · демонстрационные данные</p>"""]
+    if data.get("mode") == "concurrentLeave":
+        title = "Внутреннее совместительство" if result["internal"] else "Внешнее совместительство"
+        rows.append(f"<h2>{title}</h2><p>Основной отпуск по {date_text(result['mainLast'])}</p>")
+        for flag in result["warnings"]:
+            rows.append(f"<p>Проверить · {NOTES.get(flag, html.escape(flag))}</p>")
+        for job in result["jobs"]:
+            event = job["event"]
+            rows.append(f"<h2>{html.escape(job['employer'])} · {html.escape(job['contract'])}"
+                        f" · {amount(job['loadBP'])}% ставки</h2>"
+                        f"<p>{date_text(event['start'])} — {date_text(event['last'])} · "
+                        f"срок оплаты {date_text(event['due'])}</p>"
+                        f"<p>Средний заработок {amount(event['average']['rate'])} ₸ · "
+                        f"отпускные <strong>{amount(event['gross'])} ₸</strong></p>")
+            if "roundedHoursGross" in event:
+                rows.append(rounding_note(event))
+            if "book" in job:
+                rows.append(leave_section(job["book"], amount))
+        if result["unpaidDates"]:
+            rows.append("<p>Без сохранения заработной платы по просьбе работника · "
+                        + ", ".join(map(date_text, result["unpaidDates"])) + "</p>")
+        elif result["differenceDays"]:
+            rows.append(f"<p>Разница {result['differenceDays']} дн. Заявление не указано.</p>")
+        rows.append("<h2>Отпускные по месяцам до удержаний</h2>")
+        if result.get("previews"):
+            rows.append("<p>Предварительная оценка до проверки основания.</p>")
+        for m in result["months"] or result.get("previews", []):
+            rows.append(f"<p>{m['month']} · {amount(m['gross'])} ₸</p>")
+        return "".join(rows) + "</html>"
     if data.get("mode") in ("family", "leaveBook") or "leaveBook" in result:
         section = result.get("leaveBook", result)
         renderer = family_section if data.get("mode") == "family" else leave_section
@@ -217,7 +250,9 @@ td:first-child,th:first-child{text-align:left}strong{color:#126354}
         for m in summary["months"]:
             rows.append(f"<p>{m['month']} · по табелю {amount(m['gross'])} ₸, "
                         f"из них доплата за сверхурочные {amount(m['overtimePremium'])} ₸</p>")
-    rate_unit = "час" if data["basis"] == "summed" else "день"
+    if "loadBP" in data:
+        rows.append(f"<p>Доля ставки · {amount(data['loadBP'])}%</p>")
+    rate_unit = "день" if data["basis"] == "day" else "час"
     for e in result["events"]:
         avg = e["average"]
         source = {"current":"расчётный период", "previous":"предшествующий период",
@@ -229,6 +264,8 @@ td:first-child,th:first-child{text-align:left}strong{color:#126354}
             rows.append(f"<p>Крайний срок оплаты · {date_text(e['due'])}</p>")
         if e["kind"] == "average":
             continue
+        if "roundedHoursGross" in e:
+            rows.append(rounding_note(e))
         if e.get("sickDocument"):
             rows.append("<p>Сверка часов и суммы по больничному · " +
                         html.escape(e["sickDocument"]) + "</p>")
@@ -254,7 +291,7 @@ td:first-child,th:first-child{text-align:left}strong{color:#126354}
                             html.escape(e["taxDocument"]) + "</p>")
             elif e["severance"]:
                 rows.append("<p>Для расчёта удержаний нужна проверка источника и состава выплат.</p>")
-        unit = ("Минуты" if data["basis"] == "summed" and e["kind"] in ("sick","injury")
+        unit = ("Минуты" if (data["basis"] == "hour" and e["kind"] == "leave") or (data["basis"] == "summed" and e["kind"] in ("sick","injury"))
                 else "Дни отпуска" if e["kind"] == "termination" else "Дни")
         rows.append(f"<table><tr><th>Месяц</th><th>{unit}</th><th>До лимита</th><th>Начислено</th></tr>")
         for line in e["lines"]:
@@ -442,7 +479,7 @@ def main():
         from cash_report import fund_page
         print(fund_page(slip, data))
         return
-    renderer = {"leaveBook":benefit_page, "family":benefit_page, "taxes": taxes_page, "advance": advance_page, "calendar": calendar_page, "period": period_page, "benefits": benefit_page, "close": benefit_page}.get(data.get("mode"), render)
+    renderer = {"concurrentLeave":benefit_page, "leaveBook":benefit_page, "family":benefit_page, "taxes": taxes_page, "advance": advance_page, "calendar": calendar_page, "period": period_page, "benefits": benefit_page, "close": benefit_page}.get(data.get("mode"), render)
     print(renderer(slip, data))
 
 

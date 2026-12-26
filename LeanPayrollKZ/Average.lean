@@ -109,19 +109,21 @@ private def finish (basis source : String) (pay : Frac) (worked : Nat) :
     Except String Average :=
   if worked == 0 then .error "invalidHistory"
   else .ok (result basis source pay.num (pay.den * worked))
-private def salaryResult (event week hours salary : Nat) (basis : String) :
+private def salaryResult (event week hours salary loadBP : Nat) (basis : String) :
     Except String Average :=
   let d := if basis == "day" then
     ((List.range 31).filter (fun i =>
       let date := event * 100 + i + 1
       validDate date && decide (0 < dayNorm date week hours))).length
     else monthNorm event week hours
-  if d == 0 || salary == 0 then .error "invalidHistory" else .ok (result basis "salary" salary d)
+  if d == 0 || salary == 0 || loadBP == 0 then .error "invalidHistory"
+  else if basis == "day" then .ok (result basis "salary" salary d)
+  else .ok (result basis "salary" (salary*10000) (d*loadBP))
 
 def averageFor (date week hours : Nat) (basis : String) (hired salary indexSalary : Nat)
-    (history : List History) (bonuses : List Bonus) : Except String Average := do
+    (history : List History) (bonuses : List Bonus) (loadBP := 10000) : Except String Average := do
   if !validDate date then throw "invalidDate"
-  if basis != "day" && basis != "summed" then throw "invalidBasis"
+  if !["day","hour","summed"].contains basis then throw "invalidBasis"
   let event := date / 100
   if !validYM hired || hired > event then throw "invalidHistory"
   if history.any (fun h => !validYM h.month || h.month < hired) then throw "invalidHistory"
@@ -136,6 +138,6 @@ def averageFor (date week hours : Nat) (basis : String) (hired salary indexSalar
     let previous ← selectHistory history (window event 24 hired)
     let (pp, pw) ← totalHistory event indexSalary bonuses previous
     if pp.num != 0 then finish basis "previous" pp pw
-    else salaryResult event week hours salary basis
+    else salaryResult event week hours salary loadBP basis
 
 end Payroll

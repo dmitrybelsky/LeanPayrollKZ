@@ -1,0 +1,123 @@
+{
+  "mode": "benefits",
+  "week": 5,
+  "hours": 40,
+  "basis": "summed",
+  "confirmed": true,
+  "hired": 202409,
+  "salary": 22000000,
+  "indexSalary": 0,
+  "history": [
+    {
+      "month": 202409,
+      "gross": 12500000,
+      "excluded": 0,
+      "worked": 10000,
+      "norm": 10000,
+      "salary": 20000000
+    },
+    {
+      "month": 202410,
+      "gross": 12500000,
+      "excluded": 0,
+      "worked": 10000,
+      "norm": 10000,
+      "salary": 20000000
+    },
+    {
+      "month": 202411,
+      "gross": 12500000,
+      "excluded": 0,
+      "worked": 10000,
+      "norm": 10000,
+      "salary": 20000000
+    },
+    {
+      "month": 202412,
+      "gross": 12500000,
+      "excluded": 0,
+      "worked": 10000,
+      "norm": 10000,
+      "salary": 20000000
+    },
+    {
+      "month": 202501,
+      "gross": 12500000,
+      "excluded": 0,
+      "worked": 10000,
+      "norm": 10000,
+      "salary": 20000000
+    },
+    {
+      "month": 202502,
+      "gross": 12500000,
+      "excluded": 0,
+      "worked": 10000,
+      "norm": 10000,
+      "salary": 20000000
+    },
+    {
+      "month": 202503,
+      "gross": 12500000,
+      "excluded": 0,
+      "worked": 10000,
+      "norm": 10000,
+      "salary": 20000000
+    },
+    {
+      "month": 202504,
+      "gross": 12500000,
+      "excluded": 0,
+      "worked": 10000,
+      "norm": 10000,
+      "salary": 20000000
+    },
+    {
+      "month": 202505,
+      "gross": 12500000,
+      "excluded": 0,
+      "worked": 10000,
+      "norm": 10000,
+      "salary": 20000000
+    },
+    {
+      "month": 202506,
+      "gross": 12500000,
+      "excluded": 0,
+      "worked": 10000,
+      "norm": 10000,
+      "salary": 20000000
+    },
+    {
+      "month": 202507,
+      "gross": 12500000,
+      "excluded": 0,
+      "worked": 10000,
+      "norm": 10000,
+      "salary": 20000000
+    },
+    {
+      "month": 202508,
+      "gross": 12500000,
+      "excluded": 0,
+      "worked": 10000,
+      "norm": 10000,
+      "salary": 20000000
+    }
+  ],
+  "bonuses": [],
+  "events": [
+    {
+      "leave": {
+        "id": "L",
+        "start": 20250901,
+        "days": 9,
+        "granted": 0
+      }
+    }
+  ],
+  "absences": [],
+  "used": [],
+  "account": null,
+  "loadBP": 5000
+}

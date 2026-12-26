@@ -63,6 +63,7 @@ structure Benefits where
   absences : List Nat
   used : List (Nat × Nat)
   account : Option Account
+  loadBP? : Option Nat := none
   splitAtTermination? : Option Bool := none
   historical? : Option HistoricalPolicy := none
   severanceReview? : Option SeveranceReview := none
@@ -78,6 +79,7 @@ structure EventResult where
   average : Average
   lines : List BenefitLine
   gross : Nat
+  roundedHoursGross? : Option Nat := none
   unusedPay : Nat := 0
   severance : Nat := 0
   excludedDates : List Nat := []
@@ -95,8 +97,9 @@ def Benefits.stopDate (b : Benefits) : Option Nat :=
     | _ => none
 
 def Benefits.validate (b : Benefits) : Except String (List Nat) := do
+  if b.loadBP?.any (fun n => n == 0 || n > 10000) then throw "invalidLoad"
   if !b.confirmed then throw "unconfirmed"
-  if !validSchedule b.week b.hours || !(b.basis == "day" || b.basis == "summed") then
+  if !validSchedule b.week b.hours || !["day","hour","summed"].contains b.basis then
     throw "invalidSchedule"
   if b.events.isEmpty || b.events.any (fun e => e.key.trim.isEmpty || !validDate e.date ||
       e.date / 100 < b.hired) then throw "invalidEvent"
@@ -140,6 +143,7 @@ def Benefits.validate (b : Benefits) : Except String (List Nat) := do
       if span.any (fun d => vacation.contains d || b.absences.contains d) then throw "duplicateAbsence"
       vacation := vacation ++ span
     | .sick _ start count cert injury act missed =>
+      if b.basis == "hour" then throw "invalidBasis"
       if cert.trim.isEmpty then throw "missingCertificate"
       if injury && act.trim.isEmpty then throw "missingInjuryAct"
       if !injury && !act.trim.isEmpty then throw "invalidEvent"
@@ -168,14 +172,24 @@ def paidFor (a : Average) (units : Nat) : Nat :=
   (averagePay a.numerator a.denominator units).getD 0
 
 -- Rule 7-1 uses the balance in force at event start. The 1/12 factors cancel.
-def balancePay (b : Benefits) (a : Average) (start count : Nat) : Nat :=
+def balancePay (b : Benefits) (a : Average) (start count : Nat) (rounded := false) : Nat :=
   let year := yearDates (start/10000)
   let minutes := (year.map (fun d => dayNorm d b.week b.hours)).sum
   let days := (year.filter (!holiday ·)).length
-  roundRatio (a.numerator * minutes * count) (a.denominator * days)
+  -- Apply contractual load once to the balance. Roster minutes already reflect it.
+  let load := b.loadBP?.getD 10000
+  if rounded then
+    let hours100 := roundRatio (minutes * 100) (60 * days)
+    roundRatio (a.numerator * hours100 * 60 * count * load) (a.denominator * 100 * 10000)
+  else roundRatio (a.numerator * minutes * count * load) (a.denominator * days * 10000)
+
+private def weightedMinutes (b : Benefits) (ds : List Nat) :=
+  (ds.map (fun d => dayNorm d b.week b.hours)).sum * b.loadBP?.getD 10000
 
 def eventPay (b : Benefits) (a : Average) (start : Nat) (ds : List Nat) : Nat :=
   if b.basis == "day" then paidFor a (ds.filter fun d => dayNorm d b.week b.hours > 0).length
+  else if b.basis == "hour" then
+    roundRatio (a.numerator * weightedMinutes b ds) (a.denominator * 10000)
   else balancePay b a start ds.length
 
 def compareHistorical (b : Benefits) (a : Average) (e : Event) (ds : List Nat) :
@@ -200,7 +214,10 @@ def leaveLines (b : Benefits) (a : Average) (start : Nat) (ds : List Nat)
     let through := ds.filter (fun d => d/100 ≤ ym)
     let total := if roster.isEmpty then eventPay b a start through
       else paidFor a ((roster.take through.length).map Prod.snd).sum
-    let units := (ds.filter fun d => d/100 == ym &&
+    let units := if b.basis == "hour" then
+        roundRatio (weightedMinutes b through) 10000 -
+          roundRatio (weightedMinutes b (ds.filter (fun d => d/100 < ym))) 10000
+      else (ds.filter fun d => d/100 == ym &&
       (b.basis == "summed" || dayNorm d b.week b.hours > 0)).length
     let line : BenefitLine := ⟨ym, units, total-prev, total-prev⟩
     lines := line :: lines
@@ -231,7 +248,7 @@ def eventResults (b : Benefits) : Except String (List EventResult) := do
   let mut priorMinutes := []
   let mut results := []
   for e in b.events do
-    let a ← averageFor e.date b.week b.hours b.basis b.hired b.salary b.indexSalary b.history b.bonuses
+    let a ← averageFor e.date b.week b.hours b.basis b.hired b.salary b.indexSalary b.history b.bonuses (b.loadBP?.getD 10000)
     let base : EventResult :=
       { id := e.key, kind := "average", start := e.date, last := e.date,
         due := none, average := a, lines := [], gross := 0 }
@@ -242,7 +259,9 @@ def eventResults (b : Benefits) : Except String (List EventResult) := do
       let due ← workFrom (if granted == 0 then start else granted) b.week b.hours 3 (granted == 0)
       let (comparison?, roster) ← compareHistorical b a e dates
       let lines := leaveLines b a start dates roster
-      results := {base with kind := "leave", due := some due, last := dates.getLast?.getD start,
+      let roundedHoursGross? := if b.loadBP?.isSome && b.basis == "summed" && roster.isEmpty
+        then some (balancePay b a start days true) else none
+      results := {base with roundedHoursGross?, kind := "leave", due := some due, last := dates.getLast?.getD start,
                             gross := (lines.map (·.amount)).sum, lines, comparison?} :: results
     | .sick _ start days _ injury _ missed =>
       let dates ← calendarSpan start days

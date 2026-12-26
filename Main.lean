@@ -9,6 +9,12 @@ def review (ids : List String) :=
 def run (input : String) : Json := Id.run do
   let .ok json := Json.parse input | return failure "invalidInput"
   if let .ok mode := json.getObjVal? "mode" then
+    if mode == .str "concurrentLeave" then
+      let .ok q := fromJson? (α := ConcurrentLeave) json | return failure "invalidInput"
+      if toJson q != json then return failure "invalidInput"
+      match runConcurrentLeave q with
+      | .ok result => return result
+      | .error e => return failure e
     if mode == .str "funds" then
       let .ok q := fromJson? (α := FundLedger) json | return failure "invalidInput"
       if toJson q != json then return failure "invalidInput"
