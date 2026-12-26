@@ -1,0 +1,10 @@
+name = "LeanPayrollKZ"
+version = "0.1.0"
+defaultTargets = ["payroll"]
+
+[[lean_lib]]
+name = "LeanPayrollKZ"
+
+[[lean_exe]]
+name = "payroll"
+root = "Main"
