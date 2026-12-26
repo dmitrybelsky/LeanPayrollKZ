@@ -73,7 +73,8 @@ private def serviceNorm (start : Nat) : Nat :=
   if (y%4 == 0 && start%10000 ≤ 229) || ((y+1)%4 == 0 && start%10000 > 229)
   then 366 else 365
 
-def runLeaveBook (b : LeaveBook) : Except String Json := do
+def runLeaveBook (b : LeaveBook) (released : List (String × List Nat) := [])
+    (rebooked : List (String × Nat) := []) : Except String Json := do
   if b.mode != "leaveBook" || !validDate b.start || !validDate b.asOf || b.start > b.asOf ||
       b.annual < 24 || b.evidence.trim.isEmpty || !["nearest","down","up"].contains b.rounding then
     throw "invalidLeaveBook"
@@ -126,7 +127,9 @@ def runLeaveBook (b : LeaveBook) : Except String Json := do
     let some span := leaveDates v.start v.days | throw "invalidVacation"
     let some last := span.getLast? | throw "invalidVacation"
     if v.id.trim.isEmpty || v.start < b.start || last > b.asOf then throw "invalidVacation"
-    let mut active := span
+    -- Dates derived from a validated order in concurrentLeave, never caller overrides.
+    let movedDates := (released.lookup v.id).getD []
+    let mut active := span.filter (!movedDates.contains ·)
     let mut paid := 0
     if let some recall := v.recall? then
       if !recall.eligible || additions.any (·.kind == "hazard") ||
@@ -144,7 +147,9 @@ def runLeaveBook (b : LeaveBook) : Except String Json := do
       else actual := d :: actual
     if v.request?.isSome && actual.length == active.length then throw "invalidTransferRequest"
     seen := actual ++ seen
-    let moved := span.length - actual.length - paid
+    let applied := (rebooked.lookup v.id).getD 0
+    if applied > span.length - actual.length - paid then throw "invalidReplacement"
+    let moved := span.length - actual.length - paid - applied
     deferred := deferred + moved
     compensated := compensated + paid
     taken := taken + actual.length + paid

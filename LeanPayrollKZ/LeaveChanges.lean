@@ -87,7 +87,8 @@ structure RevisedLeave where
   balance : Nat
 
 def reviseLeave (q : LeaveChange) (a : Average) (basis : String) (start last week hours loadBP : Nat)
-    (original : List BenefitLine) (roster : List (Nat × Nat)) (byRoster : Bool) :
+    (original : List BenefitLine) (roster : List (Nat × Nat)) (byRoster : Bool)
+    (kept? : Option (List Nat) := none) :
     Except String RevisedLeave := do
   validateAmendments q start last loadBP
   let span ← calendarSpan start (ordinal last - ordinal start + 1)
@@ -122,7 +123,9 @@ def reviseLeave (q : LeaveChange) (a : Average) (basis : String) (start last wee
           else if x.reason? != some "decrease" then reference := value
           salary := value
         load := x.loadBP?.getD load
-      let dates := span.filter fun d => first ≤ d && d < next
+      -- Changes during an interruption still affect subsequent paid dates.
+      let dates := (kept?.getD span).filter fun d => first ≤ d && d < next
+      if dates.isEmpty then continue
       let norm := dates.map fun d => dayNorm d week hours
       let days := (norm.filter (· > 0)).length
       let rate := factor.scale a.numerator a.denominator
@@ -140,7 +143,7 @@ def reviseLeave (q : LeaveChange) (a : Average) (basis : String) (start last wee
       effective := effective.add (pay load)
       total := if byRoster then rosterPay else if useNew then effective else initial
       minutes := minutes + norm.sum * applied
-      parts := parts.push (Json.mkObj [("first",toJson first),("last",toJson dates.getLast?),
+      parts := parts.push (Json.mkObj [("first",toJson dates.head?),("last",toJson dates.getLast?),
         ("fullSalary",toJson salary),("index",toJson (factor.n,factor.d)),("loadBP",toJson load),
         ("calendarDays",toJson calendarDays),("workingDays",toJson days),
         ("amount",toJson (total.money-prior)),("change",toJson change)])
@@ -149,7 +152,8 @@ def reviseLeave (q : LeaveChange) (a : Average) (basis : String) (start last wee
     lines := {line with units, amount, beforeLimit := amount} :: lines
     monthly := monthly.push (Json.mkObj [("month",toJson line.month),("original",toJson line.amount),
       ("amount",toJson amount),("delta",toJson ((amount : Int)-line.amount))])
-  if q.decision?.any (·.expected != total.money) then throw "staleLeaveDecision"
+  -- For a subset, eventResults already checked the signed total on the full order.
+  if kept?.isNone && q.decision?.any (·.expected != total.money) then throw "staleLeaveDecision"
   let old := (original.map (·.amount)).sum
   let report := Json.mkObj [("original",toJson old),("segments",toJson parts),
     ("initial",toJson (if byRoster then rosterPay.money else initial.money)),

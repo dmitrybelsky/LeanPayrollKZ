@@ -220,6 +220,41 @@ def revision_section(event):
     return "".join(out)
 
 
+def interruption_section(job):
+    rows = []
+    if a := job.get("adjustment"):
+        order = a["transfer"] or a["recall"]
+        title = "Перенос" if a["transfer"] else "Отзыв"
+        rows.append(f"<h3>{title} · {html.escape(order['order'])} · {date_text(order['date'])}</h3>"
+                    f"<p>По исходному приказу {amount(a['original'])} ₸ · "
+                    f"изменение отпускных {amount(a['delta'])} ₸.</p>"
+                    "<p>Исключены из отпуска · " + ", ".join(map(date_text, a["released"])) + "</p>"
+                    f"<p>Использовано {len(a['dates'])} дн. · назначено заново {a['rebooked']} · "
+                    f"осталось перенести {a['deferred']}.</p>")
+        if order.get("decision") == "pay":
+            rows.append(f"<p>Компенсация за {len(a['released'])} дн. · {amount(a['compensation'])} ₸.</p>")
+            if proof := order.get("settlement"):
+                rows.append(f"<p>Уже зачтено {amount(proof['credited'])} ₸ · {html.escape(proof['document'])}."
+                            f" Осталось зачесть или выплатить · {amount(a['toSettle'])} ₸.</p>")
+        if e := job.get("replacement"):
+            rows.append(f"<h3>Новый отпуск · {html.escape(a['newOrder'])}</h3>"
+                        f"<p>{date_text(e['start'])} — {date_text(e['last'])} · "
+                        f"срок оплаты {date_text(e['due'])} · средний {amount(e['average']['rate'])} ₸ · "
+                        f"начислено {amount(e['gross'])} ₸.</p>")
+            rows.append(revision_section(e))
+        rows.append("<p>Автоматического удержания нет. Зарплата за отработанное время учитывается отдельно.</p>")
+    for e in job.get("sickness", []):
+        rows.append(f"<h3>Больничный · {html.escape(e['id'])}</h3>"
+                    f"<p>{date_text(e['start'])} — {date_text(e['last'])} · "
+                    f"пособие {amount(e['gross'])} ₸.</p>")
+        if e["excludedDates"]:
+            rows.append("<p>Исключены из пособия · " + ", ".join(map(date_text, e["excludedDates"])) + "</p>")
+        for line in e["lines"]:
+            rows.append(f"<p>{line['month']} · до лимита {amount(line['beforeLimit'])} ₸ · "
+                        f"после лимита {amount(line['amount'])} ₸.</p>")
+    return "".join(rows)
+
+
 def benefit_page(result, data):
     labels = {"average":"Средний заработок", "leave":"Отпуск", "sick":"Больничный",
               "injury":"Производственная травма", "termination":"Увольнение"}
@@ -232,18 +267,20 @@ td:first-child,th:first-child{text-align:left}strong{color:#126354}
 </style><h1>События и расчёты</h1><p>Казахстан · суммы в тенге · демонстрационные данные</p>"""]
     if data.get("mode") == "concurrentLeave":
         title = "Внутреннее совместительство" if result["internal"] else "Внешнее совместительство"
-        rows.append(f"<h2>{title}</h2><p>Основной отпуск по {date_text(result['mainLast'])}</p>")
+        rows.append(f"<h2>{title}</h2><p>Первоначальный основной отпуск по {date_text(result['mainLast'])}</p>")
         for flag in result["warnings"]:
             rows.append(f"<p>Проверить · {NOTES.get(flag, html.escape(flag))}</p>")
         for job in result["jobs"]:
             event = job["event"]
+            period = (f"{date_text(event['start'])} — {date_text(event['last'])} · "
+                      f"срок оплаты {date_text(event['due'])}" if event["last"] else "Весь отпуск перенесён")
             rows.append(f"<h2>{html.escape(job['employer'])} · {html.escape(job['contract'])}"
                         f" · {amount(job['loadBP'])}% ставки</h2>"
-                        f"<p>{date_text(event['start'])} — {date_text(event['last'])} · "
-                        f"срок оплаты {date_text(event['due'])}</p>"
+                        f"<p>{period}</p>"
                         f"<p>Средний заработок {amount(event['average']['rate'])} ₸ · "
                         f"отпускные <strong>{amount(event['gross'])} ₸</strong></p>")
             rows.append(revision_section(event))
+            rows.append(interruption_section(job))
             if "roundedHoursGross" in event:
                 rows.append(rounding_note(event))
             if "book" in job:
@@ -253,11 +290,14 @@ td:first-child,th:first-child{text-align:left}strong{color:#126354}
                         + ", ".join(map(date_text, result["unpaidDates"])) + "</p>")
         elif result["differenceDays"]:
             rows.append(f"<p>Разница {result['differenceDays']} дн. Заявление не указано.</p>")
-        rows.append("<h2>Отпускные по месяцам до удержаний</h2>")
+        if alignment := data.get("alignment"):
+            rows.append(f"<p>Проверка дат по договорам · {html.escape(alignment['document'])}</p>")
+        rows.append("<h2>Начисления по договорам до удержаний</h2>")
         if result.get("previews"):
             rows.append("<p>Предварительная оценка до проверки основания.</p>")
         for m in result["months"] or result.get("previews", []):
-            rows.append(f"<p>{m['month']} · {amount(m['gross'])} ₸</p>")
+            parts = ", ".join(f"{html.escape(c['contract'])} · {amount(c['gross'])} ₸" for c in m["contracts"])
+            rows.append(f"<p>{m['month']} · {amount(m['gross'])} ₸ ({parts})</p>")
         return "".join(rows) + "</html>"
     if data.get("mode") in ("family", "leaveBook") or "leaveBook" in result:
         section = result.get("leaveBook", result)

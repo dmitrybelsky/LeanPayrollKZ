@@ -1,0 +1,225 @@
+{
+  "mode": "concurrentLeave",
+  "main": {
+    "employer": "A",
+    "contract": "C1",
+    "benefits": {
+      "mode": "benefits",
+      "week": 5,
+      "hours": 40,
+      "basis": "day",
+      "confirmed": true,
+      "hired": 202611,
+      "salary": 22000000,
+      "indexSalary": 0,
+      "history": [
+        {
+          "month": 202611,
+          "gross": 20000000,
+          "excluded": 0,
+          "worked": 20,
+          "norm": 20,
+          "salary": 22000000
+        }
+      ],
+      "bonuses": [],
+      "events": [
+        {
+          "leave": {
+            "id": "L",
+            "start": 20261214,
+            "days": 14,
+            "granted": 0
+          }
+        },
+        {
+          "sick": {
+            "id": "S",
+            "start": 20261218,
+            "days": 4,
+            "certificate": "doc-S",
+            "injury": false,
+            "act": "",
+            "missed": []
+          }
+        }
+      ],
+      "absences": [],
+      "used": [],
+      "account": null
+    },
+    "book": {
+      "mode": "leaveBook",
+      "start": 20261101,
+      "asOf": 20270228,
+      "annual": 24,
+      "rounding": "nearest",
+      "evidence": "POL-1",
+      "absences": [],
+      "vacations": []
+    },
+    "transfer": {
+      "kind": "sick",
+      "request": "REQ-19",
+      "order": "TR-19",
+      "date": 20261219
+    },
+    "replacement": {
+      "order": "TR-2",
+      "benefits": {
+        "mode": "benefits",
+        "week": 5,
+        "hours": 40,
+        "basis": "day",
+        "confirmed": true,
+        "hired": 202611,
+        "salary": 22000000,
+        "indexSalary": 0,
+        "history": [
+          {
+            "month": 202611,
+            "gross": 20000000,
+            "excluded": 0,
+            "worked": 20,
+            "norm": 20,
+            "salary": 22000000
+          },
+          {
+            "month": 202612,
+            "gross": 10500000,
+            "excluded": 0,
+            "worked": 10,
+            "norm": 22,
+            "salary": 22000000
+          }
+        ],
+        "bonuses": [],
+        "events": [
+          {
+            "leave": {
+              "id": "L2",
+              "start": 20270111,
+              "days": 4,
+              "granted": 0
+            }
+          }
+        ],
+        "absences": [],
+        "used": [],
+        "account": null
+      }
+    }
+  },
+  "secondary": {
+    "employer": "A",
+    "contract": "C2",
+    "benefits": {
+      "mode": "benefits",
+      "week": 5,
+      "hours": 40,
+      "basis": "day",
+      "confirmed": true,
+      "hired": 202611,
+      "salary": 10000000,
+      "indexSalary": 0,
+      "history": [
+        {
+          "month": 202611,
+          "gross": 10000000,
+          "excluded": 0,
+          "worked": 20,
+          "norm": 20,
+          "salary": 10000000
+        }
+      ],
+      "bonuses": [],
+      "events": [
+        {
+          "leave": {
+            "id": "L",
+            "start": 20261214,
+            "days": 14,
+            "granted": 0
+          }
+        },
+        {
+          "sick": {
+            "id": "S",
+            "start": 20261218,
+            "days": 4,
+            "certificate": "doc-S",
+            "injury": false,
+            "act": "",
+            "missed": []
+          }
+        }
+      ],
+      "absences": [],
+      "used": [],
+      "account": null,
+      "loadBP": 5000
+    },
+    "book": {
+      "mode": "leaveBook",
+      "start": 20261101,
+      "asOf": 20270228,
+      "annual": 24,
+      "rounding": "nearest",
+      "evidence": "POL-1",
+      "absences": [],
+      "vacations": []
+    },
+    "transfer": {
+      "kind": "sick",
+      "request": "REQ-19",
+      "order": "TR-19",
+      "date": 20261219
+    },
+    "replacement": {
+      "order": "TR-2",
+      "benefits": {
+        "mode": "benefits",
+        "week": 5,
+        "hours": 40,
+        "basis": "day",
+        "confirmed": true,
+        "hired": 202611,
+        "salary": 10000000,
+        "indexSalary": 0,
+        "history": [
+          {
+            "month": 202611,
+            "gross": 10000000,
+            "excluded": 0,
+            "worked": 20,
+            "norm": 20,
+            "salary": 10000000
+          },
+          {
+            "month": 202612,
+            "gross": 6000000,
+            "excluded": 0,
+            "worked": 10,
+            "norm": 22,
+            "salary": 10000000
+          }
+        ],
+        "bonuses": [],
+        "events": [
+          {
+            "leave": {
+              "id": "L2",
+              "start": 20270111,
+              "days": 4,
+              "granted": 0
+            }
+          }
+        ],
+        "absences": [],
+        "used": [],
+        "account": null,
+        "loadBP": 5000
+      }
+    }
+  }
+}

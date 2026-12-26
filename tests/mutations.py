@@ -90,6 +90,9 @@ def main():
             print(f"Detected {old} -> {new} ({key})")
 
         for example, old, new, select, expected, wrong in [
+            ("leave-transfer", "let blocked := interval.filter fun d => !recall.any (·.date ≤ d) && !moved.contains d",
+             "let blocked := interval.filter fun d => !recall.any (·.date ≤ d)",
+             lambda r: r["jobs"][1]["sickness"][0]["gross"], 1000000, 0),
             ("leave-changes", "effective := effective.add (pay load)", "effective := effective.add (pay loadBP)",
              lambda r: r.get("error", "ok"), "ok", "staleLeaveDecision"),
             ("leave-half-2025", "let load := b.loadBP?.getD 10000", "let load := 10000",
