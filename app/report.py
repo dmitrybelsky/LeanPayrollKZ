@@ -126,6 +126,19 @@ def period_page(result, data):
 
 
 
+def advance_page(result, data):
+    return f"""<!doctype html><html lang="ru"><meta charset="utf-8">
+<title>Аванс · LeanPayrollKZ</title>
+<style>body{{font:18px system-ui;max-width:44em;margin:4em auto;color:#18334b}}</style>
+<h1>Предварительный расчёт аванса</h1>
+<p>Согласованная чистая база · {amount(data['approvedNet'])} ₸</p>
+<p>По условиям работодателя · {amount(result['target'])} ₸</p>
+<p>Уже выплачено · {amount(result['paid'])} ₸</p>
+<h2>Предложено к выплате · {amount(result['proposed'])} ₸</h2>
+<p>Сверх плана · {amount(result['abovePlan'])} ₸</p>
+<p>Перевод денег и автоматическое удержание не выполняются.</p></html>"""
+
+
 def benefit_page(result, data):
     labels = {"average":"Средний заработок", "leave":"Отпуск", "sick":"Больничный",
               "injury":"Производственная травма", "termination":"Увольнение"}
@@ -202,7 +215,7 @@ def main():
     slip = json.loads(result.stdout)
     if "error" in slip:
         sys.exit(json.dumps(slip, ensure_ascii=False))
-    renderer = {"calendar": calendar_page, "period": period_page, "benefits": benefit_page, "close": benefit_page}.get(data.get("mode"), render)
+    renderer = {"advance": advance_page, "calendar": calendar_page, "period": period_page, "benefits": benefit_page, "close": benefit_page}.get(data.get("mode"), render)
     print(renderer(slip, data))
 
 

@@ -1,0 +1,7 @@
+{
+  "mode": "advance",
+  "approvedNet": 25057500,
+  "confirmed": true,
+  "rule": {"percent": 4000},
+  "paid": [["A1", 2000000], ["A1", 2000000]]
+}

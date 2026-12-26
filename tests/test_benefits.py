@@ -198,3 +198,22 @@ class CombinedClose(unittest.TestCase):
         data=self.example()
         data["benefits"]["events"][0]["termination"]["date"]-=1
         self.assertEqual(compute(data),{"error":"terminationMismatch"})
+
+
+class AdvancePlan(unittest.TestCase):
+    def test_rule_and_pending_amount(self):
+        p = dict(mode="advance", approvedNet=25057500, paid=[["P",2000000],["P",2000000]],
+                 confirmed=True, rule=dict(fixed=10000000))
+        self.assertEqual(compute(p)["proposed"],8000000)
+        p["rule"] = dict(percent=4000)
+        self.assertEqual(compute(p)["proposed"],8023000)
+        p["rule"] = dict(worked=dict(actual=4800,scheduled=9600))
+        self.assertEqual(compute(p)["proposed"],10528750)
+        p["paid"] = [["P",15000000]]
+        self.assertEqual(compute(p)["proposed"],0)
+        self.assertEqual(compute(p)["abovePlan"],2471250)
+
+    def test_invalid_rule(self):
+        p = dict(mode="advance", approvedNet=10000000, paid=[], confirmed=True)
+        for rule in [dict(percent=10001),dict(fixed=10000001),dict(worked=dict(actual=1,scheduled=0))]:
+            self.assertEqual(compute(dict(p,rule=rule)),{"error":"invalidAdvanceRule"})

@@ -57,3 +57,39 @@ theorem balanceDue_add_paid (net paid : Nat) :
   omega
 
 end Payroll
+
+namespace Payroll
+open Lean
+
+-- Employer policy on a confirmed net basis. A proposal never becomes a payment.
+inductive AdvanceRule where
+  | fixed : Nat → AdvanceRule
+  | percent : Nat → AdvanceRule
+  | worked (actual scheduled : Nat)
+  deriving FromJson, ToJson
+
+structure AdvancePlan where
+  mode : String
+  approvedNet : Nat
+  confirmed : Bool
+  rule : AdvanceRule
+  paid : List (String × Nat)
+  deriving FromJson, ToJson
+
+def proposeAdvance (p : AdvancePlan) : Except String Json := do
+  if !p.confirmed then throw "unconfirmed"
+  let paid ← advanceTotals p.paid
+  let target ← match p.rule with
+    | .fixed value => do
+      if value > p.approvedNet then throw "invalidAdvanceRule"
+      pure value
+    | .percent points => do
+      if points > 10000 then throw "invalidAdvanceRule"
+      pure (roundRatio (p.approvedNet * points) 10000)
+    | .worked actual scheduled => do
+      if scheduled == 0 || actual > scheduled then throw "invalidAdvanceRule"
+      pure (roundRatio (p.approvedNet * actual) scheduled)
+  return Json.mkObj [("target", toJson target), ("paid", toJson paid),
+    ("proposed", toJson (target - paid)), ("abovePlan", toJson (paid - target))]
+
+end Payroll
