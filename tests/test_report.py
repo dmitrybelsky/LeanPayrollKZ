@@ -28,3 +28,15 @@ class Report(unittest.TestCase):
             self.assertNotEqual(result.returncode, 0)
             self.assertEqual(result.stdout, "")
             self.assertIn(reason, result.stderr)
+
+    def test_shift_details_and_review(self):
+        from test_period import new_year, period
+        r = report(json.dumps(new_year()))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        for item in ["2026-12", "2027-01", "300", "Ночные", "Праздничные", "30 000", "6 000"]:
+            self.assertIn(item, r.stdout)
+        p = period()
+        p["shifts"][0]["stop"] += 121
+        r = report(json.dumps(p))
+        self.assertIn("dailyOvertimeReview", r.stdout)
+        self.assertIn("провер", r.stdout)

@@ -155,3 +155,46 @@ class Period(unittest.TestCase):
                             so=100 * ((g-opv+1999)//2000), sn=nearest(Fraction(income*6, 100)))
             for key, val in expected.items():
                 self.assertEqual(slip[key], val, (g,key))
+
+    def test_original_contract_rounded_version(self):
+        # Legacy exact-only snapshots must keep their behavior.
+        data = facts()
+        data["salary"] = 30002500
+        self.assertEqual(compute(data), {"error": "roundingRequired"})
+        data["versions"] = ["kz-2026-v2"]
+        ref = period()
+        ref["months"][0] = month(202612, data["salary"], "yes")
+        self.assertEqual(compute(data), compute(ref)["months"][0]["slip"])
+
+    def test_all_24_salaried_months(self):
+        for y in (2026, 2027):
+            rows = calendar(y)["days"]
+            for m in range(1, 13):
+                data = facts("2027-01")
+                data.update(period=f"{y}-{m:02}", versions=[f"kz-{y}-v2"],
+                            days=[dict(day=r["date"]%100, spans=[[540,780],[840,1080]], unpaid=0)
+                                  for r in rows if r["date"]//100%100 == m and r["minutes"]])
+                self.assertEqual(compute(data)["gross"], 30000000)
+
+    def test_wrong_prior_months_or_overcredit(self):
+        p = period()
+        p["opening"].update(unused=31*432500, basic=0)
+        self.assertEqual(compute(p), {"error": "invalidOpening"})
+        p = period()
+        p["months"][0]["relief"] = 10561
+        self.assertEqual(compute(p), {"error": "invalidRelief"})
+
+    def test_monthly_rounding_is_invariant_to_split(self):
+        p = period()
+        p["months"][0]["salary"] = 33333333
+        expected = compute(p)["months"]
+        p["shifts"][0]["breaks"] = [[780,800],[800,840]]
+        self.assertEqual(compute(p)["months"], expected)
+
+    def test_partial_norm_and_calendar_reduction(self):
+        p = period()
+        p.update(week=6, hours=36, termination=20261205, shifts=[])
+        p["months"][0]["relief"] = 360
+        r = compute(p)
+        self.assertEqual(r["norm"], 4*360)
+        self.assertEqual(r["months"][0]["slip"]["gross_plus_employer"], 0)
