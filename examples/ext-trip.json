@@ -1,0 +1,63 @@
+{
+  "mode": "taxes",
+  "birthYear": 1990,
+  "months": [
+    {
+      "month": 202512,
+      "gross": 30000000,
+      "regime": "company",
+      "status": "ordinary",
+      "basic": true,
+      "employmentChange": false,
+      "expenses": [
+        {
+          "id": "20251231",
+          "date": 20251231,
+          "kind": "domestic",
+          "amount": 2600000,
+          "evidence": "order",
+          "firstDay": 20251201
+        }
+      ]
+    },
+    {
+      "month": 202601,
+      "gross": 30000000,
+      "regime": "company",
+      "status": "ordinary",
+      "basic": true,
+      "employmentChange": false,
+      "expenses": [
+        {
+          "id": "20260109",
+          "date": 20260109,
+          "kind": "domestic",
+          "amount": 2600000,
+          "evidence": "order",
+          "firstDay": 20251201
+        },
+        {
+          "id": "20260110",
+          "date": 20260110,
+          "kind": "domestic",
+          "amount": 2600000,
+          "evidence": "order",
+          "firstDay": 20251201
+        },
+        {
+          "id": "20260111",
+          "date": 20260111,
+          "kind": "fare",
+          "amount": 5000000,
+          "evidence": "order"
+        }
+      ]
+    }
+  ],
+  "opening": {
+    "tax": 0,
+    "taxable": 0,
+    "basic": 0,
+    "unused": 0
+  }
+}

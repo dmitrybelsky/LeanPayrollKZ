@@ -1,0 +1,37 @@
+{
+  "mode": "taxes",
+  "birthYear": 1960,
+  "months": [
+    {
+      "month": 202301,
+      "gross": 22000000,
+      "regime": "company",
+      "status": "split",
+      "basic": true,
+      "employmentChange": false,
+      "evidence": "payroll opinion",
+      "segments": [
+        {
+          "start": 20230101,
+          "stop": 20230115,
+          "gross": 1000000,
+          "status": "ordinary",
+          "evidence": "sheet"
+        },
+        {
+          "start": 20230116,
+          "stop": 20230131,
+          "gross": 21000000,
+          "status": "retired",
+          "evidence": "proof"
+        }
+      ]
+    }
+  ],
+  "opening": {
+    "tax": 0,
+    "taxable": 0,
+    "basic": 0,
+    "unused": 0
+  }
+}

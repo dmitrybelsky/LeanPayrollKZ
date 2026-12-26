@@ -1,0 +1,237 @@
+import LeanPayrollKZ.Settlement
+namespace Payroll
+open Lean
+
+structure Treaty where
+  country : String
+  certificate : String
+  validFrom : Nat
+  validThrough : Nat
+  received : Nat
+  auditEnd? : Option Nat
+  paidOn : Nat
+  review : String
+  complete : Bool
+  workDay : Nat
+  stays : List (Nat × Nat)
+  localEmployer : Bool
+  localCost : Bool
+  fixedBase : Bool
+  projectPE : Bool
+  related : Bool
+  deriving FromJson, ToJson
+
+structure TreatyResult where
+  country : String
+  article : Nat
+  days : Nat
+  exempt : Bool
+  deadline : Nat
+  late : Bool
+  deriving ToJson
+
+structure CrossBorder where
+  tax : String
+  citizenship : String
+  social : String
+  workCountry : String
+  taxProof : String
+  socialProof : String
+  treaty? : Option Treaty
+  deriving FromJson, ToJson
+
+def foreignCoverage (x : CrossBorder) (insured : Coverage) : Except String Coverage := do
+  if x.workCountry != "KZ" || !["resident","nonresident"].contains x.tax ||
+      x.taxProof.trim.isEmpty || x.socialProof.trim.isEmpty ||
+      x.citizenship.length != 2 || !x.citizenship.toList.all Char.isUpper then
+    throw "foreignReview"
+  if x.social == "temporary" then
+    if ["KZ","RU","BY","AM","KG"].contains x.citizenship then throw "coverageReview"
+    return ⟨false,false,false,0,false,false⟩
+  if x.social == "eaeu" && ["RU","BY","AM","KG"].contains x.citizenship then return insured
+  if x.social == "permanent" then return insured
+  throw "coverageReview"
+
+-- Payroll years have a one-year margin for presence intervals and certificates.
+private def lengths (y : Nat) := monthLengths (if y%4 == 0 then 2024 else 2023)
+
+private def civil (d : Nat) : Bool :=
+  let y := d/10000
+  let m := d/100%100
+  2022 ≤ y && y ≤ 2028 && 1 ≤ m && m ≤ 12 && d%100 > 0 &&
+    d%100 ≤ (lengths y)[m-1]?.getD 0
+
+private def serialDay (d : Nat) :=
+  let y := d/10000
+  (y-2022)*365 + (if y > 2024 then 1 else 0) +
+    ((lengths y).take (d/100%100-1)).sum + d%100
+
+-- Half-open intervals. Windows start on every day, including in the
+-- middle of a stay. The anniversary of Feb 29 normalizes to March 1.
+private def present (spans : List (Nat × Nat)) (lo hi : Nat) : Nat :=
+  spans.foldl (fun n p => n + (min p.2 hi - max p.1 lo)) 0
+
+private def presence (ym : Nat) (z : Treaty) : Except String Nat := do
+  let y := ym/100
+  let mut spans := []
+  let mut last := 0
+  for (lo,hi) in z.stays do
+    if !civil lo || !civil hi || lo > hi || last ≥ lo then throw "invalidStay"
+    spans := (serialDay lo, serialDay hi + 1) :: spans
+    last := hi
+  if !z.stays.any (fun p => p.1 ≤ z.workDay && z.workDay ≤ p.2) then throw "invalidStay"
+  if z.country == "CN" then
+    return present spans (serialDay (y*10000+101)) (serialDay ((y+1)*10000+101))
+  let mut best := 0
+  for year in [y-1,y] do
+    for m in List.range 12 do
+      let start := year*10000 + (m+1)*100
+      if start/100 ≥ ym-100 && start/100 ≤ ym then
+        for day in List.range ((lengths year)[m]?.getD 0) do
+          let lo := start+day+1
+          let hi := lo+10000
+          if hi > ym*100+1 then
+            best := max best (present spans (serialDay lo) (serialDay hi))
+  return best
+
+def treatyDecision (x : CrossBorder) (ym : Nat) (contract : Bool) :
+    Except String (Option TreatyResult) := do
+  let some z := x.treaty? | return none
+  if x.tax != "nonresident" || !["RU","CN","UZ"].contains z.country || !z.complete ||
+      z.review.trim.isEmpty || z.certificate.trim.isEmpty || z.related || z.projectPE ||
+      !validDate z.workDay || z.workDay/100 != ym then throw "treatyReview"
+  if !civil z.validFrom || !civil z.validThrough || !civil z.received ||
+      !validDate z.paidOn || z.paidOn < z.workDay || z.paidOn/10000 != ym/100 ||
+      z.validFrom > z.workDay || z.validThrough < z.workDay ||
+      z.received < z.validFrom then throw "certificateReview"
+  let mut deadline := (ym/100+1)*10000 + 331
+  if let some last := z.auditEnd? then
+    if !validDate last || last ≤ z.paidOn then throw "auditReview"
+    let prior := allDates.filter (fun d => d < last && dayNorm d 5 40 > 0)
+    let some fifth := prior.reverse[4]? | throw "auditReview"
+    deadline := min deadline fifth
+  if z.received > deadline then throw "certificateDeadline"
+  let days ← presence ym z
+  let exempt := if contract then
+      !z.fixedBase && (z.country == "RU" || (if z.country == "CN" then days < 183 else days ≤ 183))
+    else !z.localEmployer && !z.localCost && days ≤ 183
+  return some ⟨z.country, if contract then 14 else 15, days, exempt, deadline, z.received > z.paidOn⟩
+
+-- Domestic withholding before treaty relief, separately from insurance.
+def foreignSlip (r : Rules) (prev : Opening) (s : Slip) (contract exempt : Bool) :
+    Except String Slip := do
+  if prev.unused + prev.basic != 0 || (r.priorMonths == 0 && prev.taxable + prev.tax != 0) then
+    throw "invalidOpening"
+  let taxable := if exempt then 0 else s.gross
+  let ytd := prev.taxable + taxable
+  let tax ← if contract then do
+      if 5*prev.tax > prev.taxable + 2*r.priorMonths ||
+          prev.taxable > 5*prev.tax + 2*r.priorMonths then throw "invalidOpening"
+      pure (prev.tax + roundRatio taxable 5)
+    else do
+      if !validTaxOpening r prev then throw "invalidOpening"
+      pure (if r.legacy then prev.tax + roundRatio taxable 10 else
+        roundRatio (annualNumerator ytd r.mrp) 100)
+  let ipn := (tax : Int) - prev.tax
+  let net := s.net + s.ipn - ipn
+  if net < 0 then throw "insufficientIncome"
+  return {s with taxable, ipn, net, closing := ⟨ytd,tax,0,0⟩}
+
+structure Services where
+  fee : Nat
+  independent : Bool
+  review : String
+  socialLimit : String
+  deriving FromJson, ToJson
+
+structure ServicePart where
+  fee : Nat
+  opv : Nat
+  vosms : Nat
+  so : Nat
+  sharedSO : Nat
+  separateSO : Nat
+  basic : Nat
+  taxable : Nat
+  ipn : Nat
+  deriving ToJson
+
+-- Apply monthly caps once to payroll and fees. Only the service portion
+-- of social insurance is withheld from the worker.
+def addServices (r : Rules) (s : Slip) (c : Coverage) (x : Services) :
+    Except String (Slip × ServicePart) := do
+  if !x.independent || x.review.trim.isEmpty || x.fee == 0 ||
+      !["shared","separate"].contains x.socialLimit then throw "contractReview"
+  let total := s.gross + x.fee
+  let health := (if r.legacy then 10 else 20)*r.mzp - c.otherHealthBase
+  let p ← if c.pension then payment r (min total (50*r.mzp)) 10 else pure 0
+  let v ← if c.health then payment r (min total health * 2) 100 .medical else pure 0
+  let opv := p - s.opv
+  let vosms := v - s.vosms
+  let base := x.fee - opv
+  let soBase := if r.legacy then socialBase base r.mzp else min base (7*r.mzp)
+  let separate ← if !c.social || r.year < 2025 then pure 0 else payment r soBase 20 .social
+  let shared := min separate (7*r.mzp/20 - s.so)
+  let so := if x.socialLimit == "shared" then shared else separate
+  if opv + vosms + so > x.fee then throw "insufficientContractIncome"
+  let income := x.fee - opv - vosms - so
+  let basic := if r.year < 2025 then 0 else min income s.closing.unused
+  let taxable := income - basic
+  let ytd := s.closing.taxable + taxable
+  -- Round the combined monthly liability once to preserve validTaxOpening.
+  let tax := if r.legacy then s.closing.tax - roundRatio s.taxable 10 +
+                              roundRatio (s.taxable + taxable) 10
+             else roundRatio (annualNumerator ytd r.mrp) 100
+  let ipn := tax - s.closing.tax
+  let closing : Opening := ⟨ytd,tax,s.closing.basic+basic,s.closing.unused-basic⟩
+  let slip := {s with
+    gross := total, opv := p, vosms := v, closing,
+    basic_deduction := s.basic_deduction + basic, taxable := s.taxable + taxable,
+    ipn := s.ipn + ipn, net := s.net + income - ipn,
+    gross_plus_employer := s.gross_plus_employer + x.fee}
+  return (slip, ⟨x.fee,opv,vosms,so,shared,separate,basic,taxable,ipn⟩)
+
+structure Expense where
+  id : String
+  date : Nat
+  kind : String
+  amount : Nat
+  evidence : String
+  firstDay? : Option Nat
+  limit? : Option Nat
+  deriving FromJson, ToJson
+
+structure ExpensePart where
+  id : String
+  exempt : Nat
+  taxable : Nat
+  deriving ToJson
+
+def expenseLines (ym mrp : Nat) (xs : List Expense) : Except String (List ExpensePart) := do
+  let mut daily := []
+  let mut parts := []
+  for x in xs do
+    if x.id.trim.isEmpty || x.id.trim != x.id || x.evidence.trim.isEmpty || x.amount == 0 ||
+        x.date/100 != ym || !validDate x.date then throw "invalidExpense"
+    let trip := ["domestic","abroad"].contains x.kind
+    let field := x.kind == "field"
+    let agreed := x.kind == "itinerant" || (field && ym ≥ 202601)
+    if x.firstDay?.isSome != trip || x.limit?.isSome != agreed ||
+        (agreed && x.limit?.getD 0 == 0) then throw "invalidExpense"
+    if trip || field then
+      if daily.contains x.date then throw "duplicateDay"
+      daily := x.date :: daily
+    let cap ← if trip then do
+        let some start := x.firstDay? | throw "invalidTrip"
+        if !civil start || start > x.date then throw "invalidTrip"
+        pure (if serialDay x.date - serialDay start ≥ 40 then 0
+              else (if x.kind == "domestic" then 6 else 8)*mrp)
+      else if field then pure (if agreed then min (6*mrp) (x.limit?.getD 0) else 2*mrp)
+      else if agreed then pure (x.limit?.getD 0)
+      else if ["fare","lodging","visa"].contains x.kind then pure x.amount
+      else throw "invalidExpense"
+    let excluded := min x.amount cap
+    parts := ⟨x.id,excluded,x.amount - excluded⟩ :: parts
+  return parts.reverse
+
+end Payroll

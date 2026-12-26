@@ -87,10 +87,18 @@ structure Coverage where
 inductive SocialTax where
   | normal | fixed (mrp : Nat) | agricultural | farm (mrp : Nat) | exempt
 
+structure EligiblePay where
+  pension : Nat
+  employerPension : Nat
+  health : Nat
+  social : Nat
+  deriving Lean.ToJson
+
 def assessIncome (r : Rules) (prev : Opening) (period : String) (birthYear scheduled minutes gross : Nat)
     (useBasic employmentChange : Bool)
     (c : Coverage := {}) (contract : Bool := false)
-    (additional : Nat := 0) (policy : SocialTax := .normal) : Except String (Slip × Nat) := do
+    (additional : Nat := 0) (policy : SocialTax := .normal)
+    (bases : Option EligiblePay := none) : Except String (Slip × Nat) := do
   if (r.rounded && !r.legacy && prev.unused > r.allowance) || prev.basic + prev.unused > r.priorMonths * r.allowance ||
       (r.priorMonths == 0 && (prev.taxable != 0 || prev.tax != 0)) ||
       !validTaxOpening r prev then throw "invalidOpening"
@@ -99,11 +107,12 @@ def assessIncome (r : Rules) (prev : Opening) (period : String) (birthYear sched
   if c.otherHealthBase > limit then throw "invalidHealthBase"
   let healthCap := limit - c.otherHealthBase
   let employerCap := (if r.legacy then 10 else 40)*r.mzp
-  let opv ← if !c.pension then pure 0 else payment r (capBase gross (50*r.mzp) * 10) 100
-  let vosms ← if !c.health then pure 0 else payment r (capBase gross healthCap * 2) 100 .medical
+  let b := bases.getD ⟨gross,gross,gross,gross⟩
+  let opv ← if !c.pension then pure 0 else payment r (capBase b.pension (50*r.mzp) * 10) 100
+  let vosms ← if !c.health then pure 0 else payment r (capBase b.health healthCap * 2) 100 .medical
   let soRate := if r.year < 2025 then 35 else 50
   let base := if contract && !r.legacy then capBase (gross - opv) (7*r.mzp)
-              else socialBase (gross - opv) r.mzp
+              else socialBase (b.social - opv) r.mzp
   let so ← if !c.social || (contract && r.year < 2025) then pure 0
            else payment r (base * soRate) 1000 .social
   let retained := if contract then so else 0
@@ -123,8 +132,8 @@ def assessIncome (r : Rules) (prev : Opening) (period : String) (birthYear sched
       pure (prev.tax + (← payment r taxable 10))
     else payment r (annualNumerator ytd r.mrp) 100
   let ipn := (tax : Int) - prev.tax
-  let opvr ← if contract || !c.employerPension then pure 0 else payment r (opvrBase gross r.mzp birthYear * r.opvrPermille) 1000
-  let oosms ← if contract || !c.health then pure 0 else payment r (capBase gross employerCap * 3) 100 .medical
+  let opvr ← if contract || !c.employerPension then pure 0 else payment r (opvrBase b.employerPension r.mzp birthYear * r.opvrPermille) 1000
+  let oosms ← if contract || !c.health then pure 0 else payment r (capBase b.health employerCap * 3) 100 .medical
   let sn ← if contract || gross == 0 then pure 0 else do
     let accrued ← match policy with
       | .normal =>

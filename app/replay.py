@@ -29,8 +29,9 @@ def validate_correction(entry):
     if not all(isinstance(entry.get(k), str) and entry[k].strip() for k in ("id", "reason")):
         raise ValueError("correction")
     keys = set(entry)
-    if keys == {"id", "reason", "month", "amount"}:
-        if type(entry["month"]) is not int or type(entry["amount"]) is not int or entry["amount"] == 0:
+    fields = keys - {"id", "reason"}
+    if fields in ({"month", "amount"}, {"month", "serviceAmount"}, {"month", "amount", "segmentStart"}):
+        if any(type(entry[k]) is not int or entry[k] == 0 for k in fields):
             raise ValueError("correction")
     elif keys == {"id", "reason", "shifts"}:
         if not isinstance(entry["shifts"], list):
@@ -58,6 +59,7 @@ def slip_fields(row):
     if "oppv" not in row:
         return row["slip"]
     return dict(row["slip"], oppv=row["oppv"], additional=row["additional"],
+                service_so=row.get("services", {}).get("so", 0),
                 single_due=row.get("single", {}).get("due", 0))
 
 
@@ -122,10 +124,27 @@ def replay(data):
         seen[identifier] = canonical
 
         candidate = copy.deepcopy(current)
-        if "amount" in entry:
+        if "month" in entry:
+            if candidate["mode"] != "taxes" and ("serviceAmount" in entry or "segmentStart" in entry):
+                return {"error": "invalidCorrection"}
             for month in candidate.get("months", []):
                 if isinstance(month, dict) and month.get("month") == entry["month"]:
                     if candidate["mode"] == "taxes":
+                        if "serviceAmount" in entry:
+                            if "services" not in month:
+                                return {"error": "invalidCorrection"}
+                            month["services"]["fee"] += entry["serviceAmount"]
+                            if month["services"]["fee"] <= 0:
+                                return {"error": "invalidCorrection"}
+                            break
+                        if "source" in candidate:
+                            return {"error": "sourceConflict"}
+                        if "segments" in month or "segmentStart" in entry:
+                            part = next((p for p in month.get("segments", [])
+                                         if p["start"] == entry.get("segmentStart")), None)
+                            if part is None or part["gross"] + entry["amount"] < 0:
+                                return {"error": "invalidCorrection"}
+                            part["gross"] += entry["amount"]
                         # Amount-only corrections never reclassify hazardous earnings.
                         month["gross"] += entry["amount"]
                         if month["gross"] < 0:
@@ -159,7 +178,7 @@ def difference_page(result):
               "net": "К выплате", "opvr": "ОПВР", "oosms": "ООСМС", "so": "СО",
               "sn": "СН", "gross_plus_employer": "Затраты"}
     if result["versions"][0]["input"]["mode"] == "taxes":
-        fields.update(oppv="ОППВ", additional="Доп. вычеты", single_due="ЕП")
+        fields.update(oppv="ОППВ", additional="Доп. вычеты", single_due="ЕП", service_so="СО исполнителя")
     out = ["""<!doctype html><html lang="ru"><meta charset="utf-8">
 <title>Перерасчёт · LeanPayrollKZ</title><style>
 body{max-width:65em;margin:4em auto;font:15px system-ui;color:#18334b}
@@ -178,7 +197,8 @@ td:nth-child(5),td:nth-child(6){background:#d7f4eb}h2{margin-top:2em}
             out.append("<h2>Исходные суммы</h2>")
             rows = [slip_fields(m) for m in version["result"]["months"]]
         out.append(transition_section(version["result"]))
-        if version["result"].get("warnings") or not version["result"].get("closed", True):
+        if (version["result"].get("warnings") or not version["result"].get("closed", True)
+                or any(m.get("warnings") for m in version["result"]["months"])):
             out.append("<p>Предварительный расчёт. Требуется проверка.</p>")
         out.append("<table><tr><th>Месяц</th>" +
                    "".join(f"<th>{h}</th>" for h in fields.values()) + "</tr>")

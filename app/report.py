@@ -287,11 +287,38 @@ p{color:#375568}small{font-weight:400}
         s, ep = m["slip"], m.get("single")
         contract = x["regime"] == "contract"
         out.append(f'<article><h2>{s["period"]} · {regimes[x["regime"]]}</h2>')
-        notes = {"professionalCapReview":"ОППВ свыше базы 50 МЗП требуют проверки методики.",
+        notes = {"nonresidentScaleReview":"Проверьте применение шкалы свыше 8 500 МРП к нерезиденту.",
+                 "lateCertificateReview":"Документ получен после выплаты. Сверьте фактическое удержание и порядок возврата.",
+                 "mixedLimitReview":"Предел СО по двум договорам требует подтверждения.",
+                 "midMonthReview":"Сверьте даты льгот и распределение фактического дохода.",
+                 "professionalCapReview":"ОППВ свыше базы 50 МЗП требуют проверки методики.",
                  "singleRoundingReview":"Сверьте распределение долей до тиына с Государственной корпорацией.",
                  "singleExcessReview":"Нужна сверка превышений с распределением Государственной корпорации."}
         for flag in m["warnings"]:
             out.append(f"<p><b>Предварительно.</b> {notes[flag]}</p>")
+        if border := x.get("crossBorder"):
+            status = "Нерезидент" if border["tax"] == "nonresident" else "Резидент"
+            cover = {"permanent":"постоянное проживание", "temporary":"временное пребывание",
+                     "eaeu":"ЕАЭС"}[border["social"]]
+            out.append(f'<p>{status} · гражданство {html.escape(border["citizenship"])} · '
+                       f'{html.escape(border["taxProof"])}. Страхование · {cover} · '
+                       f'{html.escape(border["socialProof"])}</p>')
+            if decision := m.get("treaty"):
+                z = border["treaty"]
+                result_text = "освобождение от ИПН" if decision["exempt"] else "ИПН по НК РК"
+                out.append(f'<p>Соглашение с {decision["country"]}, ст. {decision["article"]} · '
+                           f'дней пребывания {decision["days"]} · {result_text}. '
+                           f'Сертификат {html.escape(z["certificate"])} получен {z["received"]}, '
+                           f'срок {decision["deadline"]}. Основание · {html.escape(z["review"])}</p>')
+        if x.get("segments"):
+            out.append("<h3>Смена статуса</h3>")
+            for part in x["segments"]:
+                out.append(f'<p>{part["start"]}–{part["stop"]} · {html.escape(part["status"])} · '
+                           f'{amount(part["gross"])} ₸ · {html.escape(part["evidence"])}</p>')
+        for expense, part in zip(x.get("expenses", []), m["expenses"]):
+            out.append(f'<p>{expense["date"]} · {html.escape(part["id"])} · '
+                       f'{html.escape(expense["evidence"])}. Вне дохода {amount(part["exempt"])} ₸, '
+                       f'включено в доход {amount(part["taxable"])} ₸.</p>')
         if x.get("evidence"):
             out.append("<p>Основание · " + html.escape(x["evidence"]) + "</p>")
         out.append(f'<b>Начислено {amount(s["gross"])} ₸</b>')
@@ -301,8 +328,7 @@ p{color:#375568}small{font-weight:400}
                        f'{amount(ep["excess"])} ₸. Итого по долям <b>{amount(ep["due"])} ₸</b>. '
                        'Доли уже включены в таблицу. ОППВ оплачиваются отдельно.</p>')
         else:
-            reduction = (s["gross"] - s["opv"] - s["vosms"] - (s["so"] if contract else 0)
-                         - s["basic_deduction"] - m["additional"] - s["taxable"])
+            reduction = m["reduction"]
             out.append(f'<p>Вычет по заявлению {amount(s["basic_deduction"])} ₸. '
                        f'Дополнительные вычеты {amount(m["additional"])} ₸. ')
             if reduction:
@@ -313,6 +339,13 @@ p{color:#375568}small{font-weight:400}
                 ("ОПВР",0,s["opvr"]), ("ОППВ",0,m["oppv"]), ("ООСМС",0,s["oosms"]),
                 ("СО исполнителя",s["so"],0) if contract else ("СО",0,s["so"]),
                 ("СН",0,s["sn"])]
+        if part := m.get("services"):
+            rows.append(("СО исполнителя",part["so"],0))
+            choice = "общий" if x["services"]["socialLimit"] == "shared" else "раздельный"
+            out.append(f'<p>Расчёт требует проверки самостоятельности услуг. В том числе ГПХ {amount(part["fee"])} ₸, ИПН {amount(part["ipn"])} ₸. '
+                       f'СО исполнителя. Общий предел даёт {amount(part["sharedSO"])} ₸, '
+                       f'раздельный — {amount(part["separateSO"])} ₸. Выбран {choice}. '
+                       f'Проверка договора · {html.escape(x["services"]["review"])}</p>')
         out.append("<table><thead><tr><th>Платёж</th><th>Удержано</th>"
                    "<th>За счёт работодателя</th></tr></thead><tbody>")
         for name, held, cost in rows:

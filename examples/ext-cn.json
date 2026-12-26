@@ -1,0 +1,50 @@
+{
+  "mode": "taxes",
+  "birthYear": 1990,
+  "months": [
+    {
+      "month": 202607,
+      "gross": 30000000,
+      "regime": "contract",
+      "status": "ordinary",
+      "basic": false,
+      "employmentChange": false,
+      "crossBorder": {
+        "tax": "nonresident",
+        "citizenship": "UZ",
+        "social": "temporary",
+        "workCountry": "KZ",
+        "taxProof": "residence",
+        "socialProof": "coverage",
+        "treaty": {
+          "country": "CN",
+          "certificate": "CERT",
+          "validFrom": 20260101,
+          "validThrough": 20261231,
+          "received": 20261231,
+          "paidOn": 20260731,
+          "review": "DTT-26",
+          "complete": true,
+          "workDay": 20260701,
+          "stays": [
+            [
+              20260101,
+              20260702
+            ]
+          ],
+          "localEmployer": false,
+          "localCost": false,
+          "fixedBase": false,
+          "projectPE": false,
+          "related": false
+        }
+      }
+    }
+  ],
+  "opening": {
+    "tax": 0,
+    "taxable": 0,
+    "basic": 0,
+    "unused": 0
+  }
+}

@@ -6,7 +6,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 MODULES = [f"LeanPayrollKZ/{name}.lean" for name in
-           ("Calendar", "Input", "Core", "Time", "Shifts", "Settlement", "Taxes", "BenefitCore",
+           ("Calendar", "Input", "Core", "Time", "Shifts", "Settlement", "Extensions", "Taxes", "BenefitCore",
             "Average", "BenefitInput", "Benefits")] + ["LeanPayrollKZ.lean", "Main.lean"]
 CHANGES = [
     ("432500, 8500000, 35", "432500, 8500000, 45", "opvr", 1350000),
@@ -79,6 +79,14 @@ def main():
             print(f"Detected {old} -> {new} ({key})")
 
         for example, old, new, select, expected, wrong in [
+            ("ext-cn", "then days < 183", "then days ≤ 183",
+             lambda r: r["months"][0]["slip"]["ipn"], 6000000, 0),
+            ("ext-mixed", "x.fee - opv - vosms - so", "x.fee - opv - vosms",
+             lambda r: r["months"][0]["slip"]["ipn"], 83500, 110500),
+            ("ext-trip", "serialDay start ≥ 40", "serialDay start > 40",
+             lambda r: r["months"][1]["expenses"][1]["exempt"], 0, 2595000),
+            ("ext-split", "capBase b.health healthCap", "capBase gross healthCap",
+             lambda r: r["months"][0]["slip"]["vosms"], 180000, 600000),
             ("tax-history", "gross ≤ 25*r.mrp", "gross < 25*r.mrp",
              lambda r: r["months"][1]["slip"]["ipn"], 31456, 314560),
             ("tax-single", "then 32 else 45", "then 32 else 50",
