@@ -48,3 +48,22 @@ theorem adjacent_minutes (a b c : Nat) (hab : a ≤ b) (hbc : b ≤ c) :
   omega
 
 end Payroll
+
+namespace Payroll
+
+theorem two_brackets (income mrp : Nat) :
+    annualNumerator income mrp =
+      10 * min income (8500 * mrp) + 15 * (income - 8500 * mrp) := by
+  unfold annualNumerator
+  omega
+
+-- Splitting an actual interval keeps both the duration and validity of the tail.
+theorem split_worked (a b c : Nat) (tail : List (Nat × Nat))
+    (hab : a < b) (hbc : b < c) (hc : c ≤ 1440) :
+    worked ((a, b) :: (b, c) :: tail) = worked ((a, c) :: tail) := by
+  have h1 : b ≤ 1440 := by omega
+  have h2 : a < c := by omega
+  simp [worked, workedFrom, hab, hbc, hc, h1, h2]
+  cases workedFrom c tail <;> simp <;> omega
+
+end Payroll
