@@ -135,6 +135,21 @@ def build_form(request, as_of, reg, rows, opening, events, *, exact_ep=False):
 
     warnings = set()
     split_people = set()
+    unallocated = {}
+    for entry in opening:
+        name = entry["person"]
+        key = name, entry["period"]
+        kind = entry.get("incomeType")
+        if kind == "single":
+            routes[key] = ("200.06", name, "EP")
+        elif kind == "nonresident":
+            routes[key] = ("200.02", name, "1")
+        else:
+            routes[key] = ("200.05", name, "2" if kind == "contract" else "1")
+            if kind in (None, "mixed"):
+                unallocated[key] = "openingIncomeReview" if kind is None else "splitPaymentReview"
+                warnings.add(unallocated[key])
+
     for key, (r, m) in facts.items():
         _, p = key
         if p > end:
@@ -187,7 +202,7 @@ def build_form(request, as_of, reg, rows, opening, events, *, exact_ep=False):
         for balances in (outstanding, before) if p < initial else (outstanding,):
             balances[key][0] -= sign * e["amount"]
             balances[key][1] -= sign * e.get("ipn", 0)
-        target = routes.get(key, ("200.05", key[0], "1"))
+        target = routes[key]
         if target[0] == "200.06":
             continue
         if p >= initial:
@@ -198,6 +213,11 @@ def build_form(request, as_of, reg, rows, opening, events, *, exact_ep=False):
             ]:
                 add(code, p, sign * e.get(field, 0))
         if in_detail(target, p):
+            if key in unallocated:
+                split_people.add(target[:2])
+                if unallocated[key] == "openingIncomeReview":
+                    split_people.add(("200.02", key[0]))
+                continue
             if key in facts and "services" in facts[key][0]:
                 split_people.add(target[:2])
                 warnings.add("splitPaymentReview")
@@ -206,10 +226,10 @@ def build_form(request, as_of, reg, rows, opening, events, *, exact_ep=False):
             for field, col in zip(("paidIncome", "ipn", "opv"), cols, strict=True):
                 persons[target][col] += sign * e.get(field, 0)
     for key, (net, _) in outstanding.items():
-        target = routes.get(key, ("200.05", key[0], "1"))
+        target = routes[key]
         if target[0] == "200.06" or not in_detail(target, key[1]):
             continue
-        if key in facts and "services" in facts[key][0]:
+        if key in unallocated or (key in facts and "services" in facts[key][0]):
             continue
         col = {"200.02": ("AA", "W"), "200.05": ("R", "P")}[target[0]][year >= 2026]
         persons[target][col] += max(net, 0)

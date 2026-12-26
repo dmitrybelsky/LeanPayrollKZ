@@ -42,11 +42,17 @@ def main():
     parser.add_argument("--gph-status", choices=["2", "12"])
     parser.add_argument("--payroll", type=Path)
     parser.add_argument("--reconcile-payroll", type=Path)
+    parser.add_argument("--allocations", type=Path)
+    parser.add_argument("--require-all-sections", action="store_true")
     parser.add_argument("--transitional", action="store_true")
     args = parser.parse_args()
     try:
         doc = read(sys.stdin.buffer.read())
         with_history = args.sono or args.zup_xml or args.previous or args.past_payroll
+        require(
+            not args.require_all_sections or args.reconcile_payroll, "sectionsRequireReconciliation"
+        )
+        require(not args.allocations or args.reconcile_payroll, "allocationsRequireReconciliation")
         if args.reconcile_payroll:
             from zup200 import reconcile
 
@@ -63,7 +69,16 @@ def main():
                 ),
                 "independentComparisonOnly",
             )
-            result = reconcile(doc, args.reconcile_payroll, args.gph_status, args.transitional)
+            plan = read(args.allocations.read_bytes()) if args.allocations else None
+            require(not args.allocations or isinstance(plan, dict), "allocationShape")
+            result = reconcile(
+                doc,
+                args.reconcile_payroll,
+                args.gph_status,
+                args.transitional,
+                plan,
+                require_all=args.require_all_sections,
+            )
             print(encode(result))
             return int(result["status"] != "matchedCells")
         if args.layout_only:

@@ -43,8 +43,7 @@ def prepare(doc, transitional):
     return f"{year}-Q{q}"
 
 
-def payroll_form(doc, quarter, path):
-    data = decode(path.read_bytes())
+def payroll_form(doc, quarter, data, *, allocated=False):
     r = settle(data, exact_ep=True)
     require(r["organization"] == doc["taxpayerCode"], "organizationMismatch")
     f = next((v for v in r["forms"] if v["quarter"] == quarter), None)
@@ -56,12 +55,15 @@ def payroll_form(doc, quarter, path):
         "payrollKindMismatch",
     )
     c = doc["fnoContent"]
-    require(not (c.get("application_03") or c.get("application_04")), "splitRequiresAllocation")
+    require(
+        allocated or not (c.get("application_03") or c.get("application_04")),
+        "splitRequiresAllocation",
+    )
     return f, r["warnings"]
 
 
 def fill(doc, quarter, path, gph_status):
-    f, warnings = payroll_form(doc, quarter, path)
+    f, warnings = payroll_form(doc, quarter, decode(path.read_bytes()))
     c = doc["fnoContent"]
     for line, value in f["lines"].items():
         _, code, n = line.split(".")
@@ -72,6 +74,10 @@ def fill(doc, quarter, path, gph_status):
                 put(cells, key, amount)
         else:
             put(section, "_" + n, value)
+    require(
+        all(b["commonInfo"]["_3"] == doc["taxpayerCode"] for b in c.get("application_06", [])),
+        "unallocatedSingleGroup",
+    )
     people = {
         "200.02": c.get("application_02", []),
         "200.05": c.get("application_05", []),

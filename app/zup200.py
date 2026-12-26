@@ -3,12 +3,14 @@
 from copy import deepcopy
 
 from cash import require
+from replay import decode
+from isna_allocations import allocate
 from sono_checks import valid_id
 from isna_layout import validate
 from isna_wire import MONTHS, check, check_zup_rows, payroll_form, prepare
 
 
-def reconcile(doc, path, gph_status, transitional):
+def reconcile(doc, path, gph_status, transitional, plan=None, *, require_all=False):
     c = doc["fnoContent"]
     require(
         doc.get("currencyCode") == "KZT"
@@ -26,25 +28,36 @@ def reconcile(doc, path, gph_status, transitional):
     )
     # Derived fields from the structural check must never be evidence.
     source_issues = []
+    common = c.get("commonInfo", {})
+    if common.get("_11") and not c.get("application_03"):
+        source_issues.append("missingBranchAllocation")
+    for name in ("selectedApplications", "_13", "_14", "_15"):
+        if common.get(name) is None:
+            source_issues.append("missingSourceField " + name)
     try:
         check(deepcopy(doc))
     except (ValueError, KeyError, TypeError, AttributeError) as exc:
         source_issues.append(str(exc) if isinstance(exc, ValueError) else "incompleteSource")
-    f, warnings = payroll_form(doc, quarter, path)
+    data = decode(path.read_bytes())
+    f, warnings = payroll_form(doc, quarter, data, allocated=plan is not None)
     differences, missing, unsupported = [], [], []
-    compared = 0
+    coverage = {
+        f"200.0{i}": dict(compared=0, missing=0, unsupported=0, different=0) for i in range(7)
+    }
 
     def compare(ref, expected, actual):
-        nonlocal compared
         if actual is None:
             missing.append(ref)
         else:
-            compared += 1
+            coverage[ref["line"][:6]]["compared"] += 1
             if expected != actual:
                 differences.append(
                     dict(ref, expected=expected, actual=actual, delta=actual - expected)
                 )
 
+    owners = {}
+    if plan is not None:
+        owners = allocate(data, plan, c, f, warnings, compare, unsupported)
     for line, numbers in f["lines"].items():
         _, code, n = line.split(".")
         section = c.get("calculatedIndicators" if code == "00" else "application_01", {})
@@ -63,19 +76,22 @@ def reconcile(doc, path, gph_status, transitional):
                     line not in f["lines"] or slot not in (*MONTHS, "total", "value")
                 ):
                     unsupported.append(dict(line=line, slot=slot, reason="notComputed"))
-    groups = {
-        "200.02": c.get("application_02", []),
-        "200.05": c.get("application_05", []),
-        "200.06": [r for group in c.get("application_06", []) for r in group["table"]],
-    }
     actual = {}
-    for line, rows in groups.items():
+    groups = [
+        ("200.02", None, c.get("application_02", [])),
+        ("200.05", None, c.get("application_05", [])),
+    ]
+    groups.extend(
+        ("200.06", g["commonInfo"]["_3"], g["table"]) for g in c.get("application_06", [])
+    )
+    for line, unit, rows in groups:
         for index, row in enumerate(rows, 1):
             status = row.get("D") if line == "200.05" else None
             require(valid_id(row.get("C", "")), "missingPersonKey")
-            key = line, row["C"], status
+            key = line, row["C"], status, unit
             require(key not in actual, "ambiguousPerson")
             actual[key] = (index, row)
+    used = set()
     for item in f["persons"]:
         line = item["form"]
         status = item["category"] if line == "200.05" else None
@@ -83,12 +99,25 @@ def reconcile(doc, path, gph_status, transitional):
             require(gph_status, "gphStatusRequiresConfirmation")
             status = gph_status
             warnings.append("statusDictionaryReview")
-        key = line, item["person"], status
+        owner = owners.get(item["person"], doc["taxpayerCode"])
+        key = line, item["person"], status, owner if line == "200.06" else None
+        require(key not in used, "ambiguousPayrollPerson")
+        used.add(key)
         index, row = actual.pop(key, (None, {}))
         if index is None:
             unsupported.append(dict(line=line, status=status, reason="unmatchedPayrollPerson"))
+        if index and line == "200.05" and c.get("application_03"):
+            compare(
+                dict(line=line, row=index, status=status, slot="G"),
+                owner != doc["taxpayerCode"],
+                row.get("G"),
+            )
         for col, value in item["columns"].items():
             compare(dict(line=line, row=index, status=status, slot=col), value, row.get(col))
+        detail_fields = {"200.05": ("IJ", "MN", "OP", "E"), "200.06": ("D",)}
+        for col in detail_fields.get(line, ()):
+            if row.get(col):
+                unsupported.append(dict(line=line, row=index, slot=col, reason="notComputed"))
         for col, value in row.items():
             if (
                 col not in item["columns"]
@@ -97,12 +126,35 @@ def reconcile(doc, path, gph_status, transitional):
                 and type(value) not in (str, list, dict, bool)
             ):
                 unsupported.append(dict(line=line, row=index, slot=col, reason="notComputed"))
-    for (line, _, status), (index, _) in actual.items():
+    for (line, _, status, _), (index, _) in actual.items():
         unsupported.append(dict(line=line, row=index, status=status, reason="unmatchedZupPerson"))
     warnings = sorted(set(warnings))
     if doc["fnoYear"] == 2027:
         warnings.append("transitional2027Using2026Layout")
-    review = bool(source_issues or not compared or missing or unsupported or warnings)
+    for name, entries in (
+        ("different", differences),
+        ("missing", missing),
+        ("unsupported", unsupported),
+    ):
+        for entry in entries:
+            coverage[entry["line"][:6]][name] += 1
+    for section in coverage.values():
+        section["status"] = (
+            "different"
+            if section["different"]
+            else "review"
+            if section["missing"] or section["unsupported"]
+            else "matchedCells"
+            if section["compared"]
+            else "noEvidence"
+        )
+    absent = [name for name, row in coverage.items() if not row["compared"]]
+    if require_all and absent:
+        warnings.append("incompleteSectionCoverage")
+    compared = sum(row["compared"] for row in coverage.values())
+    review = bool(
+        differences or source_issues or not compared or missing or unsupported or warnings
+    )
     status = "different" if differences else "review" if review else "matchedCells"
     return dict(
         quarter=quarter,
@@ -111,6 +163,9 @@ def reconcile(doc, path, gph_status, transitional):
         sourceIssues=source_issues,
         status=status,
         compared=compared,
+        coverage=coverage,
+        hasComparedCellInEverySection=not absent,
+        sectionsWithoutEvidence=absent,
         differences=differences,
         missing=missing,
         unsupported=unsupported,

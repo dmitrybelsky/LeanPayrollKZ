@@ -1,0 +1,171 @@
+{
+  "register": {
+    "organization": "990140000017",
+    "employees": [
+      {
+        "person": "900101300017",
+        "department": "D",
+        "contract": "CA",
+        "ledger": {
+          "mode": "taxes",
+          "birthYear": 1990,
+          "opening": {
+            "tax": 0,
+            "taxable": 0,
+            "basic": 0,
+            "unused": 0
+          },
+          "months": [
+            {
+              "month": 202601,
+              "gross": 30000000,
+              "regime": "company",
+              "status": "ordinary",
+              "basic": false,
+              "employmentChange": false
+            },
+            {
+              "month": 202602,
+              "gross": 30000000,
+              "regime": "company",
+              "status": "ordinary",
+              "basic": false,
+              "employmentChange": false
+            },
+            {
+              "month": 202603,
+              "gross": 30000000,
+              "regime": "company",
+              "status": "ordinary",
+              "basic": false,
+              "employmentChange": false
+            }
+          ]
+        }
+      },
+      {
+        "person": "850101400011",
+        "department": "D",
+        "contract": "ext-foreign",
+        "ledger": {
+          "mode": "taxes",
+          "birthYear": 1990,
+          "opening": {
+            "tax": 0,
+            "taxable": 0,
+            "basic": 0,
+            "unused": 0
+          },
+          "months": [
+            {
+              "month": 202601,
+              "gross": 30000000,
+              "regime": "company",
+              "status": "ordinary",
+              "basic": false,
+              "employmentChange": false,
+              "crossBorder": {
+                "tax": "nonresident",
+                "citizenship": "UZ",
+                "social": "temporary",
+                "workCountry": "KZ",
+                "taxProof": "residence",
+                "socialProof": "coverage"
+              }
+            },
+            {
+              "month": 202602,
+              "gross": 30000000,
+              "regime": "company",
+              "status": "ordinary",
+              "basic": false,
+              "employmentChange": false,
+              "crossBorder": {
+                "tax": "nonresident",
+                "citizenship": "UZ",
+                "social": "temporary",
+                "workCountry": "KZ",
+                "taxProof": "residence",
+                "socialProof": "coverage"
+              }
+            },
+            {
+              "month": 202603,
+              "gross": 30000000,
+              "regime": "company",
+              "status": "ordinary",
+              "basic": false,
+              "employmentChange": false,
+              "crossBorder": {
+                "tax": "nonresident",
+                "citizenship": "UZ",
+                "social": "temporary",
+                "workCountry": "KZ",
+                "taxProof": "residence",
+                "socialProof": "coverage"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "person": "870101300019",
+        "department": "D",
+        "contract": "tax-single",
+        "ledger": {
+          "mode": "taxes",
+          "birthYear": 1990,
+          "opening": {
+            "tax": 0,
+            "taxable": 0,
+            "basic": 0,
+            "unused": 0
+          },
+          "months": [
+            {
+              "month": 202601,
+              "gross": 100000000,
+              "regime": "single",
+              "status": "ordinary",
+              "basic": false,
+              "employmentChange": false,
+              "evidence": "EP-01",
+              "hazardous": 20000000
+            },
+            {
+              "month": 202602,
+              "gross": 100000000,
+              "regime": "single",
+              "status": "ordinary",
+              "basic": false,
+              "employmentChange": false,
+              "evidence": "EP-01",
+              "hazardous": 20000000
+            },
+            {
+              "month": 202603,
+              "gross": 100000000,
+              "regime": "single",
+              "status": "ordinary",
+              "basic": false,
+              "employmentChange": false,
+              "evidence": "EP-01",
+              "hazardous": 20000000
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "asOf": 20261231,
+  "opening": [],
+  "events": [],
+  "corrections": [],
+  "forms": [
+    {
+      "quarter": "2026-Q1",
+      "confirmed": true,
+      "liquidation": 20260330
+    }
+  ]
+}
