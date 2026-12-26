@@ -102,8 +102,10 @@ open Payroll
 #guard worked [(0, 1441)] == none
 
 -- T02/T09: amounts in tiyn.
-#guard prorate 40000000 4800 4800 9600 == .ok 20000000
-#guard prorate 40000000 4800 0 9600 == .error "incompleteDay"
+#guard (prorate 40000000 4800 4800 9600).toOption == some 20000000
+#guard (match prorate 40000000 4800 0 9600 with
+        | .error "incompleteDay" => true
+        | _ => false)
 #guard snBase 4000000 432500 false * 6 / 100 == 363300
 #guard snBase 4000000 432500 true * 6 / 100 == 240000
 
