@@ -4,7 +4,7 @@ import json
 import subprocess
 import sys
 
-from report import BINARY, unique, amount
+from report import BINARY, unique, amount, transition_section
 
 
 def reject_constant(value):
@@ -127,6 +127,8 @@ def replay(data):
                 raise ValueError("month")
         else:
             candidate["shifts"] = copy.deepcopy(entry["shifts"])
+            if candidate["shifts"] != current["shifts"]:
+                candidate.pop("overtimeApproval", None)
 
         updated = invoke(candidate)
         if isinstance(updated, dict) and "error" in updated:
@@ -158,6 +160,7 @@ td:nth-child(5),td:nth-child(6){background:#d7f4eb}h2{margin-top:2em}
         else:
             out.append("<h2>Исходные суммы</h2>")
             rows = [m["slip"] for m in version["result"]["months"]]
+        out.append(transition_section(version["result"]))
         if version["result"]["warnings"] or not version["result"]["closed"]:
             out.append("<p>Предварительный расчёт. Требуется проверка.</p>")
         out.append("<table><tr><th>Месяц</th>" +

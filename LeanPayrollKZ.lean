@@ -15,11 +15,33 @@ structure MonthResult extends Totals where
   slip : Slip
   deriving ToJson
 
+-- All three readings use the same facts and the same unsplit norm.
+structure Transition where
+  before : Nat
+  after : Nat
+  old : Nat
+  byDate : Nat
+  atClose : Nat
+  oldPremium : Nat
+  byDatePremium : Nat
+  atClosePremium : Nat
+  premiumDifference : Nat
+  approval : Option String
+  deriving ToJson
+
+theorem transition_order (actual norm pre post : Nat) :
+    overtimeMinutes actual norm (pre+post) ≤ overtimeMinutes actual norm post ∧
+    overtimeMinutes actual norm post ≤ overtimeMinutes actual norm 0 := by
+  unfold overtimeMinutes
+  omega
+
 structure PeriodResult extends Totals where
   norm : Nat
   closed : Bool
   overtime : Option Nat
   warnings : List String
+  approval? : Option String
+  transition? : Option Transition
   months : List MonthResult
   pieces : List Piece
   deriving ToJson
@@ -60,6 +82,21 @@ def payMonth (p : Period) (terms : MonthTerms) (prev : Opening) (t : Totals)
   return { toTotals := t, month := terms.month, norm, fullNorm := full, opening := prev,
            weightedHalfMinutes := weighted, overtimePremium := earned - before, slip }
 
+def transitionFor (p : Period) (closed : Bool) (t : Totals) (norm post : Nat)
+    (pieces : List Piece) : Except String (Option Transition) := do
+  if !closed || p.first ≥ 20260608 || p.untilDate < 20260608 then
+    return none
+  let old := overtimeMinutes t.actual norm 0
+  let byDate := overtimeMinutes t.actual norm post
+  let atClose := overtimeMinutes t.actual norm t.special
+  let some m := p.months.getLast? | throw "monthMismatch"
+  let units := weight (totals (pieces.filter (fun x => x.date / 100 == m.month)))
+  let denominator := 2 * monthNorm m.month p.week p.hours
+  let gross := fun minutes => roundRatio (m.salary * (units + minutes)) denominator
+  let premium := fun minutes => gross minutes - gross 0
+  return some ⟨t.special - post, post, old, byDate, atClose, premium old, premium byDate,
+               premium atClose, premium byDate - premium atClose, p.overtimeApproval?.map (·.document)⟩
+
 def calculatePeriod (p : Period) : Except String PeriodResult := do
   let dates ← p.dates
   let (pieces, shortRest) ← splitShifts p
@@ -73,8 +110,13 @@ def calculatePeriod (p : Period) : Except String PeriodResult := do
   let extra := if closed then max repeated (overtimeMinutes t.actual norms.sum excluded) else 0
   if extra + p.priorOvertime > 7200 then throw "annualOvertimeLimit"
   let mut warnings := []
-  if p.first < 20260608 && p.untilDate ≥ 20260608 then
-    warnings := "overtimeTransitionReview" :: warnings
+  let transition? ← transitionFor p closed t norms.sum excluded pieces
+  let disputed := transition?.any (fun scenario => scenario.old != scenario.atClose)
+  let early := p.termination != 0 && p.termination < p.last && p.termination < 20230701
+  let approval? := p.overtimeApproval?.map (·.document)
+  if approval?.isNone then
+    if disputed then warnings := "overtimeTransitionReview" :: warnings
+    if early then warnings := "earlyTerminationReview" :: warnings
   if shortRest then warnings := "shortRest" :: warnings
   if extra > 120 then warnings := "dailyOvertimeReview" :: warnings
   if extra > 0 && p.months.length > 1 then warnings := "closingRateReview" :: warnings
@@ -92,9 +134,15 @@ def calculatePeriod (p : Period) : Except String PeriodResult := do
     -- Carry unused allowance only under the old Code.
     prev := carryOpening (rulesFor terms.month true) m.slip.closing
     months := m :: months
+  if let some saved := p.overtimeApproval? then
+    let premium := (months.map (·.overtimePremium)).sum
+    let expected : OvertimeApproval := ⟨saved.document.trim, p.first, p.untilDate, t.actual,
+        norms.sum, t.special - excluded, excluded, extra, premium⟩
+    if !(early || disputed) || saved.document.isEmpty || saved != expected then
+      throw "invalidTransitionApproval"
   return { toTotals := t, norm := norms.sum, closed,
            overtime := if closed then some extra else none,
-           warnings, months := months.reverse, pieces }
+           warnings, approval?, transition?, months := months.reverse, pieces }
 
 end Payroll
 
@@ -112,6 +160,8 @@ structure TimeSummary where
   closed : Bool
   overtime : Option Nat
   warnings : List String
+  approval? : Option String
+  transition? : Option Transition
   months : List Json
   deriving ToJson
 
@@ -128,7 +178,9 @@ def closeBenefits (c : Close) : Except String Json := do
   if stops != (if p.termination == 0 then [] else [p.termination]) then throw "terminationMismatch"
   let time ← calculatePeriod p
   let events ← eventResults b
+  if b.splitAtTermination? == some true then throw "postTerminationReview"
   if !time.closed then throw "openPeriod"
+  if time.warnings.contains "overtimeTransitionReview" then throw "overtimeTransitionReview"
   for e in events do
     if e.start < p.first || e.last > p.untilDate then throw "eventOutsidePeriod"
     if e.kind == "leave" || e.kind == "sick" || e.kind == "injury" then
@@ -148,7 +200,8 @@ def closeBenefits (c : Close) : Except String Json := do
   let times := time.months.map fun m =>
     Json.mkObj [("month",toJson m.month), ("gross",toJson m.slip.gross),
                 ("overtimePremium",toJson m.overtimePremium), ("minutes", toJson m.actual)]
-  let summary : TimeSummary := ⟨time.closed, time.overtime, time.warnings ++ b.reviewFlags, times⟩
-  return Json.mkObj [("time",toJson summary), ("events",toJson events), ("settlements",toJson final)]
+  let summary : TimeSummary := ⟨time.closed, time.overtime, time.warnings ++ b.reviewFlags, time.approval?, time.transition?, times⟩
+  let result := Json.mkObj [("time",toJson summary), ("events",toJson events)]
+  return withPayments result summary.warnings (toJson final)
 
 end Payroll

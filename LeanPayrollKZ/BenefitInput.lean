@@ -66,7 +66,7 @@ def leaveSpan (start count : Nat) : Except String (List Nat) := do
 -- A calendar month is not a fixed number of days.
 def separationDays (date : Nat) (reason : String) : Except String (List Nat) := do
   if reason == "resignation" || reason == "expiry" then return []
-  if reason == "seasonalReduction" then return ← calendarSpan (dateAfter date) 14
+  if reason == "seasonalReduction" || reason == "seasonalLiquidation" then return ← calendarSpan (dateAfter date) 14
   let months ← match reason with
     | "reduction" | "liquidation" | "employerBreach" => pure 1
     | "productionDrop" => pure 2

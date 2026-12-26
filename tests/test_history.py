@@ -268,6 +268,7 @@ class HistoricalChecks(unittest.TestCase):
         r = compute(dict(mode="close", period=p, benefits=b, advances=[[202301,[["A",1000000]]]]))
         self.assertIn("historicalBenefitReview", r["time"]["warnings"])
         self.assertEqual(r["events"][0]["due"], 20230109)
-        final = r["settlements"][0]
+        self.assertEqual(r["settlements"], [])
+        final = r["previews"][0]
         self.assertEqual(final["slip"]["gross"], 1600000+round(200000*1968*7/352))
         self.assertEqual(final["due"], final["slip"]["net"]-1000000)

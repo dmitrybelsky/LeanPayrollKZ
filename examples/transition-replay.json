@@ -1,0 +1,91 @@
+{
+  "original": {
+    "mode": "period",
+    "first": 20260607,
+    "last": 20260613,
+    "termination": 0,
+    "week": 5,
+    "hours": 40,
+    "schedule": "standard",
+    "offDays": [],
+    "confirmed": true,
+    "close": true,
+    "priorOvertime": 0,
+    "birthYear": 1990,
+    "profile": "ordinary-resident",
+    "opening": {
+      "taxable": 0,
+      "tax": 0,
+      "basic": 0,
+      "unused": 0
+    },
+    "disputes": [],
+    "months": [
+      {
+        "month": 202606,
+        "version": "kz-2026-v2",
+        "salary": 35200000,
+        "deduction": "no",
+        "adjustment": 0,
+        "relief": 1920
+      }
+    ],
+    "shifts": [
+      {
+        "date": 20260607,
+        "start": 720,
+        "stop": 810,
+        "breaks": []
+      },
+      {
+        "date": 20260609,
+        "start": 480,
+        "stop": 930,
+        "breaks": []
+      },
+      {
+        "date": 20260613,
+        "start": 600,
+        "stop": 660,
+        "breaks": []
+      }
+    ],
+    "overtimeApproval": {
+      "document": "KZ-JUN-26",
+      "first": 20260607,
+      "through": 20260613,
+      "actual": 600,
+      "norm": 480,
+      "before": 90,
+      "after": 60,
+      "overtime": 60,
+      "premium": 100000
+    }
+  },
+  "corrections": [
+    {
+      "id": "FIX",
+      "reason": "Исправление времени смены",
+      "shifts": [
+        {
+          "date": 20260607,
+          "start": 720,
+          "stop": 820,
+          "breaks": []
+        },
+        {
+          "date": 20260609,
+          "start": 480,
+          "stop": 930,
+          "breaks": []
+        },
+        {
+          "date": 20260613,
+          "start": 600,
+          "stop": 660,
+          "breaks": []
+        }
+      ]
+    }
+  ]
+}

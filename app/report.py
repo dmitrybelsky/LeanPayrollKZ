@@ -115,12 +115,36 @@ td{{border-radius:4px;background:#eef4f6;padding:3px}}small{{display:block;font-
     return "".join(parts) + "</main></html>"
 
 
+def transition_section(result):
+    t = result.get("transition")
+    if not t:
+        if result.get("approval"):
+            return "<p>Основание досрочного расчёта · " + html.escape(result["approval"]) + "</p>"
+        return ""
+    detail = (f"<h2>Сверхурочные на границе 8 июня 2026 года</h2>"
+              f"<p>Работа в праздничные и выходные дни. До 8 июня — {t['before']} мин, "
+              f"с 8 июня — {t['after']} мин. Норма едина для всех вариантов.</p>"
+              "<table><tr><th>Расчёт</th><th>Переработка</th><th>Доплата</th></tr>")
+    for key, label in [("old", "По прежнему правилу"), ("byDate", "По датам работы"),
+                       ("atClose", "По правилу на конец периода")]:
+        detail += (f"<tr><td>{label}</td><td>{t[key]} мин</td>"
+                   f"<td>{amount(t[key+'Premium'])} ₸</td></tr>")
+    detail += ("</table><p>В ведомости применены даты работы. Разница с расчётом на конец периода "
+               f"составляет {amount(t['premiumDifference'])} ₸ до удержаний.</p>")
+    if t["approval"]:
+        detail += f"<p>Основание выбора · {html.escape(t['approval'])}</p>"
+    elif "overtimeTransitionReview" in result["warnings"]:
+        detail += "<p><strong>Итоговое закрытие требует документированного решения.</strong></p>"
+    return detail
+
+
 def period_page(result, data):
     status = "Период закрыт" if result["closed"] else "Предварительно, период открыт"
     warnings = ", ".join(result["warnings"])
     extra = "ещё не определены" if result["overtime"] is None else duration(result["overtime"])
     intro = f"""<h1>Суммированный учёт · {status}</h1>
 <p>Норма {duration(result['norm'])}, явка {duration(result['actual'])}, сверхурочные {extra}.</p>"""
+    intro += transition_section(result)
     if warnings:
         intro += f"<p><strong>Требуется проверка · {html.escape(warnings)}</strong></p>"
     if not result["closed"] or warnings:
@@ -173,6 +197,7 @@ td:first-child,th:first-child{text-align:left}strong{color:#126354}
     if "time" in result:
         data = data["benefits"]
         summary = result["time"]
+        rows.append(transition_section(summary))
         rows.append(f"<p>Сверхурочные за период · {summary['overtime']} мин</p>")
         if summary["warnings"]:
             rows.append("<strong>Требуется проверка · " +
@@ -192,12 +217,31 @@ td:first-child,th:first-child{text-align:left}strong{color:#126354}
             rows.append(f"<p>Крайний срок оплаты · {date_text(e['due'])}</p>")
         if e["kind"] == "average":
             continue
+        if e.get("sickDocument"):
+            rows.append("<p>Сверка часов и суммы по больничному · " +
+                        html.escape(e["sickDocument"]) + "</p>")
+        if e.get("pendingDates"):
+            rows.append("<p><strong>Дни после прекращения договора требуют отдельного решения. "
+                        "Они не включены в предварительную сумму.</strong> " +
+                        ", ".join(map(date_text, e["pendingDates"])) + "</p>")
+        if e.get("comparison"):
+            c = e["comparison"]
+            method = "по графику" if c["method"] == "roster" else "по годовому балансу"
+            rows.append(f"<p>График за 2023 год · {c['minutes']} мин, {amount(c['roster'])} ₸. "
+                        f"Годовой баланс · {amount(c['balance'])} ₸. "
+                        f"График минус баланс · {amount(c['difference'])} ₸.</p>"
+                        f"<p>Применён расчёт {method}. Основание · {html.escape(c['document'])}</p>")
         if e["excludedDates"]:
             rows.append("<p>Не оплачены по больничному · " +
                         ", ".join(map(date_text, e["excludedDates"])) + "</p>")
         if e["kind"] == "termination":
             rows.append(f"<p>Неиспользованный отпуск · {amount(e['unusedPay'])} ₸. "
                         f"Потеря работы · {amount(e['severance'])} ₸.</p>")
+            if e.get("taxDocument"):
+                rows.append("<p>Классификация выплаты работодателя для расчёта платежей · " +
+                            html.escape(e["taxDocument"]) + "</p>")
+            elif e["severance"]:
+                rows.append("<p>Для расчёта удержаний нужна проверка источника и состава выплат.</p>")
         unit = ("Минуты" if data["basis"] == "summed" and e["kind"] in ("sick","injury")
                 else "Дни отпуска" if e["kind"] == "termination" else "Дни")
         rows.append(f"<table><tr><th>Месяц</th><th>{unit}</th><th>До лимита</th><th>Начислено</th></tr>")
@@ -206,7 +250,9 @@ td:first-child,th:first-child{text-align:left}strong{color:#126354}
             rows.append(f"<tr><td>{ym//100}-{ym%100:02}</td><td>{line['units']}</td>"
                         f"<td>{amount(line['beforeLimit'])}</td><td>{amount(line['amount'])}</td></tr>")
         rows.append(f"</table><p>Всего до удержаний · <strong>{amount(e['gross'])} ₸</strong></p>")
-    for item in result["settlements"]:
+    if result.get("previews"):
+        rows.append("<p><strong>Предварительная оценка. Выдача до проверки не подтверждена.</strong></p>")
+    for item in result["settlements"] or result.get("previews", []):
         s = item["slip"]
         rows.append(f"<h2>Расчёт за {s['period']}</h2><table>")
         for key, name in [("gross","Начислено"),("opv","ОПВ"),("vosms","ВОСМС"),
@@ -215,7 +261,7 @@ td:first-child,th:first-child{text-align:left}strong{color:#126354}
         for key,name in [("paid","Авансы"),("due","К выдаче"),("overpaid","Переплата к проверке")]:
             rows.append(f"<tr><td>{name}</td><td><strong>{amount(item[key])}</strong></td></tr>")
         rows.append("</table>")
-    if not result["settlements"]:
+    if not result["settlements"] and not result.get("previews"):
         rows.append("<p>Налоги и авансы не рассчитаны. Показано начисление до удержаний.</p>")
     return "".join(rows) + "<p>Этот расчёт не подтверждает перечисление денег.</p></html>"
 

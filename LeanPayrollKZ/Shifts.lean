@@ -22,6 +22,18 @@ structure MonthTerms where
   relief : Nat
   deriving FromJson, ToJson
 
+structure OvertimeApproval where
+  document : String
+  first : Nat
+  through : Nat
+  actual : Nat
+  norm : Nat
+  before : Nat
+  after : Nat
+  overtime : Nat
+  premium : Nat
+  deriving FromJson, ToJson, BEq
+
 structure Period where
   mode : String
   first : Nat
@@ -40,6 +52,7 @@ structure Period where
   disputes : List String
   months : List MonthTerms
   shifts : List Shift
+  overtimeApproval? : Option OvertimeApproval := none
   deriving FromJson, ToJson
 
 structure Piece where

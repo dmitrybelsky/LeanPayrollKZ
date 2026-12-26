@@ -1,0 +1,59 @@
+{
+  "mode": "benefits",
+  "week": 5,
+  "hours": 40,
+  "basis": "day",
+  "confirmed": true,
+  "hired": 202611,
+  "salary": 22000000,
+  "indexSalary": 0,
+  "history": [
+    {
+      "month": 202611,
+      "gross": 20000000,
+      "excluded": 0,
+      "worked": 20,
+      "norm": 20,
+      "salary": 20000000
+    }
+  ],
+  "bonuses": [],
+  "events": [
+    {
+      "termination": {
+        "id": "T",
+        "date": 20261211,
+        "unused": 0,
+        "reason": "reduction"
+      }
+    }
+  ],
+  "absences": [],
+  "used": [],
+  "account": {
+    "birthYear": 1990,
+    "opening": {
+      "taxable": 147675000,
+      "tax": 14767500,
+      "basic": 142725000,
+      "unused": 0
+    },
+    "months": [
+      {
+        "month": 202612,
+        "wages": 13000000,
+        "deduction": "yes",
+        "advances": []
+      }
+    ]
+  },
+  "severanceReview": {
+    "id": "T",
+    "date": 20261211,
+    "reason": "reduction",
+    "source": "employer",
+    "taxTreatment": "ordinaryPayroll",
+    "amount": 17000000,
+    "document": "FIN-23"
+  }
+}

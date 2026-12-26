@@ -1,0 +1,133 @@
+{
+  "mode": "close",
+  "period": {
+    "mode": "period",
+    "first": 20230101,
+    "last": 20230131,
+    "termination": 20230104,
+    "week": 5,
+    "hours": 40,
+    "schedule": "standard",
+    "offDays": [],
+    "confirmed": true,
+    "close": false,
+    "priorOvertime": 0,
+    "birthYear": 1990,
+    "profile": "ordinary-resident",
+    "opening": {
+      "taxable": 0,
+      "tax": 0,
+      "basic": 0,
+      "unused": 0
+    },
+    "disputes": [],
+    "months": [
+      {
+        "month": 202301,
+        "version": "kz-2023-v2",
+        "salary": 30000000,
+        "deduction": "no",
+        "adjustment": 0,
+        "relief": 0
+      }
+    ],
+    "shifts": [
+      {
+        "date": 20230104,
+        "start": 540,
+        "stop": 1080,
+        "breaks": [
+          [
+            780,
+            840
+          ]
+        ]
+      }
+    ],
+    "overtimeApproval": {
+      "document": "EARLY",
+      "first": 20230101,
+      "through": 20230104,
+      "actual": 480,
+      "norm": 480,
+      "before": 0,
+      "after": 0,
+      "overtime": 0,
+      "premium": 0
+    }
+  },
+  "benefits": {
+    "mode": "benefits",
+    "week": 5,
+    "hours": 40,
+    "basis": "summed",
+    "confirmed": true,
+    "hired": 202212,
+    "salary": 22000000,
+    "indexSalary": 0,
+    "history": [
+      {
+        "month": 202212,
+        "gross": 32000000,
+        "excluded": 0,
+        "worked": 9600,
+        "norm": 9600,
+        "salary": 20000000
+      }
+    ],
+    "bonuses": [],
+    "events": [
+      {
+        "termination": {
+          "id": "T",
+          "date": 20230104,
+          "unused": 7,
+          "reason": "resignation"
+        }
+      }
+    ],
+    "absences": [],
+    "used": [],
+    "account": null,
+    "historical": {
+      "method": "roster",
+      "document": "A",
+      "rosters": [
+        [
+          "T",
+          [
+            [
+              20230105,
+              480
+            ],
+            [
+              20230106,
+              480
+            ],
+            [
+              20230107,
+              0
+            ],
+            [
+              20230108,
+              0
+            ],
+            [
+              20230109,
+              480
+            ],
+            [
+              20230110,
+              480
+            ],
+            [
+              20230111,
+              480
+            ]
+          ]
+        ]
+      ]
+    }
+  },
+  "advances": []
+}

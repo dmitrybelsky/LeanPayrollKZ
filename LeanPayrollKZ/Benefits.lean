@@ -4,6 +4,50 @@ import LeanPayrollKZ.BenefitInput
 namespace Payroll
 open Lean
 
+-- One documented method for all eligible 2023 events in this batch.
+structure HistoricalPolicy where
+  method : String
+  document : String
+  rosters : List (String × List (Nat × Nat))
+  deriving FromJson, ToJson
+
+structure Comparison where
+  method : String
+  document : String
+  minutes : Nat
+  roster : Nat
+  balance : Nat
+  difference : Int
+  deriving ToJson
+
+def Event.comparable (e : Event) : Bool :=
+  e.date < 20240101 && match e with
+    | .leave .. => true
+    | .termination _ _ unused _ => unused > 0
+    | _ => false
+
+-- Explicit classification by the employer for a specific statutory payment.
+-- Never infer tax treatment from the fact of termination alone.
+structure SeveranceReview where
+  id : String
+  date : Nat
+  reason : String
+  source : String
+  taxTreatment : String
+  amount : Nat
+  document : String
+  deriving FromJson, ToJson
+
+structure SickReview where
+  id : String
+  certificate : String
+  start : Nat
+  last : Nat
+  minutes : Nat
+  amount : Nat
+  document : String
+  deriving FromJson, ToJson
+
 structure Benefits where
   mode : String
   week : Nat
@@ -19,6 +63,10 @@ structure Benefits where
   absences : List Nat
   used : List (Nat × Nat)
   account : Option Account
+  splitAtTermination? : Option Bool := none
+  historical? : Option HistoricalPolicy := none
+  severanceReview? : Option SeveranceReview := none
+  sickReviews? : Option (List SickReview) := none
   deriving FromJson, ToJson
 
 structure EventResult where
@@ -33,9 +81,18 @@ structure EventResult where
   unusedPay : Nat := 0
   severance : Nat := 0
   excludedDates : List Nat := []
+  pendingDates? : Option (List Nat) := none
+  comparison? : Option Comparison := none
+  taxDocument? : Option String := none
+  sickDocument? : Option String := none
   deriving ToJson
 
 def distinctKeys {α : Type} [BEq α] (xs : List α) : Bool := xs.eraseDups.length == xs.length
+
+def Benefits.stopDate (b : Benefits) : Option Nat :=
+  b.events.findSome? fun e => match e with
+    | .termination _ d .. => some d
+    | _ => none
 
 def Benefits.validate (b : Benefits) : Except String (List Nat) := do
   if !b.confirmed then throw "unconfirmed"
@@ -48,6 +105,27 @@ def Benefits.validate (b : Benefits) : Except String (List Nat) := do
   if !distinctKeys (b.used.map Prod.fst) || b.used.any (fun (ym,amount) =>
       !validDate (ym*100+1) || amount > sickCap ym (rulesFor ym true).mrp) then throw "invalidUsed"
   if !distinctKeys b.absences || b.absences.any (!validDate ·) then throw "invalidAbsence"
+  if let some policy := b.historical? then
+    let ids := (b.events.filter Event.comparable).map Event.key
+    if b.basis != "summed" || ids.isEmpty || !["roster","balance"].contains policy.method ||
+        policy.document.trim.isEmpty || policy.document.trim != policy.document ||
+        (policy.rosters.map Prod.fst).mergeSort != ids.mergeSort then throw "invalidHistoricalPolicy"
+  if let some reviews := b.sickReviews? then
+    if b.basis != "summed" || reviews.isEmpty || !distinctKeys (reviews.map (·.id)) ||
+        b.splitAtTermination? == some true then throw "invalidSickReview"
+    for review in reviews do
+      if review.document.trim.isEmpty || review.document.trim != review.document ||
+          !b.events.any (fun e => match e with
+            | .sick id start _ cert injury .. => !injury && start < 20240101 &&
+                review.id == id && review.start == start && review.certificate == cert
+            | _ => false) then throw "invalidSickReview"
+  if let some review := b.severanceReview? then
+    if review.document.trim.isEmpty || review.document.trim != review.document ||
+        review.taxTreatment != "ordinaryPayroll" || review.source != "employer" ||
+        review.amount == 0 || !b.events.any (fun e => match e with
+          | .termination id date _ reason => id == review.id && date == review.date &&
+              reason == review.reason
+          | _ => false) then throw "specialTaxReview"
   let mut vacation := []
   let mut sick := []
   let mut certificates := []
@@ -73,30 +151,55 @@ def Benefits.validate (b : Benefits) : Except String (List Nat) := do
          (b.basis == "summed" && missed.length != ds.length) then throw "invalidRoster"
       sick := sick ++ ds
       certificates := cert :: certificates
-    | .termination _ date _ _ =>
-      if (sick ++ vacation).any (· > date) then throw "postTerminationReview"
+    | .termination _ date _ reason =>
+      if ["reduction", "productionDrop", "seasonalReduction"].contains reason &&
+          (sick.contains date || vacation.contains date) then throw "protectedTermination"
+      if vacation.any (· > date) then throw "postTerminationReview"
+      if sick.any (· > date) && (b.splitAtTermination? != some true || b.account.isSome) then
+        throw "postTerminationReview"
       ends := some date
     | .average .. => pure ()
+  if b.splitAtTermination? == some true then
+    let some stop := ends | throw "invalidSplit"
+    if !sick.any (· > stop) then throw "invalidSplit"
   return b.absences ++ vacation
 
 def paidFor (a : Average) (units : Nat) : Nat :=
   (averagePay a.numerator a.denominator units).getD 0
 
 -- Rule 7-1 uses the balance in force at event start. The 1/12 factors cancel.
+def balancePay (b : Benefits) (a : Average) (start count : Nat) : Nat :=
+  let year := yearDates (start/10000)
+  let minutes := (year.map (fun d => dayNorm d b.week b.hours)).sum
+  let days := (year.filter (!holiday ·)).length
+  roundRatio (a.numerator * minutes * count) (a.denominator * days)
+
 def eventPay (b : Benefits) (a : Average) (start : Nat) (ds : List Nat) : Nat :=
   if b.basis == "day" then paidFor a (ds.filter fun d => dayNorm d b.week b.hours > 0).length
-  else
-    let year := yearDates (start/10000)
-    let minutes := (year.map (fun d => dayNorm d b.week b.hours)).sum
-    let days := (year.filter (!holiday ·)).length
-    roundRatio (a.numerator * minutes * ds.length) (a.denominator * days)
+  else balancePay b a start ds.length
 
-def leaveLines (b : Benefits) (a : Average) (start : Nat) (ds : List Nat) : List BenefitLine := Id.run do
+def compareHistorical (b : Benefits) (a : Average) (e : Event) (ds : List Nat) :
+    Except String (Option Comparison × List (Nat × Nat)) := do
+  let some policy := b.historical? | return (none, [])
+  if !e.comparable then return (none, [])
+  let some roster := policy.rosters.lookup e.key | throw "invalidHistoricalPolicy"
+  if roster.map Prod.fst != ds || roster.any (fun x => x.2 > 1440) then throw "invalidRoster"
+  let minutes := (roster.map Prod.snd).sum
+  let amount := paidFor a minutes
+  let annual := balancePay b a e.date ds.length
+  if policy.method == "roster" && amount == 0 then throw "zeroRosterReview"
+  let report : Comparison := ⟨policy.method, policy.document, minutes, amount, annual,
+                              (amount : Int) - annual⟩
+  return (some report, if policy.method == "roster" then roster else [])
+
+def leaveLines (b : Benefits) (a : Average) (start : Nat) (ds : List Nat)
+    (roster : List (Nat × Nat)) : List BenefitLine := Id.run do
   let mut prev := 0
   let mut lines := []
   for ym in (ds.map (· / 100)).eraseDups do
     let through := ds.filter (fun d => d/100 ≤ ym)
-    let total := eventPay b a start through
+    let total := if roster.isEmpty then eventPay b a start through
+      else paidFor a ((roster.take through.length).map Prod.snd).sum
     let units := (ds.filter fun d => d/100 == ym &&
       (b.basis == "summed" || dayNorm d b.week b.hours > 0)).length
     let line : BenefitLine := ⟨ym, units, total-prev, total-prev⟩
@@ -137,28 +240,52 @@ def eventResults (b : Benefits) : Except String (List EventResult) := do
     | .leave _ start days granted =>
       let dates ← leaveSpan start days
       let due ← workFrom (if granted == 0 then start else granted) b.week b.hours 3 (granted == 0)
-      let lines := leaveLines b a start dates
+      let (comparison?, roster) ← compareHistorical b a e dates
+      let lines := leaveLines b a start dates roster
       results := {base with kind := "leave", due := some due, last := dates.getLast?.getD start,
-                            gross := (lines.map (·.amount)).sum, lines} :: results
+                            gross := (lines.map (·.amount)).sum, lines, comparison?} :: results
     | .sick _ start days _ injury _ missed =>
-      let span ← calendarSpan start days
+      let dates ← calendarSpan start days
+      let last := b.stopDate.getD 20271231
+      let span := dates.filter (· ≤ last)
+      let pending := dates.filter (· > last)
       let lines := sickLines b a (span.filter (!skip.contains ·)) injury missed used priorMinutes
+      let reviewed := (b.sickReviews?.getD []).find? (fun x => x.id == e.key)
+      if let some review := reviewed then
+        if review.last != span.getLast?.getD start ||
+            review.minutes != (lines.map (·.units)).sum ||
+            review.amount != (lines.map (·.amount)).sum then throw "invalidSickReview"
       priorMinutes := priorMinutes ++ lines.map (fun l => (l.month, l.units))
       if !injury then used := used ++ lines.map (fun l => (l.month, l.amount))
       results := {base with kind := if injury then "injury" else "sick",
                             last := span.getLast?.getD start, lines, gross := (lines.map (·.amount)).sum,
-                            excludedDates := span.filter skip.contains} :: results
+                            excludedDates := span.filter skip.contains,
+                            sickDocument? := reviewed.map (·.document),
+                            pendingDates? := if pending.isEmpty then none else some pending} :: results
     | .termination _ date unused reason =>
       let due ← workFrom date b.week b.hours 3
       let mut unusedPay := 0
-      if unused > 0 then
+      let mut comparison? : Option Comparison := none
+      if b.basis == "summed" then
+        unusedPay := balancePay b a date unused
+        if b.historical?.isSome && e.comparable then
+          let first ← workFrom date b.week b.hours 1
+          let ds ← leaveSpan first unused
+          let (report, _) ← compareHistorical b a e ds
+          comparison? := report
+          if let some v := report then
+            if v.method == "roster" then unusedPay := v.roster
+      else if unused > 0 then
         let first ← workFrom date b.week b.hours 1
         let ds ← leaveSpan first unused
         unusedPay := eventPay b a date ds
       let window ← separationDays date reason
       let severance := eventPay b a date window
+      if let some review := b.severanceReview? then
+        if review.amount != severance then throw "specialTaxReview"
       let gross := unusedPay + severance
-      results := {base with kind := "termination", due := some due, unusedPay, severance, gross,
+      results := {base with kind := "termination", due := some due, unusedPay, severance, gross, comparison?,
+                            taxDocument? := b.severanceReview?.map (·.document),
                             lines := [⟨date/100, unused, gross, gross⟩]} :: results
   return results.reverse
 
@@ -166,7 +293,7 @@ def ymNumber (ym : Nat) := ym/100 * 12 + ym%100
 
 def settlements (b : Benefits) (events : List EventResult) : Except String (List PayResult) := do
   let some account := b.account | return []
-  if events.any (fun e => e.severance > 0 || e.kind == "injury") then
+  if events.any (fun e => (e.severance > 0 && e.taxDocument?.isNone) || e.kind == "injury") then
     throw "specialTaxReview"
   let months := account.months.map (·.month)
   let lines := events.flatMap (·.lines)
@@ -202,9 +329,19 @@ def settlements (b : Benefits) (events : List EventResult) : Except String (List
 -- The specific summed-time formulas and termination rule were inserted
 -- by Order 504. Earlier roster-based estimates require confirmation.
 def Benefits.reviewFlags (b : Benefits) : List String :=
-  if b.events.any (fun e => e.date < 20240101 &&
-      (b.basis == "summed" || match e with | .termination .. => true | _ => false))
-  then ["historicalBenefitReview"] else []
+  let pending := if b.splitAtTermination? == some true then ["postTerminationReview"] else []
+  if b.events.any (fun e => e.date < 20240101 && match e with
+      | .average .. => false
+      | .sick .. => b.basis == "summed" && !(b.sickReviews?.getD []).any (·.id == e.key)
+      | .termination _ _ unused reason => (unused > 0 && b.historical?.isNone) ||
+          (!["resignation","expiry"].contains reason && b.severanceReview?.isNone)
+      | .leave .. => b.basis == "summed" && b.historical?.isNone)
+  then "historicalBenefitReview" :: pending else pending
+
+def withPayments (result : Json) (warnings : List String) (rows : Json) : Json :=
+  if warnings.contains "historicalBenefitReview" || warnings.contains "earlyTerminationReview" then
+    (result.setObjVal! "settlements" (.arr #[])).setObjVal! "previews" rows
+  else result.setObjVal! "settlements" rows
 
 def runBenefits (b : Benefits) : Except String Json := do
   let events ← eventResults b
@@ -212,7 +349,7 @@ def runBenefits (b : Benefits) : Except String Json := do
   let rows := payments.map fun payment =>
     let slip := (toJson payment.slip).setObjVal! "worked_minutes" .null
     (toJson payment).setObjVal! "slip" (slip.setObjVal! "scheduled_minutes" .null)
-  let result := Json.mkObj [("events", toJson events), ("settlements", toJson rows)]
+  let result := withPayments (Json.mkObj [("events", toJson events)]) b.reviewFlags (toJson rows)
   return if b.reviewFlags.isEmpty then result else result.setObjVal! "warnings" (toJson b.reviewFlags)
 
 end Payroll

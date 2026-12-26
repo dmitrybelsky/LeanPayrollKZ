@@ -1,0 +1,46 @@
+{
+  "mode": "benefits",
+  "week": 5,
+  "hours": 40,
+  "basis": "day",
+  "confirmed": true,
+  "hired": 202611,
+  "salary": 22000000,
+  "indexSalary": 0,
+  "history": [
+    {
+      "month": 202611,
+      "gross": 20000000,
+      "excluded": 0,
+      "worked": 20,
+      "norm": 20,
+      "salary": 20000000
+    }
+  ],
+  "bonuses": [],
+  "events": [
+    {
+      "sick": {
+        "id": "S",
+        "start": 20261217,
+        "days": 5,
+        "certificate": "doc-S",
+        "injury": false,
+        "act": "",
+        "missed": []
+      }
+    },
+    {
+      "termination": {
+        "id": "T",
+        "date": 20261218,
+        "unused": 7,
+        "reason": "expiry"
+      }
+    }
+  ],
+  "absences": [],
+  "used": [],
+  "account": null,
+  "splitAtTermination": true
+}

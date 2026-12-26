@@ -78,6 +78,22 @@ def main():
                 raise RuntimeError(changed)
             print(f"Detected {old} -> {new} ({key})")
 
+        for example, old, new, select, expected, wrong in [
+            ("transition", "x.date ≥ 20260608", "x.date ≥ 20260607",
+             lambda r: r["overtime"], 60, 0),
+            ("roster-2023", 'if policy.method == "roster" then roster else []',
+             'if policy.method == "balance" then roster else []',
+             lambda r: r["events"][0]["gross"], 15400000, 15654545),
+            ("sick-at-exit", "dates.filter (· ≤ last)", "dates.filter (· < last)",
+             lambda r: r["events"][0]["gross"], 2000000, 1000000),
+        ]:
+            data = (ROOT / "examples" / (example + ".json")).read_text()
+            if source.count(old) != 1 or select(run(source, data)) != expected:
+                raise ValueError(example)
+            if select(run(source.replace(old, new), data)) != wrong:
+                raise RuntimeError(example)
+            print(f"Detected {old} -> {new} ({example})")
+
 
 if __name__ == "__main__":
     main()

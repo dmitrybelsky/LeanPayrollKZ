@@ -71,3 +71,13 @@ open Payroll
 #guard dayNorm 20250901 6 40 == 420
 #guard holiday 20250830
 #guard !holiday 20260830
+
+-- Same period, three scopes for the exclusion. One minute can change the result.
+#guard overtimeMinutes 600 480 0 == 120
+#guard overtimeMinutes 600 480 60 == 60
+#guard overtimeMinutes 600 480 (90+60) == 0
+#guard overtimeMinutes 540 480 60 == 0
+#guard overtimeMinutes 541 480 60 == 1
+#guard (separationDays 20261211 "seasonalLiquidation").toOption.map List.length == some 14
+#guard (separationDays 20240131 "reduction").toOption.map List.length == some 29
+#guard (separationDays 20240131 "productionDrop").toOption.map List.length == some 60
