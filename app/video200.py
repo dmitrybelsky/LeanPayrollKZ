@@ -1,0 +1,269 @@
+"""Replay a bounded set of anonymised video observations against separate facts."""
+
+import argparse
+import json
+import re
+from pathlib import Path
+import subprocess
+import sys
+
+from cash import require
+from fno import kzt
+from replay import decode, invoke
+
+SOURCES = {
+    "AaLV56aZMi4": ("BK-KZ-3.0", "2026-Q1"),
+    "fQey3nkIgo0": ("BK-KZ-3.0", "2025-Q4"),
+    "vVX6H23zkqo": ("ZUP-KZ-3.1", "2025-04"),
+}
+
+
+def money(x):
+    require(type(x) is int and 0 <= x < 10**15, "invalidAmount")
+    return x
+
+
+def slip(month, gross, basic, regime, *, sole=False):
+    # Conditional calculation only: ordinary profile, no opening credits.
+    require(type(basic) is bool, "invalidScenario")
+    m = dict(
+        month=month,
+        gross=money(gross),
+        regime=regime,
+        status="ordinary",
+        basic=basic,
+        employmentChange=False,
+    )
+    if sole:
+        m.update(family="sole", evidence="archival-payslip")
+    result = invoke(
+        dict(
+            mode="taxes",
+            birthYear=1990,
+            opening=dict(tax=0, taxable=0, basic=0, unused=0),
+            months=[m],
+        )
+    )
+    require("error" not in result, "invalidPayroll")
+    return result["months"][0]["slip"]
+
+
+def payroll(facts, obs, compare):
+    require(set(facts["rows"]) == set(obs["rows"]) == set("2345"), "wrongPayrollRows")
+    postings = facts["postingGross"]
+    require(isinstance(postings, list) and len(postings) == 9, "incompletePostings")
+    compare("documentGross", sum(map(money, postings)), obs["documentGross"], "tiyn")
+    for n in sorted(facts["rows"]):
+        row = facts["rows"][n]
+        if n == "5":
+            require(set(row) == {"hours", "hourly", "basic"}, "invalidHourly")
+            gross = money(row["hours"]) * money(row["hourly"])
+        else:
+            keys = {"salary", "basic"}
+            if n == "4":
+                keys.add("soleFamilyDeduction")
+            require(set(row) == keys, "invalidSalary")
+            gross = row["salary"]
+        calc = slip(202504, gross, row["basic"], "company")
+        if n == "4":
+            # April printout predates law 208-VIII. Apply only the recorded
+            # reduction at 10% for this observation. Keep the amended Lean run separate.
+            amended = slip(202504, gross, row["basic"], "company", sole=True)
+            base = calc["taxable"] - money(row["soleFamilyDeduction"])
+            require(base >= 0, "invalidRecordedDeduction")
+            calc["ipn"] = (base + 5) // 10
+            net = gross - calc["opv"] - calc["vosms"] - calc["ipn"]
+            compare("closingRow4", net, obs["closingRow4"], "tiyn")
+            restated = dict(
+                ipnTiyn=amended["ipn"],
+                netTiyn=amended["net"],
+                ipnChangeTiyn=amended["ipn"] - calc["ipn"],
+            )
+        columns = "vosms ipn opv opvr oosms so sn".split()
+        require(set(obs["rows"][n]) == set(columns), "incompletePayroll")
+        for k in columns:
+            compare(n + "." + k, calc[k], obs["rows"][n][k], "tiyn")
+    return dict(scenario="archivedAprilWithConditionalProfiles", restatedRow4=restated)
+
+
+def annual(facts, obs, compare):
+    require(facts["month"] == 202510, "wrongMonth")
+    fee = money(facts["contract"])
+    calc = slip(facts["month"], fee, facts["basic"], "contract")
+    compare("netMovement", calc["net"], obs["netMovement"], "tiyn")
+    compare("contractK", kzt(calc["opv"]), obs["contractK"], "KZT")
+    compare("contractH", kzt(fee), obs["contractH"], "KZT")
+    compare("200.05.H", kzt(money(facts["residentRegister"]) + fee), obs["200.05.H"], "KZT")
+    return {"scenario": "selectedAnnualRegisterPlusResidentContract"}
+
+
+def account(facts, name, fields):
+    item = facts[name]
+    require(isinstance(item, dict) and set(item) == set(fields.split()), "wrongAccountScope")
+    return {k: money(v) for k, v in item.items()}
+
+
+def quarter(facts, obs, compare):
+    ipn = account(facts, "head3120", "3350 3387 3040")
+    opv = account(facts, "head3220", "3350 3387")
+    wage = account(facts, "all3350", "opening debit 7210 3120 3220")
+    fee = account(facts, "all3387", "7210 3120 3211 3212 3220")
+    div = money(facts["dividend"])
+    close = wage["opening"] + wage["7210"] - wage["debit"]
+    # In the demonstrated case all services and dividends belong to HQ.
+    # Reconstruct the branch by subtraction BEFORE rounding each output.
+    checks = {
+        "200.00.001": sum(ipn.values()),
+        "200.00.002": sum(opv.values()),
+        "200.01.001": wage["7210"] + fee["7210"] + div,
+        "200.01.001.A": wage["7210"],
+        "200.01.001.B": div,
+        "200.01.001.E": fee["7210"],
+        "200.01.003": wage["3120"] + fee["3120"] + ipn["3040"],
+        "200.01.004": close,
+        "200.03.001": wage["3120"] - ipn["3350"],
+        "200.03.002": wage["3220"] - opv["3350"],
+    }
+    require(
+        set(obs["after"]) == set(checks) | {"200.01.007"}
+        and set(obs["before"]) == {"200.00.001", "200.01.001.B", "200.01.004", "200.01.007"},
+        "wrongCellSet",
+    )
+    for key, amount in checks.items():
+        compare(key, kzt(money(amount)), obs["after"][key], "KZT")
+    require(
+        facts["payment"]["date"] == "2026-02-10" and facts["priorRegister"]["date"] == "2025-12-31",
+        "wrongMovementDate",
+    )
+    paid = money(facts["payment"]["amount"])
+    prior = money(facts["priorRegister"]["amount"])
+    calc = slip(202602, fee["7210"], facts["basic"], "contract")
+    observed = {
+        "ipn": fee["3120"],
+        "opv": fee["3220"],
+        "so": fee["3211"],
+        "vosms": fee["3212"],
+        "net": paid,
+    }
+    gaps = {k: v - calc[k] for k, v in observed.items() if v != calc[k]}
+    movements = {
+        "200.00.001": ipn["3040"],
+        "200.01.001.B": div,
+        "200.01.007": paid,
+    }
+    changes = {}
+    errors = []
+    for key, delta in movements.items():
+        changes[key] = money(obs["after"][key]) - money(obs["before"][key])
+        gap = changes[key] - kzt(delta)
+        if gap:
+            errors.append(dict(cell=key, deltaKZT=gap))
+    # An operation before the quarter is not evidence of a quarterly payment.
+    changes["200.01.004"] = money(obs["after"]["200.01.004"]) - money(obs["before"]["200.01.004"])
+    residual = changes["200.01.004"] + kzt(paid)
+    return dict(
+        unattributedDebtChangeKZT=residual,
+        registerHypothesisGapKZT=residual + kzt(prior),
+        scenario="accountTurnovers",
+        unverifiedTotals=["200.01.007"],
+        recognition="unverified",
+        correctionsKZT=changes,
+        movementDifferences=errors,
+        closingGapTiyn=money(obs["closing3350"]) - close,
+        paymentGapTiyn=paid - (fee["7210"] - sum(fee[k] for k in ("3120", "3220", "3211", "3212"))),
+        gph=dict(
+            matched=len(observed) - len(gaps),
+            netTiyn=calc["net"],
+            differencesTiyn=gaps,
+            assumedBasic=facts["basic"],
+            assumedMonth=202602,
+        ),
+    )
+
+
+def replay_video(facts, obs):
+    video = facts["video"]
+    for doc in (facts, obs):
+        require(
+            doc["video"] == video and SOURCES.get(video) == (doc["product"], doc["period"]),
+            "wrongVideoScope",
+        )
+        require(
+            isinstance(doc["frames"], list)
+            and doc["frames"]
+            and all(
+                re.fullmatch(r"[0-9]{2}:[0-5][0-9](?:[.][0-9]{1,3})?", t) for t in doc["frames"]
+            ),
+            "missingTimestamp",
+        )
+    checks = {}
+    differences = []
+
+    def compare(cell, expected, actual, unit):
+        require(cell not in checks, "duplicateControl")
+        delta = money(actual) - expected
+        checks[cell] = dict(expected=expected, actual=actual, delta=delta, unit=unit)
+        if delta:
+            differences.append(dict(cell=cell, delta=delta, unit=unit))
+
+    details = {"AaLV56aZMi4": quarter, "vVX6H23zkqo": payroll, "fQey3nkIgo0": annual}[video](
+        facts, obs, compare
+    )
+    return dict(
+        video=video,
+        factFrames=facts["frames"],
+        observationFrames=obs["frames"],
+        period=facts["period"],
+        product=facts["product"],
+        status="partialEvidence",
+        filingVerified=False,
+        compared=len(checks),
+        matched=len(checks) - len(differences),
+        hasDiscrepancies=bool(
+            differences
+            or details.get("gph", {}).get("differencesTiyn")
+            or any(
+                details.get(k)
+                for k in (
+                    "movementDifferences",
+                    "closingGapTiyn",
+                    "paymentGapTiyn",
+                    "registerHypothesisGapKZT",
+                )
+            )
+        ),
+        checks=checks,
+        differences=differences,
+        **details,
+    )
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--facts", type=Path, required=True)
+    args = parser.parse_args()
+    try:
+        result = replay_video(decode(args.facts.read_bytes()), decode(sys.stdin.buffer.read()))
+        print(json.dumps(result))
+        return 1
+    except (
+        OSError,
+        KeyError,
+        TypeError,
+        AttributeError,
+        ValueError,
+        subprocess.SubprocessError,
+    ) as exc:
+        print(
+            json.dumps(
+                dict(
+                    error=str(exc) if isinstance(exc, ValueError) else "invalidInput",
+                    filingVerified=False,
+                )
+            )
+        )
+        return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())
