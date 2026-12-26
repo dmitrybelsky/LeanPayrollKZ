@@ -33,8 +33,10 @@
 lake build payroll
 .lake/build/bin/payroll < examples/leave-changes.json
 python3 app/report.py < examples/leave-changes.json > leave-changes.html
-python3 -m unittest discover -s tests -p test_leave_changes.py
+python3 -m unittest discover -s tests -p 'test_leave_*.py'
 ```
+
+[Независимый расчёт по дням](../tests/test_leave_daily.py) сравнивает итог Lean с суммой точных дробей Python за 1–14 февраля. Проверяются 360 сочетаний годов, рабочих недель, режимов, долей и способов расчёта при двух изменениях за отпуск. Годовая норма для суммированного учёта берётся из календаря проекта. Сам календарь эта проверка не подтверждает.
 
 В объекте `benefits` каждого договора независимо задаются начальная доля `loadBP` в сотых процента, оклад за эту долю `salary` и история до отпуска. Все суммы в JSON в тиынах. Доотпускной `indexSalary` равен нулю или исходному `salary`. Для индексации история должна содержать сопоставимые оклады. Не вносите в неё повышение во время отпуска.
 

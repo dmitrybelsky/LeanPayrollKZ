@@ -54,7 +54,18 @@ def main():
                                   capture_output=True, check=True, timeout=60)
             return json.loads(proc.stdout)
 
+        # Build once for the untouched examples. Each mutant still runs through
+        # Lean in isolation. Check the assembled source against the executable.
+        subprocess.run(["lake", "build", "payroll"], cwd=ROOT, check=True)
+
+        def reference(raw):
+            proc = subprocess.run([ROOT / ".lake/build/bin/payroll"], input=raw, text=True,
+                                  capture_output=True, check=True, timeout=10)
+            return json.loads(proc.stdout)
+
         baseline = run(source)
+        if baseline != reference(data):
+            raise RuntimeError("assembled baseline differs from payroll")
         if (baseline["net"], baseline["opvr"], baseline["vosms"]) != (25057500, 1050000, 600000):
             raise RuntimeError(baseline)
         for old, new, key, expected in CHANGES:
@@ -66,7 +77,7 @@ def main():
             print(f"Detected {old} -> {new} ({key})")
 
         historical = (ROOT / "examples/2023-01.json").read_text()
-        original = run(source, historical)
+        original = reference(historical)
         for old, new, key, expected in [
             ("then 14 else 30", "then 30 else 30", "net", 24795000),
             ("pure (accrued - so)", "pure accrued", "sn", 2508000),
@@ -128,7 +139,7 @@ def main():
              lambda r: r["events"][0]["gross"], 2000000, 1000000),
         ]:
             data = (ROOT / "examples" / (example + ".json")).read_text()
-            if source.count(old) != 1 or select(run(source, data)) != expected:
+            if source.count(old) != 1 or select(reference(data)) != expected:
                 raise ValueError(example)
             if select(run(source.replace(old, new), data)) != wrong:
                 raise RuntimeError(example)
