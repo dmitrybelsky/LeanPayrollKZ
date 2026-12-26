@@ -253,10 +253,11 @@ def sickLines (b : Benefits) (a : Average) (ds : List Nat) (injury : Bool)
     lines := line :: lines
   return lines.reverse
 
-def eventResults (b : Benefits) : Except String (List EventResult) := do
+def eventResults (b : Benefits) (earlier : List EventResult := []) : Except String (List EventResult) := do
   let skip ← b.validate
-  let mut used := b.used
-  let mut priorMinutes := []
+  let prior := (earlier.filter (·.kind == "sick")).flatMap (·.lines)
+  let mut used := b.used ++ prior.map (fun l => (l.month,l.amount))
+  let mut priorMinutes := (earlier.flatMap (·.lines)).map (fun l => (l.month,l.units))
   let mut results := []
   for e in b.events do
     let a ← averageFor e.date b.week b.hours b.basis b.hired b.salary b.indexSalary b.history b.bonuses (b.loadBP?.getD 10000)

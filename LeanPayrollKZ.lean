@@ -1,3 +1,4 @@
+import LeanPayrollKZ.LeaveRecovery
 import LeanPayrollKZ.ConcurrentLeave
 import LeanPayrollKZ.Funds
 import LeanPayrollKZ.Family
@@ -282,7 +283,7 @@ def runTaxes (input : Json) (preview := false) : Except String Json := do
   if let .ok source := input.getObjVal? "source" then
     let .ok birth := (input.getObjValD "birthYear").getNat? | throw "invalidInput"
     let .arr rows := input.getObjValD "months" | throw "invalidInput"
-    let wages ← sourcePay source birth preview
+    let wages ← sourcePay source birth (preview && !(input.getObjVal? "leaveRecovery").isOk)
     if wages.length != rows.size then throw "monthMismatch"
     let mut funded := #[]
     for (x,(entry,changed)) in rows.toList.zip wages do
@@ -296,9 +297,14 @@ def runTaxes (input : Json) (preview := false) : Except String Json := do
       paid := ((entry.getObjValD "paid").getNat?.toOption.getD 0) :: paid
     normalized := input.setObjVal! "months" (.arr funded)
   else normalized ← supplyContracts input
-  let .ok q := fromJson? (α := TaxLedger) normalized | throw "invalidInput"
-  if toJson q != normalized then throw "invalidInput"
-  let result ← assessTaxes q paid.reverse
+  let .obj fields := normalized | throw "invalidInput"
+  let recovery := (normalized.getObjVal? "leaveRecovery").toOption
+  let clean := Json.obj (fields.erase compare "leaveRecovery")
+  let .ok q := fromJson? (α := TaxLedger) clean | throw "invalidInput"
+  if toJson q != clean then throw "invalidInput"
+  let result ← match recovery with
+    | none => assessTaxes q paid.reverse
+    | some raw => assessLeaveRecovery q paid.reverse raw
   if evidence.isEmpty then return result
   let .arr rows := result.getObjValD "months" | throw "invalidSource"
   let mut enriched := #[]

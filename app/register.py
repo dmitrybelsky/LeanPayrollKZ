@@ -66,7 +66,42 @@ def prepare(employee):
     return dict(ledger, months=months)
 
 
-def payroll(org):
+def check_leave_openings(rows, previous):
+    """Compare projected carry-in with a separately supplied, closed register."""
+    people = {(r["organization"], r["person"]) for r in rows}
+    expected = {}
+    if previous is not None:
+        if not isinstance(previous, dict) or not isinstance(previous.get("rows"), list):
+            raise ValueError("invalidPriorRegister")
+        for row in previous["rows"]:
+            person = row["organization"], row["person"]
+            if person not in people:
+                continue
+            for debt in row.get("leaveDebts", []):
+                key = (*person, debt["claim"]["payment"])
+                opening = debt["nextClaim"]
+                if key in expected or (opening is None) != (debt["outstanding"] == 0):
+                    raise ValueError("invalidPriorRegister")
+                if opening is not None and (
+                    opening["prior"]["through"] != int(row["period"].replace("-", ""))
+                    or opening["prior"]["outstanding"] != debt["outstanding"]
+                ):
+                    raise ValueError("invalidPriorRegister")
+                expected[key] = opening
+    for row in rows:
+        for debt in row.get("leaveDebts", []):
+            claim = debt["claim"]
+            key = row["organization"], row["person"], claim["payment"]
+            if "prior" in claim and previous is None:
+                raise ValueError("leavePriorRegisterRequired")
+            if "prior" in claim or key in expected:
+                if expected.pop(key, None) != claim:
+                    raise ValueError("leavePriorMismatch")
+    if any(value is not None for value in expected.values()):
+        raise ValueError("leavePriorMismatch")
+
+
+def payroll(org, previous=None):
     if not isinstance(org, dict) or set(org) != {"organization", "employees"}:
         raise ValueError("invalidOrganization")
     employees = org["employees"]
@@ -84,7 +119,11 @@ def payroll(org):
             raise ValueError("duplicatePerson")
         people.add(key["person"])
         keys.append(key)
-        ledgers.append(prepare(employee))
+        ledger = prepare(employee)
+        recovery = ledger.get("leaveRecovery")
+        if isinstance(recovery, dict) and recovery.get("employer") != key["organization"]:
+            raise ValueError("leaveEmployerMismatch")
+        ledgers.append(ledger)
     payload = dict(mode="batch", ledgers=ledgers)
     answer = json.loads(subprocess.check_output([BINARY], input=json.dumps(payload).encode()))
     if "error" in answer:
@@ -119,6 +158,9 @@ def payroll(org):
                 row.update({k: item["time"][k] for k in MINUTES})
                 row["overtimePremium"] = item["time"]["overtimePremium"]
             rows.append(row)
+        if "leaveDebts" in result:
+            rows[-1]["leaveDebts"] = result["leaveDebts"]
+    check_leave_openings(rows, previous)
     return rows
 
 
@@ -164,6 +206,7 @@ def contract_rows(rows):
 
 def main():
     parser = argparse.ArgumentParser()
+    parser.add_argument("--prior-register", type=Path, help="closed JSON register for leave carry-in")
     parser.add_argument("--zup", type=Path)
     parser.add_argument("--layout", type=Path)
     parser.add_argument("--by-contract", action="store_true",
@@ -174,15 +217,20 @@ def main():
     args = parser.parse_args()
     try:
         data = json.load(sys.stdin, object_pairs_hook=unique)
+        previous = None
+        if args.prior_register:
+            previous = json.loads(args.prior_register.read_text(encoding="utf-8-sig"), object_pairs_hook=unique)
+            if previous is None:
+                raise ValueError("invalidPriorRegister")
         if isinstance(data, dict) and "organizations" in data:
-            groups = {org["organization"]: summary(payroll(org)) for org in coordinated(data)}
+            groups = {org["organization"]: summary(payroll(org, previous)) for org in coordinated(data)}
             rows = [row for report in groups.values() for row in report["rows"]]
             result = summary(rows)
             result["byOrganization"] = {name:g["totals"] for name,g in groups.items()}
             for dimension in ("byDepartment","byContract"):
                 result[dimension] = {name:g[dimension] for name,g in groups.items()}
         else:
-            rows = payroll(data)
+            rows = payroll(data, previous)
             result = summary(rows)
         if args.by_contract:
             rows = list(contract_rows(rows))

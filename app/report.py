@@ -242,7 +242,7 @@ def interruption_section(job):
                         f"срок оплаты {date_text(e['due'])} · средний {amount(e['average']['rate'])} ₸ · "
                         f"начислено {amount(e['gross'])} ₸.</p>")
             rows.append(revision_section(e))
-        rows.append("<p>Автоматического удержания нет. Зарплата за отработанное время учитывается отдельно.</p>")
+        rows.append("<p>Удержания рассчитываются отдельно в регистре зарплаты. Зарплата за отработанное время учитывается отдельно.</p>")
     for e in job.get("sickness", []):
         rows.append(f"<h3>Больничный · {html.escape(e['id'])}</h3>"
                     f"<p>{date_text(e['start'])} — {date_text(e['last'])} · "
@@ -281,6 +281,18 @@ td:first-child,th:first-child{text-align:left}strong{color:#126354}
                         f"отпускные <strong>{amount(event['gross'])} ₸</strong></p>")
             rows.append(revision_section(event))
             rows.append(interruption_section(job))
+            for link in job.get("chain", []):
+                e = link["event"]
+                dates = (f"{date_text(e['start'])} — {date_text(e['last'])}" if e["last"]
+                         else "Весь отпуск перенесён")
+                rows.append(f"<h3>Приказ {html.escape(link['order'])} · {html.escape(e['id'])} "
+                            f"из {html.escape(link['parent'])}</h3>"
+                            f"<p>{dates} · срок оплаты {date_text(e['due'])} · "
+                            f"средний {amount(e['average']['rate'])} ₸ · начислено {amount(e['gross'])} ₸.</p>")
+                rows.append(revision_section(e))
+                rows.append(interruption_section(link))
+                if "roundedHoursGross" in e:
+                    rows.append(rounding_note(e))
             if "roundedHoursGross" in event:
                 rows.append(rounding_note(event))
             if "book" in job:
@@ -459,6 +471,17 @@ p{color:#375568}small{font-weight:400}
 </style><h1>Налоги и социальные платежи</h1>
 <p>Суммы в тенге за одного человека. Демонстрационный расчёт по месяцу начисления.
 Льготы и режим требуют проверки по документам.</p>"""]
+    for debt in result.get("leaveDebts", []):
+        c = debt["claim"]
+        out.append(f"<h2>Долг по отпускным · {html.escape(c['id'])}</h2>"
+                   f"<p>Договор {html.escape(c['contract'])} · отпуск {html.escape(c['event'])} · "
+                   f"приказ {html.escape(c['order'])} · акт {html.escape(c['act'])} · "
+                   f"уведомление {html.escape(c['notice'])} · с {date_text(c['date'])}.</p>"
+                   f"<p>Выплачено {amount(c['paidNet'])} ₸ по {html.escape(c['payment'])} · "
+                   f"после перерасчёта {amount(c['revisedNet'])} ₸ · возвращено {amount(c['returned'])} ₸ · "
+                   f"ранее удержано {amount(c['withheld'])} ₸.</p>"
+                   f"<p>К погашению {amount(debt['principal'])} ₸ · удержано {amount(debt['taken'])} ₸ · "
+                   f"остаток {amount(debt['outstanding'])} ₸.</p>")
     for m, x in zip(result["months"], data["months"]):
         s, ep = m["slip"], m.get("single")
         contract = x["regime"] == "contract"

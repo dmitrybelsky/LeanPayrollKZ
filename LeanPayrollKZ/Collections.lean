@@ -132,7 +132,10 @@ def collectPay (c : Collection) (month net advance : Nat) (prior : List OrderRes
     -- Internal debts follow enforcement. Never spend a floor protected by an active writ.
     let hasOrdinary := orders.any (fun o => o.priority ≤ 5 && !special o && due o > 0)
     let budget := if group.all special || (rank > 5 && !hasOrdinary) then cap else limited
-    let paid := prorateOrders group budget
+    -- An advance reduces cash left for internal recovery, never a senior writ.
+    let available := if rank ≥ 6 && orders.any (fun o => o.kind == "recalledLeave" && due o > 0)
+      then min budget (cash - advance - total) else budget
+    let paid := prorateOrders group available
     total := total + (paid.map (·.taken)).sum
     rows := paid.reverse ++ rows
   if total > cash - advance then throw "advanceCollectionReview"

@@ -74,7 +74,7 @@ LABELS = {
     "tripDebt": "Подотчёт",
     "training": "Обучение",
     "unearnedAdvance": "Неотработанный аванс",
-    "recalledLeave": "Перенос отпуска",
+    "recalledLeave": "Перенос отпуска или отзыв",
     "loan": "Заём",
     "damage": "Ущерб",
     "union": "Профсоюзные взносы",

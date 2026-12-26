@@ -7,7 +7,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 MODULES = [f"LeanPayrollKZ/{name}.lean" for name in
            ("Balances", "Calendar", "Input", "Core", "Time", "Funds", "Shifts", "Settlement", "Allocation", "Family", "Extensions", "Collections", "Earnings", "TaxMatrix", "Taxes", "BenefitCore", "LeaveBook",
-            "Average", "BenefitInput", "LeaveChanges", "Benefits", "ConcurrentLeave")] + ["LeanPayrollKZ.lean", "Main.lean"]
+            "Average", "BenefitInput", "LeaveChanges", "Benefits", "ConcurrentLeave", "LeaveRecovery")] + ["LeanPayrollKZ.lean", "Main.lean"]
 CHANGES = [
     ("432500, 8500000, 35", "432500, 8500000, 45", "opvr", 1350000),
     ("1025,1216]", "1025,1217]", "error", "calendarMismatch"),
@@ -90,6 +90,11 @@ def main():
             print(f"Detected {old} -> {new} ({key})")
 
         for example, old, new, select, expected, wrong in [
+            ("leave-chain", "applied := (step.parent,booked) :: applied",
+             "applied := (original.id,booked) :: applied",
+             lambda r: r["jobs"][1]["book"]["deferred"], 2, 8),
+            ("leave-recovery", "let amount := if m.month == c.date/100 then c.balance else 0",
+             "let amount := c.balance", lambda r: r.get("error", "ok"), "ok", "invalidLeaveDebt"),
             ("leave-transfer", "let blocked := interval.filter fun d => !recall.any (·.date ≤ d) && !moved.contains d",
              "let blocked := interval.filter fun d => !recall.any (·.date ≤ d)",
              lambda r: r["jobs"][1]["sickness"][0]["gross"], 1000000, 0),

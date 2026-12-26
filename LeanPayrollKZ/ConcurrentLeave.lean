@@ -48,7 +48,17 @@ structure ReplacementOrder where
   benefits : Benefits
   deriving FromJson, ToJson
 
+structure LeaveStep where
+  parent : String
+  order : String
+  benefits : Benefits
+  sickDays? : Option (List History)
+  transfer? : Option TransferOrder
+  recall? : Option RecallOrder
+  deriving FromJson, ToJson
+
 structure LeaveJob where
+  chain? : Option (List LeaveStep)
   sickDays? : Option (List History)
   replacement? : Option ReplacementOrder
   transfer? : Option TransferOrder
@@ -60,7 +70,15 @@ structure LeaveJob where
   book? : Option LeaveBook
   deriving FromJson, ToJson
 
+structure LeaveLink where
+  parent : String
+  event : String
+  planned : List Nat
+  released : List Nat
+  deriving FromJson, ToJson, BEq
+
 structure LeaveEvidence where
+  links? : Option (List LeaveLink)
   employer : String
   contract : String
   orders : List String
@@ -102,7 +120,13 @@ private def illnesses (b : Benefits) := b.events.filter fun e => match e with
   | .sick .. => true
   | _ => false
 
-private def sicknessPay (job : LeaveJob) (b : Benefits) (blocked : List Nat) : Except String (List EventResult) := do
+private def certificates (b : Benefits) :=
+  b.events.filterMap fun e => match e with
+    | .sick _ _ _ cert .. => some cert.trim
+    | _ => none
+
+private def sicknessPay (job : LeaveJob) (b : Benefits) (blocked : List Nat)
+    (earlier : List EventResult) : Except String (List EventResult) := do
   let illnesses := illnesses b
   if job.sickDays?.isSome && (illnesses.isEmpty || b.basis != "hour") then throw "invalidBasis"
   if illnesses.isEmpty then
@@ -111,11 +135,11 @@ private def sicknessPay (job : LeaveJob) (b : Benefits) (blocked : List Nat) : E
   -- Only days actually granted as leave remain excluded from sick pay.
   let exclusions := b.absences ++ blocked.filter (!b.absences.contains ·)
   let terms := {b with events := illnesses, absences := exclusions, historical? := none, leaveChange? := none}
-  let some history := job.sickDays? | return ← eventResults terms
+  let some history := job.sickDays? | return ← eventResults terms earlier
   -- Ordinary sick leave uses days even where the leave balance uses minutes.
   let money := fun (h : History) => (h.month,h.gross,h.excluded,h.salary)
   if history.map money != b.history.map money then throw "sickHistoryMismatch"
-  eventResults {terms with basis := "day", history}
+  eventResults {terms with basis := "day", history} earlier
 
 -- The notice for a January 2023 vacation may be dated in December 2022.
 private def hasNotice (notice start : Nat) :=
@@ -187,9 +211,90 @@ private def keepDays (terms : Benefits) (e : EventResult) (dates : List Nat) :
     roundedHoursGross? := rounded.map (fun _ => r.rounded)
     gross := (r.lines.map (·.amount)).sum}
 
+private structure LeavePart where
+  job : LeaveJob
+  original : EventResult
+  span : List Nat
+  recall : Option LeaveRecall
+  moved : List Nat
+  kept : List Nat
+  released : List Nat
+  event : EventResult
+  pay : Bool
+  compensation : Nat
+  sick : List EventResult
+  lines : List BenefitLine
+
+private def pricePart (job : LeaveJob) (original : EventResult) (days : Nat)
+    (unpaid : List Nat) (earlier : List EventResult := []) : Except String LeavePart := do
+  let some terms := job.benefits? | throw "invalidLeaveJob"
+  let start := original.start
+  let span ← leaveSpan start days
+  let recall ← recallOf job original
+  let moved ← transferDates job terms original span
+  let kept := span.filter fun d => !recall.any (·.date ≤ d) && !moved.contains d
+  if recall.isSome && kept.isEmpty then throw "invalidRecall"
+  let released := span.filter (!kept.contains ·)
+  let event ← if !released.isEmpty then keepDays terms original kept else pure original
+  let pay := recall.any (·.decision == "pay")
+  let compensation := if pay then original.gross - event.gross else 0
+  let settlement := job.recall?.bind (·.settlement?)
+  if let some proof := settlement then
+    if proof.document.trim.isEmpty || proof.expected != compensation ||
+        proof.credited > compensation then throw "invalidRecallSettlement"
+  let extra : List BenefitLine := if pay then
+    [⟨(recall.map (·.date)).getD 0 / 100, span.length-kept.length, compensation, compensation⟩]
+    else []
+  let interval ← calendarSpan start (ordinal original.last - ordinal start + 1)
+  let blocked := interval.filter fun d => !recall.any (·.date ≤ d) && !moved.contains d
+  let sick ← sicknessPay job terms (blocked ++ unpaid) earlier
+  if recall.any (fun r => sick.any (fun e => e.start ≤ r.date && r.date ≤ e.last)) then
+    throw "recallDuringSickness"
+  if sick.any (fun e => e.start > (if !unpaid.isEmpty then
+      unpaid.getLast?.getD original.last else original.last) || e.last < start) then
+    throw "unrelatedSickness"
+  let lines := event.lines ++ extra ++ sick.flatMap (·.lines)
+  let zero := (original.lines.filter fun l => !lines.any (·.month == l.month)).map fun l =>
+    (⟨l.month,0,0,0⟩ : BenefitLine)
+  return ⟨job,original,span,recall,moved,kept,released,event,pay,compensation,sick,lines ++ zero⟩
+
+private def LeavePart.available (p : LeavePart) := if p.pay then 0 else p.released.length
+
+private def LeavePart.report (p : LeavePart) (applied : Nat) : Json := Id.run do
+  let mut row := Json.mkObj [("event",toJson p.event)]
+  if !p.sick.isEmpty then row := row.setObjVal! "sickness" (toJson p.sick)
+  if !p.released.isEmpty then
+    let settlement := p.job.recall?.bind (·.settlement?)
+    row := row.setObjVal! "adjustment" (Json.mkObj [("original",toJson p.original.gross),
+      ("dates",toJson p.kept),("released",toJson p.released),("transfer",toJson p.job.transfer?),
+      ("recall",toJson p.job.recall?),("deferred",toJson (p.available-applied)),
+      ("rebooked",toJson applied),("newOrder",toJson (p.job.replacement?.map (·.order))),
+      ("compensation",toJson p.compensation),
+      ("toSettle",toJson (settlement.map (fun x => p.compensation-x.credited))),
+      ("delta",toJson ((p.event.gross : Int)-p.original.gross))])
+  return row
+
+private def LeaveJob.steps (j : LeaveJob) (root : String) : Except String (List LeaveStep) := do
+  if let some steps := j.chain? then
+    if steps.isEmpty || j.replacement?.isSome then throw "invalidLeaveChain"
+    return steps
+  let some r := j.replacement? | return []
+  let [.leave ..] := r.benefits.events | throw "invalidReplacement"
+  return [⟨root,r.order,r.benefits,none,none,none⟩]
+
 -- One employee, one pair of leave orders. The employer pools money only after
 -- each contract has its own calendar, earnings history and cumulative rounding.
-def runConcurrentLeave (q : ConcurrentLeave) : Except String Json := do
+structure ReleasedPay where
+  contract : String
+  event : String
+  order : String
+  date : Nat
+  original : Nat
+  corrected : Nat
+  sickness : Nat
+  compensated : Bool
+
+def calculateConcurrentLeave (q : ConcurrentLeave) : Except String (Json × List ReleasedPay) := do
   let internal := q.main.employer == q.secondary.employer
   for j in [q.main,q.secondary] do
     if [j.contract,j.employer].any (fun k => k.trim.isEmpty || k.trim != k) then
@@ -202,7 +307,7 @@ def runConcurrentLeave (q : ConcurrentLeave) : Except String Json := do
       pure (a.start,n,[(q.main,a)])
     else do
       let some order := q.main.order? | throw "primaryOrderRequired"
-      if q.main.benefits?.isSome || q.main.book?.isSome || q.main.recall?.isSome || q.main.transfer?.isSome || q.main.replacement?.isSome || q.main.sickDays?.isSome || order.document.trim.isEmpty then throw "primaryOrderRequired"
+      if q.main.benefits?.isSome || q.main.book?.isSome || q.main.recall?.isSome || q.main.transfer?.isSome || q.main.replacement?.isSome || q.main.sickDays?.isSome || q.main.chain?.isSome || order.document.trim.isEmpty then throw "primaryOrderRequired"
       pure (order.start,order.days,[])
   if start != b.start then throw "leaveDatesMismatch"
   let mainDates ← leaveSpan start days
@@ -215,93 +320,101 @@ def runConcurrentLeave (q : ConcurrentLeave) : Except String Json := do
   let mut payments := []
   let mut records : Array LeaveEvidence := #[]
   if let some order := q.main.order? then
-    records := records.push ⟨q.main.employer,q.main.contract,[order.document],mainDates,[],[]⟩
+    records := records.push ⟨none,q.main.employer,q.main.contract,[order.document],mainDates,[],[]⟩
   let mut settled : List String := []
+  let mut sources : List ReleasedPay := []
   for (job,original) in jobs do
     let some terms := job.benefits? | throw "invalidLeaveJob"
     let secondary := job.contract == q.secondary.contract
     let daysHere := if secondary then sideDays else days
-    let span ← leaveSpan start daysHere
-    let recall ← recallOf job original
-    let moved ← transferDates job terms original span
-    let kept := span.filter fun d => !recall.any (·.date ≤ d) && !moved.contains d
-    if recall.isSome && kept.isEmpty then throw "invalidRecall"
-    let released := span.filter (!kept.contains ·)
+    let root ← pricePart job original daysHere (if secondary then unpaid else [])
     if !secondary && !unpaid.isEmpty &&
-        (released.any gap.contains || (job.transfer?.bind (·.maternity?)).isSome) then
+        (root.released.any gap.contains || (job.transfer?.bind (·.maternity?)).isSome) then
       throw "unpaidDatesReview"
-    let event ← if !released.isEmpty then keepDays terms original kept else pure original
-    let pay := recall.any (·.decision == "pay")
-    let compensation := if pay then original.gross - event.gross else 0
-    let settlement := job.recall?.bind (·.settlement?)
-    if let some proof := settlement then
-      if settled.contains proof.document.trim then flags := "duplicateSettlementReview" :: flags
-      settled := proof.document.trim :: settled
-      if proof.document.trim.isEmpty || proof.expected != compensation ||
-          proof.credited > compensation then throw "invalidRecallSettlement"
-    else if pay then flags := "compensationReview" :: flags
-    let extra : List BenefitLine := if pay then
-      [⟨(recall.map (·.date)).getD 0 / 100, span.length-kept.length, compensation, compensation⟩]
-      else []
-    let interval ← calendarSpan start (ordinal original.last - ordinal start + 1)
-    let blocked := interval.filter fun d => !recall.any (·.date ≤ d) && !moved.contains d
-    let sick ← sicknessPay job terms (blocked ++ if secondary then unpaid else [])
-    if recall.any (fun r => sick.any (fun e => e.start ≤ r.date && r.date ≤ e.last)) then
-      throw "recallDuringSickness"
-    if sick.any (fun e => e.start > (if secondary && !unpaid.isEmpty then
-        unpaid.getLast?.getD original.last else original.last) || e.last < start) then
-      throw "unrelatedSickness"
+    let steps ← job.steps original.id
+    let mut parts := [root]
+    let mut seenCertificates := certificates terms
+    let mut applied : List (String × Nat) := []
+    let mut refs := [original.id] ++ [job.recall?.map (·.order),job.transfer?.map (·.order)].filterMap id
     let mut newDates := []
-    let mut newEvents := []
-    let mut vacations := []
-    if let some r := job.replacement? then
-      let n := r.benefits
-      let [.leave id first count _] := n.events | throw "invalidReplacement"
-      if pay || r.order.trim.isEmpty || n.hired != terms.hired || n.mode != "benefits" ||
-          n.account.isSome || (secondary && n.loadBP?.isNone) || count > released.length ||
-          count == 0 || terms.events.any (·.key == id) then
-        throw "invalidReplacement"
-      newDates ← leaveSpan first count
-      let last := newDates.getLast?.getD first
-      let before := job.transfer?.any (fun t => ["agreement","schedule"].contains t.kind &&
-        t.date < first && first != original.start)
-      if (first ≤ original.last && !before) ||
-          (job.transfer?.bind (·.maternity?)).any (fun x => x.start ≤ last && x.end ≥ first) ||
-          sick.any (fun x => x.start ≤ last && x.last ≥ first) ||
+    for step in steps do
+      let some parent := parts.find? (·.event.id == step.parent) | throw "invalidLeaveChain"
+      let refsHere := [step.order] ++ [step.recall?.map (·.order),step.transfer?.map (·.order)].filterMap id
+      if job.chain?.isSome && !distinctKeys ((refs ++ refsHere).map String.trim) then
+        throw "duplicateChainOrder"
+      if !step.benefits.used.isEmpty && step.benefits.used != terms.used then throw "chainSickHistory"
+      let n := {step.benefits with used := terms.used}
+      seenCertificates := certificates n ++ seenCertificates
+      if !distinctKeys seenCertificates then throw "duplicateAbsence"
+      let child := {job with benefits? := some n, recall? := step.recall?, transfer? := step.transfer?, sickDays? := step.sickDays?, chain? := none, replacement? := none}
+      if step.order.trim.isEmpty || n.hired != terms.hired || n.mode != "benefits" ||
+          n.account.isSome || (secondary && n.loadBP?.isNone) then throw "invalidReplacement"
+      let (next,count) ← leaveEvent child
+      let booked := (applied.lookup step.parent).getD 0 + count
+      if booked > parent.available || parts.any (·.event.id == next.id) then throw "invalidReplacement"
+      let first := next.start
+      let last := next.last
+      let before := parent.job.transfer?.any (fun t => ["agreement","schedule"].contains t.kind &&
+        t.date < first && first != parent.original.start)
+      if (first ≤ parent.original.last && !before) ||
+          parts.any (fun x => x.kept.any (fun d => first ≤ d && d ≤ last) ||
+            (x.job.transfer?.bind (·.maternity?)).any (fun m => m.start ≤ last && m.end ≥ first) ||
+            x.sick.any (fun m => m.start ≤ last && m.last ≥ first)) ||
           (secondary && unpaid.any (fun d => first ≤ d && d ≤ last)) ||
           terms.absences.any (fun d => first ≤ d && d ≤ last) then throw "invalidReplacement"
-      newEvents ← eventResults n
+      let history := parts.flatMap (·.sick)
+      -- A sick day and a minute from a shift roster cannot share a monthly counter.
+      for old in parts do
+        let some prior := old.job.benefits? | throw "invalidLeaveJob"
+        if (prior.basis == "summed") != (n.basis == "summed") then
+          for e in illnesses n do
+            if let .sick _ first count .. := e then
+              let ds ← calendarSpan first count
+              if old.sick.any (fun a => a.lines.any (fun l => ds.any (·/100 == l.month))) then
+                throw "chainSickBasisReview"
+      let part ← pricePart child next count [] history
+      for illness in part.sick do
+        if history.any (fun e => e.last ≥ illness.start || e.id == illness.id) ||
+            parts.any (fun p => p.kept.any (fun d => illness.start ≤ d && d ≤ illness.last)) then
+          throw "chainSickHistory"
+      applied := (step.parent,booked) :: applied
+      parts := parts ++ [part]
+      refs := refs ++ refsHere
+      newDates := newDates ++ part.span
       flags := n.reviewFlags ++ flags
-      vacations := [({id, start := first, days := count, recall? := none, request? := none} : Vacation)]
-    let refs := [job.recall?.map (·.order),job.transfer?.map (·.order),job.replacement?.map (·.order)]
-    records := records.push ⟨job.employer,job.contract,original.id :: refs.filterMap id,span,released,newDates⟩
-    let lines := event.lines ++ extra ++ sick.flatMap (·.lines) ++ newEvents.flatMap (·.lines)
-    let zero := (original.lines.filter fun l => !lines.any (·.month == l.month)).map fun l =>
-      (⟨l.month,0,0,0⟩ : BenefitLine)
-    payments := (job.contract,lines ++ zero) :: payments
-    let mut row := Json.mkObj [
-      ("contract",toJson job.contract),("employer",toJson job.employer),
-      ("loadBP",toJson (terms.loadBP?.getD 10000)),("event",toJson event)]
-    if let some replacement := newEvents.head? then
-      row := row.setObjVal! "replacement" (toJson replacement)
-    if !sick.isEmpty then row := row.setObjVal! "sickness" (toJson sick)
-    if !released.isEmpty then
-      row := row.setObjVal! "adjustment" (Json.mkObj [("original",toJson original.gross),
-        ("dates",toJson kept),("released",toJson released),("transfer",toJson job.transfer?),("recall",toJson job.recall?),
-        ("deferred",toJson (if pay then 0 else released.length-newDates.length)),
-        ("rebooked",toJson newDates.length),("newOrder",toJson (job.replacement?.map (·.order))),
-        ("compensation",toJson compensation),
-        ("toSettle",toJson (settlement.map (fun x => compensation-x.credited))),
-        ("delta",toJson ((event.gross : Int)-original.gross))])
+    for part in parts do
+      if !part.released.isEmpty then
+        let order := (part.job.recall?.map (fun r => (r.order,r.date))).orElse fun _ =>
+          part.job.transfer?.map (fun t => (t.order,t.date))
+        let some (ref,date) := order | throw "invalidLeaveChain"
+        sources := ⟨job.contract,part.event.id,ref,date,part.original.gross,part.event.gross,
+                    (part.sick.map (·.gross)).sum,part.pay⟩ :: sources
+      if let some proof := part.job.recall?.bind (·.settlement?) then
+        if settled.contains proof.document.trim then flags := "duplicateSettlementReview" :: flags
+        settled := proof.document.trim :: settled
+      else if part.pay then flags := "compensationReview" :: flags
+    let links := job.chain?.map fun chain =>
+      (chain.zip parts.tail).map fun (step,p) => (⟨step.parent,p.event.id,p.span,p.released⟩ : LeaveLink)
+    records := records.push ⟨links,job.employer,job.contract,refs,root.span,parts.flatMap (·.released),newDates⟩
+    payments := (job.contract,parts.flatMap (·.lines)) :: payments
+    let render := fun (p : LeavePart) => p.report ((applied.lookup p.event.id).getD 0)
+    let mut row := ((render root).setObjVal! "contract" (toJson job.contract)).setObjVal! "employer" (toJson job.employer)
+    row := row.setObjVal! "loadBP" (toJson (terms.loadBP?.getD 10000))
+    if job.chain?.isSome then
+      row := row.setObjVal! "chain" (toJson ((steps.zip parts.tail).map fun (step,p) =>
+        ((render p).setObjVal! "parent" (toJson step.parent)).setObjVal! "order" (toJson step.order)))
+    else if let some replacement := parts[1]? then
+      row := row.setObjVal! "replacement" (toJson replacement.event)
     if let some book := job.book? then
       if book.start/100 != terms.hired && !(terms.hired < 202301 && book.start/10000 == 2023 &&
           book.opening?.isSome) then throw "invalidLeaveBook"
-      let taken : Vacation := {id := event.id, start, days := if secondary then sideDays else days,
-                               request? := none, recall? := recall}
+      let vacations := parts.map fun p =>
+        (⟨none,p.recall,p.event.id,p.original.start,p.span.length⟩ : Vacation)
       let gaps := if !secondary then [] else unpaid.map fun d =>
         (⟨none,"unpaid",d,d,q.unpaidRequest?.getD ""⟩ : ServiceGap)
-      let state ← runLeaveBook {book with vacations := taken :: vacations ++ book.vacations,
-                                           absences := gaps ++ book.absences} [(event.id,moved)] [(event.id,newDates.length)]
+      let state ← runLeaveBook {book with vacations := vacations ++ book.vacations,
+                                           absences := gaps ++ book.absences}
+        (parts.map (fun p => (p.event.id,p.moved))) applied
       let .ok notes := fromJson? (α := List String) (state.getObjValD "warnings")
         | throw "invalidLeaveBook"
       flags := notes ++ flags
@@ -329,7 +442,10 @@ def runConcurrentLeave (q : ConcurrentLeave) : Except String Json := do
     ("differenceDays",toJson gap.length),("unpaidDates",toJson unpaid),("jobs",toJson detail),("warnings",toJson warnings)]
   let header := if mismatch then header.setObjVal! "alignmentBasis" (toJson records) else header
   if leavePending warnings || ["alignmentReview","compensationReview","duplicateSettlementReview"].any warnings.contains then
-    return (header.setObjVal! "months" (.arr #[])).setObjVal! "previews" (toJson rows)
-  return header.setObjVal! "months" (toJson rows)
+    return ((header.setObjVal! "months" (.arr #[])).setObjVal! "previews" (toJson rows), [])
+  return (header.setObjVal! "months" (toJson rows), sources)
+
+def runConcurrentLeave (q : ConcurrentLeave) : Except String Json :=
+  Prod.fst <$> calculateConcurrentLeave q
 
 end Payroll
