@@ -19,3 +19,5 @@ runs/
 !examples/payroll.csv
 !examples/zup-t13.csv
 !examples/fno-control.csv
+
+!examples/branch-control.csv

@@ -12,7 +12,7 @@ from cash import apply_cash, day, documents, require
 from cash_report import page
 from fno import build_form
 from form_control import cells, compare, reconcile, template
-from register import payroll
+from register import payroll, summary
 from replay import decode
 from zup import MONEY, identifier
 
@@ -61,7 +61,18 @@ def revised(reg, corrections):
             if before == after:
                 continue
             delta = {k: after[k] - before[k] for k in MONEY}
-            changes.append(dict(period=after["period"], before=before, after=after, delta=delta))
+            change = dict(period=after["period"], before=before, after=after, delta=delta)
+            if ("allocations" in before or "allocations" in after or
+                    any(before[k] != after[k] for k in ("contract", "department"))):
+                old_sums, new_sums = summary([before]), summary([after])
+                for dimension in ("byDepartment", "byContract"):
+                    a, b = old_sums[dimension], new_sums[dimension]
+                    change[dimension] = {
+                        unit: {k: b.get(unit, {}).get(k, 0) - a.get(unit, {}).get(k, 0)
+                               for k in MONEY}
+                        for unit in sorted(a.keys() | b.keys()) if a.get(unit) != b.get(unit)
+                    }
+            changes.append(change)
         require(changes, "emptyCorrection")
         require(changes[0]["period"] <= day(event["date"]), "futureCorrection")
         versions.append(

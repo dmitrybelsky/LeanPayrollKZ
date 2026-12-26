@@ -1,7 +1,7 @@
 """Strict JSON input on stdin, a standalone demonstration slip on stdout."""
 import html
 import json
-from extra_report import NOTES, breakdown
+from extra_report import NOTES, breakdown, leave_section, family_section
 import subprocess
 import sys
 from pathlib import Path
@@ -196,6 +196,13 @@ h2{border-top:2px solid #31796b;padding-top:1em}table{border-collapse:collapse;w
 th,td{text-align:right;padding:.65em;white-space:nowrap;border-bottom:1px solid #ccd}
 td:first-child,th:first-child{text-align:left}strong{color:#126354}
 </style><h1>События и расчёты</h1><p>Казахстан · суммы в тенге · демонстрационные данные</p>"""]
+    if data.get("mode") in ("family", "leaveBook") or "leaveBook" in result:
+        section = result.get("leaveBook", result)
+        renderer = family_section if data.get("mode") == "family" else leave_section
+        rows.append(renderer(section, amount))
+        rows.extend(f"<p>{NOTES.get(flag, html.escape(flag))}</p>" for flag in section["warnings"])
+        if data.get("mode") in ("family", "leaveBook"):
+            return "".join(rows) + "</html>"
     if "historicalBenefitReview" in result.get("warnings", result.get("time", {}).get("warnings", [])):
         rows.append("<p><strong>Расчёт за 2023 год требует сверки графика и методики "
                     "до вступления в силу приказа № 504.</strong></p>")
@@ -431,7 +438,7 @@ def main():
     slip = json.loads(result.stdout)
     if "error" in slip:
         sys.exit(json.dumps(slip, ensure_ascii=False))
-    renderer = {"taxes": taxes_page, "advance": advance_page, "calendar": calendar_page, "period": period_page, "benefits": benefit_page, "close": benefit_page}.get(data.get("mode"), render)
+    renderer = {"leaveBook":benefit_page, "family":benefit_page, "taxes": taxes_page, "advance": advance_page, "calendar": calendar_page, "period": period_page, "benefits": benefit_page, "close": benefit_page}.get(data.get("mode"), render)
     print(renderer(slip, data))
 
 

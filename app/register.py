@@ -10,6 +10,7 @@ from pathlib import Path
 from report import BINARY, unique
 from zup import KEYS, MONEY, MINUTES, identifier, reconcile, control_text
 from statement import csv_statement, page
+from employers import coordinated
 
 
 def prepare(employee):
@@ -38,11 +39,10 @@ def prepare(employee):
                 identifier(v)
         if "contracts" in m:
             m = m.copy()
-            parts = m.pop("contracts")
+            parts = m["contracts"]
             if (
                 not isinstance(parts, list)
                 or not parts
-                or "source" in ledger
                 or m.get("regime") != "company"
                 or "gross" in m
                 or "services" in m
@@ -51,16 +51,17 @@ def prepare(employee):
             ids = set()
             for part in parts:
                 if (
-                    set(part) != {"contract", "gross"}
+                    not {"contract", "gross"} <= set(part)
                     or type(part["gross"]) is not int
                     or part["gross"] < 0
-                    or identifier(part["contract"]) in ids
+                    or not identifier(part["contract"])
                 ):
                     raise ValueError("invalidContract")
+                if "department" in part:
+                    identifier(part["department"])
                 ids.add(part["contract"])
             if assignment["contract"] not in ids:
                 raise ValueError("missingPrimaryContract")
-            m["gross"] = sum(part["gross"] for part in parts)
         months.append(m)
     return dict(ledger, months=months)
 
@@ -102,9 +103,18 @@ def payroll(org):
             }
             row.update({k: slip[k] if k in slip else item[k] for k in MONEY})
             for field in ("contracts", "services", "single", "scale", "expenses", "qualification",
-                          "earnings", "collection", "topUp", "payMix"):
+                          "earnings", "collection", "topUp", "payMix", "leaveBook"):
                 if field in item or field in month:
                     row[field] = item.get(field, month.get(field))
+            if "allocations" in item:
+                row["allocations"] = [
+                    dict(part, department=part["department"] or row["department"])
+                    for part in item["allocations"]
+                ]
+            if "familyClaim" in item:
+                row["familyClaim"] = item["familyClaim"]
+            if "healthCertificate" in month:
+                row["healthCertificate"] = month["healthCertificate"]
             if "time" in item:
                 row.update({k: item["time"][k] for k in MINUTES})
                 row["overtimePremium"] = item["time"]["overtimePremium"]
@@ -113,31 +123,70 @@ def payroll(org):
 
 
 def summary(rows):
-    totals, departments, periods = {}, {}, {}
+    totals, departments, contracts, periods = {}, {}, {}, {}
     for row in rows:
-        for sums in (
-            totals,
-            departments.setdefault(row["department"], {}),
-            periods.setdefault(row["period"], {}),
-        ):
+        parts = row.get("allocations", [row])
+        for field in MONEY:
+            if sum(part[field] for part in parts) != row[field]:
+                raise ValueError("allocationMismatch")
+        for part in parts:
+            for sums in (
+                totals,
+                departments.setdefault(part["department"], {}),
+                contracts.setdefault(part["contract"], {}),
+                periods.setdefault(row["period"], {}),
+            ):
+                for field in MONEY:
+                    sums[field] = sums.get(field, 0) + part[field]
+    return dict(status="calculated", rows=rows, totals=totals, byDepartment=departments,
+                byContract=contracts, byPeriod=periods)
+
+
+def contract_rows(rows):
+    """Roll transfer intervals up to the five fields available in a ZUP export."""
+    for row in rows:
+        if "allocations" not in row:
+            yield row
+            continue
+        groups = {}
+        for part in row["allocations"]:
+            key = part["contract"], part["department"]
+            if key not in groups:
+                groups[key] = dict(
+                    organization=row["organization"], person=row["person"],
+                    contract=key[0], department=key[1], period=row["period"],
+                    warnings=row["warnings"], **dict.fromkeys(MONEY, 0)
+                )
             for field in MONEY:
-                sums[field] = sums.get(field, 0) + row[field]
-    return dict(
-        status="calculated", rows=rows, totals=totals, byDepartment=departments, byPeriod=periods
-    )
+                groups[key][field] += part[field]
+        yield from groups.values()
 
 
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--zup", type=Path)
     parser.add_argument("--layout", type=Path)
+    parser.add_argument("--by-contract", action="store_true",
+                        help="compare or export amounts by contract and department")
     formats = parser.add_mutually_exclusive_group()
     formats.add_argument("--html", action="store_true")
     formats.add_argument("--csv", action="store_true")
     args = parser.parse_args()
     try:
-        rows = payroll(json.load(sys.stdin, object_pairs_hook=unique))
-        result = summary(rows)
+        data = json.load(sys.stdin, object_pairs_hook=unique)
+        if isinstance(data, dict) and "organizations" in data:
+            groups = {org["organization"]: summary(payroll(org)) for org in coordinated(data)}
+            rows = [row for report in groups.values() for row in report["rows"]]
+            result = summary(rows)
+            result["byOrganization"] = {name:g["totals"] for name,g in groups.items()}
+            for dimension in ("byDepartment","byContract"):
+                result[dimension] = {name:g[dimension] for name,g in groups.items()}
+        else:
+            rows = payroll(data)
+            result = summary(rows)
+        if args.by_contract:
+            rows = list(contract_rows(rows))
+            result["contractRows"] = rows
         if args.layout and not args.zup:
             raise ValueError("layoutWithoutZup")
         if args.zup:
@@ -162,7 +211,7 @@ def main():
     print(
         page(result)
         if args.html
-        else csv_statement(result)
+        else csv_statement(dict(result, rows=rows))
         if args.csv
         else json.dumps(result, ensure_ascii=False),
         end="",

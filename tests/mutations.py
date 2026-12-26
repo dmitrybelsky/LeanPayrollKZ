@@ -6,7 +6,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 MODULES = [f"LeanPayrollKZ/{name}.lean" for name in
-           ("Balances", "Calendar", "Input", "Core", "Time", "Shifts", "Settlement", "Extensions", "Collections", "Earnings", "Taxes", "BenefitCore",
+           ("Balances", "Calendar", "Input", "Core", "Time", "Shifts", "Settlement", "Allocation", "Family", "Extensions", "Collections", "Earnings", "Taxes", "BenefitCore", "LeaveBook",
             "Average", "BenefitInput", "Benefits")] + ["LeanPayrollKZ.lean", "Main.lean"]
 CHANGES = [
     ("432500, 8500000, 35", "432500, 8500000, 45", "opvr", 1350000),
@@ -79,6 +79,12 @@ def main():
             print(f"Detected {old} -> {new} ({key})")
 
         for example, old, new, select, expected, wrong in [
+            ("family-2025", "if q.date ≥ 20250408 then min income", "if q.date > 20250408 then min income",
+             lambda r: r["gross"], 279650000, 376000000),
+            ("leave-book", "taken := taken + actual.length", "taken := taken + span.length",
+             lambda r: r["available"], 52, 50),
+            ("branches", "shareMoney s.vosms gross", "shareMoney s.vosms (gross.reverse)",
+             lambda r: r["months"][0]["allocations"][0]["vosms"], 2040000, 1360000),
             ("collection", "2026 => 5085100", "2026 => 5085000",
              lambda r: r["months"][0]["balance"], 5085100, 5085000),
             ("earnings", "included && date < 20260608", "included && date ≤ 20260608",

@@ -1,0 +1,38 @@
+{
+  "mode": "leaveBook",
+  "start": 20230101,
+  "asOf": 20241231,
+  "annual": 24,
+  "rounding": "nearest",
+  "evidence": "POL-1",
+  "absences": [
+    {
+      "kind": "sick",
+      "start": 20230324,
+      "end": 20230325,
+      "document": "S"
+    }
+  ],
+  "vacations": [
+    {
+      "id": "V",
+      "start": 20230320,
+      "days": 14,
+      "request": "R"
+    }
+  ],
+  "opening": 4,
+  "additions": [
+    {
+      "kind": "disability12",
+      "days": 6,
+      "document": "D"
+    }
+  ],
+  "reserve": {
+    "rate": 1000000,
+    "burdenBP": 1200,
+    "opening": 10000000,
+    "evidence": "IAS19"
+  }
+}

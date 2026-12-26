@@ -1,0 +1,129 @@
+{
+  "mode": "family",
+  "date": 20250408,
+  "kind": "birth",
+  "evidence": "GFSS",
+  "history": [
+    {
+      "month": 202404,
+      "payer": "A",
+      "base": 40000000
+    },
+    {
+      "month": 202405,
+      "payer": "A",
+      "base": 40000000
+    },
+    {
+      "month": 202406,
+      "payer": "A",
+      "base": 40000000
+    },
+    {
+      "month": 202407,
+      "payer": "A",
+      "base": 40000000
+    },
+    {
+      "month": 202408,
+      "payer": "A",
+      "base": 40000000
+    },
+    {
+      "month": 202409,
+      "payer": "A",
+      "base": 40000000
+    },
+    {
+      "month": 202410,
+      "payer": "A",
+      "base": 40000000
+    },
+    {
+      "month": 202411,
+      "payer": "A",
+      "base": 40000000
+    },
+    {
+      "month": 202412,
+      "payer": "A",
+      "base": 40000000
+    },
+    {
+      "month": 202501,
+      "payer": "A",
+      "base": 40000000
+    },
+    {
+      "month": 202502,
+      "payer": "A",
+      "base": 40000000
+    },
+    {
+      "month": 202503,
+      "payer": "A",
+      "base": 40000000
+    },
+    {
+      "month": 202404,
+      "payer": "B",
+      "base": 40000000
+    },
+    {
+      "month": 202405,
+      "payer": "B",
+      "base": 40000000
+    },
+    {
+      "month": 202406,
+      "payer": "B",
+      "base": 40000000
+    },
+    {
+      "month": 202407,
+      "payer": "B",
+      "base": 40000000
+    },
+    {
+      "month": 202408,
+      "payer": "B",
+      "base": 40000000
+    },
+    {
+      "month": 202409,
+      "payer": "B",
+      "base": 40000000
+    },
+    {
+      "month": 202410,
+      "payer": "B",
+      "base": 40000000
+    },
+    {
+      "month": 202411,
+      "payer": "B",
+      "base": 40000000
+    },
+    {
+      "month": 202412,
+      "payer": "B",
+      "base": 40000000
+    },
+    {
+      "month": 202501,
+      "payer": "B",
+      "base": 40000000
+    },
+    {
+      "month": 202502,
+      "payer": "B",
+      "base": 40000000
+    },
+    {
+      "month": 202503,
+      "payer": "B",
+      "base": 40000000
+    }
+  ],
+  "days": 140
+}

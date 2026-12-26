@@ -1,0 +1,277 @@
+{
+  "organization": "K",
+  "employees": [
+    {
+      "person": "A",
+      "department": "D",
+      "contract": "CA",
+      "ledger": {
+        "mode": "taxes",
+        "birthYear": 1990,
+        "months": [
+          {
+            "month": 202612,
+            "regime": "company",
+            "status": "ordinary",
+            "basic": false,
+            "employmentChange": true,
+            "contracts": [
+              {
+                "contract": "CA",
+                "department": "D",
+                "gross": 18936827
+              },
+              {
+                "contract": "CB",
+                "department": "E",
+                "gross": 10000000
+              }
+            ]
+          }
+        ],
+        "opening": {
+          "taxable": 147675000,
+          "tax": 14767500,
+          "basic": 142725000,
+          "unused": 0
+        },
+        "source": {
+          "mode": "close",
+          "period": {
+            "mode": "period",
+            "first": 20261201,
+            "last": 20261231,
+            "termination": 20261218,
+            "week": 5,
+            "hours": 40,
+            "schedule": "standard",
+            "offDays": [],
+            "confirmed": true,
+            "close": false,
+            "priorOvertime": 0,
+            "birthYear": 1990,
+            "profile": "ordinary-resident",
+            "opening": {
+              "taxable": 147675000,
+              "tax": 14767500,
+              "basic": 142725000,
+              "unused": 0
+            },
+            "disputes": [],
+            "months": [
+              {
+                "month": 202612,
+                "version": "kz-2026-v2",
+                "salary": 35200000,
+                "deduction": "no",
+                "adjustment": 0,
+                "relief": 0
+              }
+            ],
+            "shifts": [
+              {
+                "date": 20261201,
+                "start": 540,
+                "stop": 1140,
+                "breaks": [
+                  [
+                    780,
+                    840
+                  ]
+                ]
+              },
+              {
+                "date": 20261202,
+                "start": 540,
+                "stop": 1080,
+                "breaks": [
+                  [
+                    780,
+                    840
+                  ]
+                ]
+              },
+              {
+                "date": 20261203,
+                "start": 540,
+                "stop": 1080,
+                "breaks": [
+                  [
+                    780,
+                    840
+                  ]
+                ]
+              },
+              {
+                "date": 20261204,
+                "start": 540,
+                "stop": 1080,
+                "breaks": [
+                  [
+                    780,
+                    840
+                  ]
+                ]
+              },
+              {
+                "date": 20261207,
+                "start": 540,
+                "stop": 1080,
+                "breaks": [
+                  [
+                    780,
+                    840
+                  ]
+                ]
+              },
+              {
+                "date": 20261208,
+                "start": 540,
+                "stop": 1080,
+                "breaks": [
+                  [
+                    780,
+                    840
+                  ]
+                ]
+              },
+              {
+                "date": 20261209,
+                "start": 540,
+                "stop": 1080,
+                "breaks": [
+                  [
+                    780,
+                    840
+                  ]
+                ]
+              },
+              {
+                "date": 20261210,
+                "start": 540,
+                "stop": 1080,
+                "breaks": [
+                  [
+                    780,
+                    840
+                  ]
+                ]
+              },
+              {
+                "date": 20261211,
+                "start": 540,
+                "stop": 1080,
+                "breaks": [
+                  [
+                    780,
+                    840
+                  ]
+                ]
+              },
+              {
+                "date": 20261214,
+                "start": 540,
+                "stop": 1080,
+                "breaks": [
+                  [
+                    780,
+                    840
+                  ]
+                ]
+              },
+              {
+                "date": 20261215,
+                "start": 540,
+                "stop": 1080,
+                "breaks": [
+                  [
+                    780,
+                    840
+                  ]
+                ]
+              },
+              {
+                "date": 20261217,
+                "start": 540,
+                "stop": 1080,
+                "breaks": [
+                  [
+                    780,
+                    840
+                  ]
+                ]
+              },
+              {
+                "date": 20261218,
+                "start": 540,
+                "stop": 1080,
+                "breaks": [
+                  [
+                    780,
+                    840
+                  ]
+                ]
+              }
+            ]
+          },
+          "benefits": {
+            "mode": "benefits",
+            "week": 5,
+            "hours": 40,
+            "basis": "summed",
+            "confirmed": true,
+            "hired": 202611,
+            "salary": 22000000,
+            "indexSalary": 0,
+            "history": [
+              {
+                "month": 202611,
+                "gross": 32000000,
+                "excluded": 0,
+                "worked": 9600,
+                "norm": 9600,
+                "salary": 20000000
+              }
+            ],
+            "bonuses": [],
+            "events": [
+              {
+                "termination": {
+                  "id": "T",
+                  "date": 20261218,
+                  "reason": "resignation"
+                }
+              }
+            ],
+            "absences": [],
+            "used": [],
+            "account": null,
+            "leaveBook": {
+              "mode": "leaveBook",
+              "start": 20261101,
+              "asOf": 20261218,
+              "annual": 24,
+              "rounding": "nearest",
+              "evidence": "POL-1",
+              "absences": [],
+              "vacations": [],
+              "opening": 4
+            }
+          },
+          "advances": [
+            [
+              202612,
+              [
+                [
+                  "P1",
+                  5000000
+                ]
+              ]
+            ]
+          ]
+        },
+        "openingSource": "Nov-closed"
+      }
+    }
+  ]
+}

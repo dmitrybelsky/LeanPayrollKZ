@@ -1,3 +1,5 @@
+import LeanPayrollKZ.Allocation
+import LeanPayrollKZ.Family
 import LeanPayrollKZ.Earnings
 import LeanPayrollKZ.Collections
 
@@ -26,8 +28,16 @@ structure FundDecisions where
   social? : Option FundDecision
   deriving FromJson, ToJson
 
+structure HealthCertificate where
+  previous : Nat
+  document : String
+  deriving FromJson, ToJson
+
 structure TaxMonth where
+  healthCertificate? : Option HealthCertificate
+  contracts? : Option (List ContractShare)
   payMix? : Option PayMix
+  familyClaim? : Option FamilyClaim
   targetNet? : Option Nat
   collection? : Option Collection
   earnings? : Option (List Earning)
@@ -134,8 +144,14 @@ private def coverageFor (m : TaxMonth) (birth : Nat) (asOf : Option Nat := none)
   let elect := m.opvElection?.getD false
   if elect && m.status != "permanent12" then throw "invalidElection"
   if m.status != "ordinary" && (m.evidence?.getD "").trim.isEmpty then throw "missingEvidence"
-  let other := m.otherHealthBase?.getD 0
-  if other > 0 then
+  let mut other := m.otherHealthBase?.getD 0
+  if let some certificate := m.healthCertificate? then
+    let rules := rulesFor m.month true
+    if certificate.document.trim.isEmpty || m.otherHealthBase?.isSome ||
+        m.regime != "company" || m.status != "ordinary" || m.crossBorder?.isSome ||
+        m.services?.isSome then throw "invalidCertificate"
+    other := min certificate.previous ((if rules.legacy then 10 else 20)*rules.mzp)
+  if other > 0 && m.healthCertificate?.isNone then
     if (m.evidence?.getD "").trim.isEmpty then throw "missingEvidence"
     if m.regime == "single" || !["ordinary","veteran"].contains m.status then
       throw "invalidHealthBase"
@@ -456,7 +472,18 @@ def assessTaxes (q : TaxLedger) (advances : List Nat := []) : Except String Json
     if entries.any aidKind && q.aidOpening?.isNone && first.month%100 != 1 &&
         first.month/100 == m.month/100 then throw "missingAidOpening"
     let aidBefore := aid
-    let extras ← priceEarnings m.month aid used.medical entries
+    let mut extras ← priceEarnings m.month aid used.medical entries
+    let mut familyResult := Json.null
+    if let some q := m.familyClaim? then
+      let some terms := q.supplement? | throw "invalidSupplement"
+      if q.date/100 != m.month || m.regime != "company" || m.segments?.isSome ||
+          m.services?.isSome || m.crossBorder?.isSome || m.payMix?.isSome ||
+          m.collection?.isSome || m.targetNet?.isSome then throw "supplementReview"
+      let value ← runFamily q
+      let delta := terms.average - terms.award
+      let relief := min delta (12*(rulesFor m.month true).mrp)
+      familyResult := value.setObjVal! "exempt" (toJson relief)
+      extras := {extras with taxable := extras.taxable + (delta-relief), exempt := extras.exempt+relief}
     aid := extras.aidUsed
     if extras.exempt > 0 && (m.regime != "company" || m.crossBorder?.isSome ||
         m.services?.isSome) then throw "earningsReview"
@@ -465,6 +492,7 @@ def assessTaxes (q : TaxLedger) (advances : List Nat := []) : Except String Json
     let m := {m with gross := m.gross + topUp}
     let a ← assessMonth m q.birthYear prev used extras
     let mut detail := toJson a
+    if m.familyClaim?.isSome then detail := detail.setObjVal! "familyClaim" familyResult
     if m.targetNet?.isSome then detail := detail.setObjVal! "topUp" (toJson topUp)
     if m.earnings?.isSome then detail := detail.setObjVal! "earnings" (toJson extras)
     if m.funds?.isSome then
@@ -480,6 +508,8 @@ def assessTaxes (q : TaxLedger) (advances : List Nat := []) : Except String Json
     used := a.credits
     let rules := rulesFor m.month true
     let mut warnings : List String := []
+    if m.healthCertificate?.isSome then warnings := "agentCertificateReview" :: warnings
+    if m.familyClaim?.isSome then warnings := "familyAwardReview" :: warnings
     if let some mix := m.payMix? then
       if mix.evidence.trim.isEmpty || m.regime == "contract" || m.services?.isSome ||
           m.expenses?.isSome || extras.noncash > 0 || entries.any (fun e => aidKind e || e.kind == "aid") ||
@@ -520,6 +550,7 @@ def assessTaxes (q : TaxLedger) (advances : List Nat := []) : Except String Json
       if payable < 0 then throw "insufficientCash"
       warnings := "noncashReview" :: warnings
       detail := detail.setObjVal! "slip" (toJson {a.slip with net := payable})
+    let mut distribution := []
     if let some c := m.collection? then
       if dismissed || payable < 0 then throw "orderHistoryReview"
       -- Art. 98 protects one-off aid even where it was taxable. Attribute
@@ -538,11 +569,12 @@ def assessTaxes (q : TaxLedger) (advances : List Nat := []) : Except String Json
           c.dismissal?.getD false || entries.any (·.kind == "hazard")) && c.excluded?.isNone then
         throw "protectedIncomeReview"
       let basis := {c with excluded? := some excluded}
-      let (total, collection, nextDebt, flags) ← collectPay basis m.month payable.toNat advance debt (expected == 0)
+      let (total, collection, nextDebt, flags, documents) ← collectPay basis m.month payable.toNat advance debt (expected == 0)
       for order in c.orders do
         if let some ref := order.transferRef? then
           if transfers.contains ref then throw "duplicateTransfer"
           transfers := transfers.insert ref
+      distribution := documents
       debt := nextDebt
       dismissed := c.dismissal?.getD false
       warnings := flags ++ warnings
@@ -550,6 +582,12 @@ def assessTaxes (q : TaxLedger) (advances : List Nat := []) : Except String Json
       detail := ((detail.setObjVal! "collection" collection).setObjVal! "withheld"
         (toJson (a.withheld + total))).setObjVal! "slip" (toJson {a.slip with net := payable})
     else if !debt.isEmpty && !dismissed then throw "unresolvedOrder"
+    if let some shares := m.contracts? then
+      if m.regime != "company" || m.segments?.isSome || m.services?.isSome ||
+          m.crossBorder?.isSome || m.expenses?.isSome || m.earnings?.isSome ||
+          m.targetNet?.isSome || m.familyClaim?.isSome then throw "contractScope"
+      detail := detail.setObjVal! "allocations" (← allocatePay shares a.slip
+        m.month (m.hazardous?.getD 0) a.oppv advance distribution)
     let row := (detail.setObjVal! "paid" (toJson advance)).setObjVal! "warnings" (toJson warnings)
     rows := row.setObjVal! "balance" (toJson (payable - advance)) :: rows
     prev := carryOpening (rulesFor m.month true) a.slip.closing

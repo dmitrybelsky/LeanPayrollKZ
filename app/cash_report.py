@@ -133,6 +133,16 @@ strong{display:inline-block;background:#dcf2ed;padding:12px}aside{background:#ff
                 for c in v["changes"]
             ],
         )
+    branch_changes = [
+        [v["id"], v["person"], c["period"], unit,
+         *[amount(values[k]) for k in ("gross", "ipn", "net", "employer")]]
+        for v in report["versions"] for c in v["changes"]
+        for unit, values in c.get("byDepartment", {}).items()
+    ]
+    if branch_changes:
+        block("Перерасчёт по подразделениям",
+              ["Документ", "Лицо", "Период", "Подразделение", "Δ доход", "Δ ИПН",
+               "Δ к выдаче", "Δ работодателя"], branch_changes)
     for f in report["forms"]:
         block(
             f"{f['quarter']} · приказ № {f['edition']} · на {f['through']}",

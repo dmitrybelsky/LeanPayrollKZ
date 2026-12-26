@@ -97,7 +97,7 @@ private def prorateOrders (group : List OrderResult) (cap : Nat) : List OrderRes
     {o with taken, remaining := due o - taken}).mergeSort (fun a b => a.id ≤ b.id)
 
 def collectPay (c : Collection) (month net advance : Nat) (prior : List OrderResult)
-    (initial : Bool) : Except String (Nat × Json × List OrderResult × List String) := do
+    (initial : Bool) : Except String (Nat × Json × List OrderResult × List String × List (String × Nat)) := do
   if c.evidence.trim.isEmpty || c.orders.isEmpty then throw "missingEvidence"
   let excluded := c.excluded?.getD 0
   if excluded > net then throw "invalidProtectedAmount"
@@ -153,6 +153,6 @@ def collectPay (c : Collection) (month net advance : Nat) (prior : List OrderRes
   if orders.any (·.priority > 5) then flags := "internalOrderReview" :: flags
   return (total, Json.mkObj [("orders",toJson out), ("total",toJson total),
     ("minimum",toJson pm), ("cash",toJson cash), ("excluded",toJson excluded),
-    ("dismissal",toJson dismissal)], debt, flags)
+    ("dismissal",toJson dismissal)], debt, flags, out.map (fun o => (o.id, o.taken)))
 
 end Payroll

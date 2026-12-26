@@ -1,0 +1,75 @@
+{
+  "organizations": [
+    {
+      "organization": "K1",
+      "employees": [
+        {
+          "person": "A",
+          "department": "D",
+          "contract": "CA",
+          "ledger": {
+            "mode": "taxes",
+            "birthYear": 1990,
+            "opening": {
+              "tax": 0,
+              "taxable": 0,
+              "basic": 0,
+              "unused": 0
+            },
+            "months": [
+              {
+                "month": 202601,
+                "gross": 165000000,
+                "regime": "company",
+                "status": "ordinary",
+                "basic": true,
+                "employmentChange": false
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "organization": "K2",
+      "employees": [
+        {
+          "person": "A",
+          "department": "D",
+          "contract": "CA",
+          "ledger": {
+            "mode": "taxes",
+            "birthYear": 1990,
+            "opening": {
+              "tax": 0,
+              "taxable": 0,
+              "basic": 0,
+              "unused": 0
+            },
+            "months": [
+              {
+                "month": 202601,
+                "gross": 20000000,
+                "regime": "company",
+                "status": "ordinary",
+                "basic": false,
+                "employmentChange": false
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "coordination": [
+    {
+      "person": "A",
+      "month": 202601,
+      "order": [
+        "K1",
+        "K2"
+      ],
+      "certificate": "cert"
+    }
+  ]
+}

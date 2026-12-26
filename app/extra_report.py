@@ -46,6 +46,16 @@ LABELS = {
 }
 
 NOTES = {
+    "agentCertificateReview": "Сверить справки работодателей и использование предела ВОСМС.",
+    "familyAwardReview": "Сверить доплату с решением ГФСС и условиями договора.",
+    "careBirthReview": "Для контроля срока ухода нужна дата рождения ребёнка.",
+    "twoYearReview": "Проверьте остаток за два года и график отпусков.",
+    "splitLeaveReview": "Проверьте наличие непрерывной части не менее 14 дней.",
+    "leaveInAdvance": "Есть отпуск авансом. Автоматическое удержание не выполняется.",
+    "awardDifference": "Сумма по решению ГФСС отличается от расчёта.",
+    "lateContributionReview": "Сверить даты поступления отчислений в фонд.",
+    "representativeReview": "Проверить право законного представителя.",
+    "minimumReview": "Сверить минимальный размер и округление ОПВ.",
     "basicShareReview": "Доля основной зарплаты ниже 75% без разовых стимулов.",
     "payMixRequired": "Сверить долю основной зарплаты по статье 107 ТК.",
     "alimonyTransfer3Days": "Сверить перевод алиментов в трёхдневный срок со дня выплаты.",
@@ -72,6 +82,20 @@ def breakdown(row, amount):
         )
 
     out = []
+    if book := row.get("leaveBook"):
+        out.append(leave_section(book, amount))
+    if claim := row.get("familyClaim"):
+        out.append(family_section(claim, amount))
+        for flag in claim["warnings"]:
+            out.append(f"<p>{NOTES.get(flag, escape(flag))}</p>")
+    for part in row.get("allocations", []):
+        out.append(
+            f"<p>Договор {escape(part['contract'])} · {escape(part['department'])} · "
+            f"{part['start']} – {part['stop']} · ИПН {amount(part['ipn'])} ₸ · "
+            f"на руки {amount(part['net'])} ₸</p>"
+        )
+        for reference, value in part["orders"].items():
+            out.append(f"<p>Удержано по {escape(reference)} · {amount(value)} ₸</p>")
     if earnings := row.get("earnings"):
         out.append("<h3>Дополнительные начисления</h3>")
         for line in earnings["lines"]:
@@ -99,3 +123,39 @@ def breakdown(row, amount):
                 f" · к перечислению {amount(o['unremitted'])} ₸</p>"
             )
     return "".join(out)
+
+
+def leave_section(result, amount):
+    text = [
+        "<h2>Отпускной стаж</h2><table><tr><th>Рабочий год по дату среза</th>"
+        "<th>Стаж</th><th>За год</th><th>Списано</th><th>Остаток</th></tr>"
+    ]
+    for y in result["years"]:
+        text.append(
+            f"<tr><td>{y['start']} – {y['through']}</td><td>{y['credited']}/{y['norm']}</td>"
+            f"<td>{y['entitlement']}</td><td>{y['used']}</td><td>{y['remaining']}</td></tr>"
+        )
+    text.append(
+        f"</table><p>Начислено с входящим остатком {result['earned']} дн. · "
+        f"использовано {result['used']} · компенсировано {result['compensated']} · "
+        f"перенесено {result['deferred']} · авансом {result['advanced']}</p>"
+        f"<p><b>Доступно {result['available']} дн.</b> · из них прошлых лет {result['carry']}</p>"
+    )
+    if r := result.get("reserve"):
+        text.append(
+            f"<p>Резерв {amount(r['total'])} ₸, в том числе нагрузка {amount(r['burden'])} ₸. "
+            f"Изменение {amount(r['change'])} ₸.</p>"
+        )
+    return "".join(text)
+
+
+def family_section(result, amount):
+    title = "Пособие из бюджета" if result["source"] == "budget" else "Выплата ГФСС"
+    term = "Ежемесячно" if result["months"] == 24 else f"{result['days']} дней"
+    return (
+        f"<h2>{title} · {term}</h2><p>История {result['months']} мес. · "
+        f"среднемесячный доход {amount(result['average'])} ₸</p>"
+        f"<p>Начислено {amount(result['gross'])} ₸ · ОПВ {amount(result['opv'])} ₸ · "
+        f"<b>к выплате {amount(result['net'])} ₸</b></p>"
+        f"<p>Отдельно за счёт работодателя {amount(result['supplement'])} ₸.</p>"
+    )

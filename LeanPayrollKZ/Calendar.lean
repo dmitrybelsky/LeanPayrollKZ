@@ -7,13 +7,25 @@ def supportedYear (y : Nat) : Bool := 2023 ≤ y && y ≤ 2027
 
 -- 2024 is the sole leap year of this versioned range.
 def monthLengths (y : Nat) : List Nat :=
-  [31, if y == 2024 then 29 else 28,31,30,31,30,31,31,30,31,30,31]
+  [31, if y%4 == 0 then 29 else 28,31,30,31,30,31,31,30,31,30,31]
 
-def validDate (d : Nat) : Bool :=
+-- An earlier birth or contribution can affect a claim in January 2023.
+def evidenceDate (d : Nat) : Bool :=
   let m := d / 100 % 100
   let n := d % 100
-  supportedYear (d / 10000) && m ≥ 1 && m ≤ 12 &&
+  2020 ≤ d/10000 && d/10000 ≤ 2027 && m ≥ 1 && m ≤ 12 &&
     n ≥ 1 && n ≤ (monthLengths (d / 10000))[m-1]?.getD 0
+
+def validDate (d : Nat) : Bool :=
+  supportedYear (d/10000) && evidenceDate d
+
+-- Anniversaries may fall after the last supported payroll month.
+def anniversary (d months : Nat) : Nat :=
+  let n := d/10000*12 + d/100%100 - 1 + months
+  let y := n / 12
+  let m := n % 12 + 1
+  let days := ((monthLengths y)[m-1]?).getD 0
+  y * 10000 + m * 100 + min days (d%100)
 
 -- Index into allDates, starting on Sunday, 1 January 2023.
 def ordinal (d : Nat) : Nat :=

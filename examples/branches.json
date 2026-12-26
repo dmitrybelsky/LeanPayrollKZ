@@ -1,0 +1,31 @@
+{
+  "mode": "taxes",
+  "birthYear": 1990,
+  "months": [
+    {
+      "month": 202601,
+      "regime": "company",
+      "status": "ordinary",
+      "basic": false,
+      "employmentChange": false,
+      "contracts": [
+        {
+          "contract": "CA",
+          "department": "D",
+          "gross": 120000000
+        },
+        {
+          "contract": "CB",
+          "department": "E",
+          "gross": 80000000
+        }
+      ]
+    }
+  ],
+  "opening": {
+    "tax": 0,
+    "taxable": 0,
+    "basic": 0,
+    "unused": 0
+  }
+}

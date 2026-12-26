@@ -55,7 +55,7 @@ def show(key, value):
 
 def page(report):
     rows, totals = report["rows"], report["totals"]
-    title = escape(rows[0]["organization"])
+    title = escape(" · ".join(sorted({r["organization"] for r in rows})))
     status = STATUS[report["status"]]
     out = [
         f"""<!doctype html><html lang="ru"><meta charset="utf-8">
@@ -106,7 +106,14 @@ td:first-child,th:first-child{{text-align:left}}tr:hover{{background:#fff4d9}}
         out.append(
             "<p><strong>Контроль не завершён. Не использовать для автоматической выплаты.</strong></p>"
         )
-    for heading, key in [("По месяцам", "byPeriod"), ("По подразделениям", "byDepartment")]:
+    groups = [("По месяцам", report["byPeriod"])]
+    if "byOrganization" in report:
+        groups.append(("По работодателям", report["byOrganization"]))
+        groups.extend((f"Подразделения · {escape(name)}", units)
+                      for name, units in report["byDepartment"].items())
+    else:
+        groups.append(("По подразделениям", report["byDepartment"]))
+    for heading, values in groups:
         fields = ["gross", "withheld", "net", "paid", "balance", "employer", "gross_plus_employer"]
         out.append(
             "<h2>"
@@ -116,7 +123,7 @@ td:first-child,th:first-child{{text-align:left}}tr:hover{{background:#fff4d9}}
                 ["Группа"] + [MONEY[k] for k in fields],
                 (
                     [n] + [amount(sums[k]) for k in fields]
-                    for n, sums in sorted(report[key].items())
+                    for n, sums in sorted(values.items())
                 ),
             )
         )
@@ -146,15 +153,23 @@ td:first-child,th:first-child{{text-align:left}}tr:hover{{background:#fff4d9}}
             + heading
             + "</h2>"
             + table(
-                HEADER[1:] + [LABELS[k] for k in fields] + ["Проверка"],
+                HEADER + [LABELS[k] for k in fields] + ["Проверка"],
                 (
-                    [r[k] for k in KEYS[1:]]
+                    [r[k] for k in KEYS]
                     + [show(k, r.get(k)) for k in fields]
                     + [", ".join(r["warnings"])]
                     for r in rows
                 ),
             )
         )
+    if any("allocations" in row for row in rows):
+        out.append("<h2>Распределение по договорам</h2>")
+        out.append(table(["Организация", "Месяц", "Физлицо", "Договор", "Подразделение", "Начало", "Конец"]
+                         + list(MONEY.values()), (
+            [r["organization"], r["period"], r["person"], a["contract"], a["department"], a["start"], a["stop"]]
+            + [amount(a[k]) for k in MONEY]
+            for r in rows for a in r.get("allocations", [])
+        )))
     for row in rows:
         if text := breakdown(row, amount):
             out.append(f'<h2>{escape(row["person"])} · {escape(row["period"])}</h2>{text}')

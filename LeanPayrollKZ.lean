@@ -1,3 +1,5 @@
+import LeanPayrollKZ.Family
+import LeanPayrollKZ.LeaveBook
 import LeanPayrollKZ.Balances
 import LeanPayrollKZ.Taxes
 import LeanPayrollKZ.Benefits
@@ -232,6 +234,7 @@ open Lean
 -- are never accepted and intermediate ordinary-profile tax figures are discarded.
 private def sourcePay (source : Json) (birth : Nat) (preview : Bool) :
     Except String (List (Json × Bool)) := do
+  let (source, book) ← prepareExit source
   let mode := source.getObjValD "mode"
   let mut hired := 0
   let mut termination := 0
@@ -266,6 +269,8 @@ private def sourcePay (source : Json) (birth : Nat) (preview : Bool) :
       entries := (entries.zip times.toList).map fun (x,t) => x.setObjVal! "time" t
   return entries.map fun x =>
     let label := (x.getObjValD "slip").getObjValD "period"
+    let x := if label == .str (periodLabel termination) then
+      (book.map (x.setObjVal! "leaveBook" ·)).getD x else x
     (x, label == .str (periodLabel hired) || label == .str (periodLabel termination))
 
 def runTaxes (input : Json) (preview := false) : Except String Json := do
@@ -285,16 +290,22 @@ def runTaxes (input : Json) (preview := false) : Except String Json := do
       if (x.getObjVal? "gross").isOk || x.getObjValD "regime" == .str "contract" ||
           x.getObjValD "employmentChange" != .bool changed then throw "sourceConflict"
       funded := funded.push (x.setObjVal! "gross" (slip.getObjValD "gross"))
-      evidence := evidence.push (entry.getObjValD "time")
+      evidence := evidence.push (entry.getObjValD "time", entry.getObjValD "leaveBook")
       paid := ((entry.getObjValD "paid").getNat?.toOption.getD 0) :: paid
     normalized := input.setObjVal! "months" (.arr funded)
+  else normalized ← supplyContracts input
   let .ok q := fromJson? (α := TaxLedger) normalized | throw "invalidInput"
   if toJson q != normalized then throw "invalidInput"
   let result ← assessTaxes q paid.reverse
   if evidence.isEmpty then return result
   let .arr rows := result.getObjValD "months" | throw "invalidSource"
   let mut enriched := #[]
-  for row in rows, t in evidence do
+  for original in rows, (t,book) in evidence do
+    let mut row := original
+    if book != .null then
+      let .arr flags := row.getObjValD "warnings" | throw "invalidSource"
+      let .arr more := book.getObjValD "warnings" | throw "invalidSource"
+      row := (row.setObjVal! "leaveBook" book).setObjVal! "warnings" (.arr (flags ++ more))
     if t == .null then
       enriched := enriched.push row
     else
