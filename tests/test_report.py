@@ -46,3 +46,13 @@ class Report(unittest.TestCase):
         self.assertEqual(r.returncode, 0)
         for word in ("2027", "1778:24", "247", "Июль", "Декабрь", "07:12"):
             self.assertIn(word, r.stdout)
+
+    def test_final_settlement(self):
+        from test_benefits import request, term, account
+        p=request(term())
+        p["account"]=account(20000000)
+        p["account"]["months"][0]["advances"]=[["payment",5000000]]
+        result=report(json.dumps(p))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        for text in ["Увольнение", "23.12.2026", "50 000", "Авансы", "К выдаче", "250 000", "10 000"]:
+            self.assertIn(text,result.stdout)

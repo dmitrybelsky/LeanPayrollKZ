@@ -140,3 +140,61 @@ class Benefits(unittest.TestCase):
             p=request(avg())
             p.update(change)
             self.assertEqual(compute(p),{"error":expected})
+
+    def test_K44_seasonal_specific_amount(self):
+        p = request(term(date=20261211, unused=0, reason="seasonalReduction"))
+        r = compute(p)["events"][0]
+        self.assertEqual(r["severance"],9000000)
+        p["events"][0]["termination"]["reason"] = "reduction"
+        self.assertEqual(compute(p)["events"][0]["severance"],17000000)
+        p["account"] = account()
+        self.assertEqual(compute(p),{"error":"specialTaxReview"})
+
+    def test_T16_monthly_split_and_reset(self):
+        p=request(leave(20261230,4))
+        p["account"]=account(20000000)
+        p["account"]["months"].append(dict(month=202701,wages=10000000,deduction="no",advances=[]))
+        r=compute(p)
+        self.assertEqual(r["events"][0]["last"],20270104)
+        self.assertEqual([item["benefits"] for item in r["settlements"]],[2000000,0])
+        jan=r["settlements"][1]["slip"]
+        self.assertEqual(jan["closing"]["taxable"],jan["taxable"])
+
+    def test_confirmed_advances_cannot_repeat_between_months(self):
+        p=request(avg())
+        p["account"]=account()
+        p["account"]["months"][0]["advances"]=[["a",1000000]]
+        p["account"]["months"].append(dict(month=202701,wages=10000000,deduction="no",
+                                           advances=[["a",1000000]]))
+        self.assertEqual(compute(p),{"error":"conflictingAdvance"})
+
+
+class CombinedClose(unittest.TestCase):
+    def example(self):
+        from test_period import period
+        p=period()
+        p.update(termination=20261218,close=False)
+        p["shifts"]=[s for s in p["shifts"] if s["date"]<=p["termination"]]
+        p["shifts"][0]["stop"]+=60
+        b=request(term())
+        b.update(basis="summed",history=[row(202611,32000000,9600,9600)])
+        return dict(mode="close",period=p,benefits=b,advances=[[202612,[["P1",5000000]]]])
+
+    def test_T16_early_close_includes_overtime_and_unused_days(self):
+        data=self.example()
+        r=compute(data)
+        self.assertEqual(r["time"]["overtime"],60)
+        self.assertTrue(r["time"]["closed"])
+        self.assertEqual(r["time"]["months"][0]["overtimePremium"],100000)
+        final=r["settlements"][0]
+        self.assertEqual(final["slip"]["gross"], 21100000+round(200000*1976*7/353))
+        self.assertEqual(final["due"],final["slip"]["net"]-5000000)
+        self.assertEqual(final["slip"]["worked_minutes"],13*480+60)
+
+    def test_no_double_pay_for_absence(self):
+        data=self.example()
+        data["benefits"]["events"].insert(0,leave(20261201,3))
+        self.assertEqual(compute(data),{"error":"workedDuringAbsence"})
+        data=self.example()
+        data["benefits"]["events"][0]["termination"]["date"]-=1
+        self.assertEqual(compute(data),{"error":"terminationMismatch"})
