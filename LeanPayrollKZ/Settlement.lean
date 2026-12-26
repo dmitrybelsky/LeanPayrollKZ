@@ -138,7 +138,7 @@ def assessIncome (r : Rules) (prev : Opening) (period : String) (birthYear sched
   let sn ← if contract || gross + snOnly == 0 then pure 0 else do
     let accrued ← match policy with
       | .normal =>
-        if r.legacy then payment r (snBase income r.mrp false * (if r.year < 2025 then 95 else 110)) 1000
+        if r.legacy then payment r (snBase (gross + snOnly - opv - vosms) r.mrp false * (if r.year < 2025 then 95 else 110)) 1000
         else payment r (snBase (gross + snOnly - opv - vosms) r.mrp employmentChange * 6) 100
       | .agricultural => payment r (snBase income r.mrp employmentChange * 18) 1000
       | .fixed mrp => pure mrp

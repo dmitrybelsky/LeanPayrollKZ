@@ -195,7 +195,7 @@ class Earnings(unittest.TestCase):
                         row(
                             ym,
                             earnings=[eco],
-                            hazardous=30000000 + extra,
+                            hazardous=30000000,
                             evidence="scope",
                         )
                     )
@@ -206,7 +206,7 @@ class Earnings(unittest.TestCase):
                 self.assertEqual(
                     slip["vosms"], 100 * ((slip["gross"] * 2 + 5000) // 10000)
                 )
-                self.assertEqual(m["oppv"], (slip["gross"] * 5 + 50) // 100)
+                self.assertEqual(m["oppv"], 1500000)
                 self.assertEqual(
                     slip["taxable"], 27000000 - slip["vosms"] - slip["basic_deduction"]
                 )

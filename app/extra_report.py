@@ -4,6 +4,41 @@ from html import escape
 
 
 LABELS = {
+    "domestic": "Суточные в РК",
+    "abroad": "Суточные за рубежом",
+    "field": "Полевое довольствие",
+    "itinerant": "Разъездная работа",
+    "fare": "Проезд",
+    "lodging": "Проживание",
+    "visa": "Виза",
+    "rotationMeal": "Питание на вахте",
+    "rotationHousing": "Жильё на вахте",
+    "trainingFare": "Проезд к месту обучения",
+    "trainingDomestic": "Обучение в РК",
+    "trainingAbroad": "Обучение за рубежом",
+    "tuition": "Стоимость обучения",
+    "relocationRent": "Жильё при переезде",
+    "relocationFare": "Проезд при переезде",
+    "relocationFreight": "Провоз имущества",
+    "commute": "Доставка на работу",
+    "ppe": "Средства защиты",
+    "uniform": "Форменная одежда",
+    "occupationalBenefit": "Профессиональная выплата",
+    "salary": "Заработная плата",
+    "night": "Ночные",
+    "holiday": "Праздничные",
+    "overtime": "Сверхурочные",
+    "vacation": "Отпускные",
+    "unusedLeave": "Компенсация отпуска",
+    "sick": "Больничный",
+    "average": "Средний заработок",
+    "rotationTravel": "Путь на вахту",
+    "severance": "Выплата при потере работы",
+    "hubCitizen": "Астана Хаб, гражданин РК",
+    "services": "ГПХ",
+    "employment": "Трудовой доход",
+    "topUp": "До суммы на руки",
+    "maternity": "Доплата работодателя",
     "piece": "Сдельно с премией",
     "kpi": "Премия по показателям",
     "bonus": "Премия",
@@ -46,6 +81,9 @@ LABELS = {
 }
 
 NOTES = {
+    "professionalPaymentReview": "Проверьте возраст, 84 месяца ОППВ, прекращение вредной работы и назначение через Госкорпорацию.",
+    "hubReview": "Проверьте период участия в Астана Хаб и гражданство работника.",
+    "severanceBasisReview": "Подтвердите общую облагаемость выходного пособия и основание выплаты.",
     "agentCertificateReview": "Сверить справки работодателей и использование предела ВОСМС.",
     "familyAwardReview": "Сверить доплату с решением ГФСС и условиями договора.",
     "careBirthReview": "Для контроля срока ухода нужна дата рождения ребёнка.",
@@ -82,6 +120,24 @@ def breakdown(row, amount):
         )
 
     out = []
+    if matrix := row.get("matrix"):
+        keys = ("ipn", "opv", "opvr", "oppv", "vosms", "oosms", "so", "sn")
+        out.append(
+            "<h3>Матрица облагаемости · " + escape(matrix["edition"]) + "</h3>"
+            "<p>Суммы включения до вычетов, минимальных баз и пределов, ₸</p>"
+            "<div style='overflow:auto'><table><tr><th>Выплата</th><th>ИПН</th><th>ОПВ</th>"
+            "<th>ОПВР</th><th>ОППВ</th><th>ВОСМС</th><th>ООСМС</th><th>СО</th><th>СН</th></tr>"
+        )
+        for x in matrix["lines"] + [dict(kind="Итого", id="", bases=matrix["totals"])]:
+            name_text = LABELS.get(x["kind"], x["kind"]) + " " + x["id"]
+            out.append(
+                "<tr><td>"
+                + escape(name_text)
+                + "</td>"
+                + "".join(f"<td>{amount(x['bases'][k])}</td>" for k in keys)
+                + "</tr>"
+            )
+        out.append("</table></div>")
     if book := row.get("leaveBook"):
         out.append(leave_section(book, amount))
     if claim := row.get("familyClaim"):

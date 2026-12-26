@@ -6,7 +6,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 MODULES = [f"LeanPayrollKZ/{name}.lean" for name in
-           ("Balances", "Calendar", "Input", "Core", "Time", "Shifts", "Settlement", "Allocation", "Family", "Extensions", "Collections", "Earnings", "Taxes", "BenefitCore", "LeaveBook",
+           ("Balances", "Calendar", "Input", "Core", "Time", "Funds", "Shifts", "Settlement", "Allocation", "Family", "Extensions", "Collections", "Earnings", "TaxMatrix", "Taxes", "BenefitCore", "LeaveBook",
             "Average", "BenefitInput", "Benefits")] + ["LeanPayrollKZ.lean", "Main.lean"]
 CHANGES = [
     ("432500, 8500000, 35", "432500, 8500000, 45", "opvr", 1350000),
@@ -79,6 +79,10 @@ def main():
             print(f"Detected {old} -> {new} ({key})")
 
         for example, old, new, select, expected, wrong in [
+            ("fund-interest", "365*10000*10000", "366*10000*10000",
+             lambda r: r["items"][0]["penalty"], 22500, 22439),
+            ("matrix", "if family then amount else wage", "if family then wage else wage",
+             lambda r: r["months"][0]["slip"]["opv"], 3700000, 3181000),
             ("family-2025", "if q.date ≥ 20250408 then min income", "if q.date > 20250408 then min income",
              lambda r: r["gross"], 279650000, 376000000),
             ("leave-book", "taken := taken + actual.length", "taken := taken + span.length",

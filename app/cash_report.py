@@ -27,6 +27,8 @@ strong{display:inline-block;background:#dcf2ed;padding:12px}aside{background:#ff
     def block(label, headers, rows):
         parts.extend(["<h2>" + escape(label) + "</h2>", table(headers, rows)])
 
+    if ledger := report.get("funds"):
+        fund_sections(ledger, block)
     labels = ["К выдаче", "Выдано", "Возвраты", "Задолженность", "Переплата", "Сальдо"]
 
     def amounts(r):
@@ -171,3 +173,128 @@ strong{display:inline-block;background:#dcf2ed;padding:12px}aside{background:#ff
     return (
         "".join(parts) + "<p>Выборочная сверка. Отчёт не предназначен для подачи.</p></body></html>"
     )
+
+
+def fund_sections(ledger, block):
+    funds = dict(
+        opv="ОПВ",
+        opvr="ОПВР",
+        oppv="ОППВ",
+        ipn="ИПН",
+        so="СО",
+        sn="СН",
+        ep="ЕП",
+        vosms="ВОСМС",
+        oosms="ООСМС",
+    )
+    columns = [
+        "Начислено к уплате",
+        "Перечислено",
+        "Возвращено",
+        "Зачёт +",
+        "Зачёт −",
+        "Долг",
+        "Просрочено",
+        "Переплата",
+        "Пеня",
+        "Оплачено пени",
+        "Пеня к уплате",
+        "Переплата пени",
+    ]
+
+    def position(i):
+        return [
+            amount(i[k])
+            for k in (
+                "amount",
+                "paid",
+                "refunded",
+                "offsetIn",
+                "offsetOut",
+                "debt",
+                "overdue",
+                "overpaid",
+                "penalty",
+                "penaltyPaid",
+                "penaltyDebt",
+                "penaltyCredit",
+            )
+        ]
+
+    block(
+        "Расчёты с бюджетом и фондами",
+        ["Платёж"] + columns,
+        [[funds[k], *position(i)] for k, i in ledger["byFund"].items()],
+    )
+    block(
+        "По обязательствам",
+        ["Лицо", "Платёж", "Начисление", "Месяц основания", "Срок"] + columns,
+        [
+            [
+                i["person"],
+                funds[i["fund"]],
+                i["period"],
+                i["month"],
+                i["deadline"],
+                *position(i),
+            ]
+            for i in ledger["items"]
+        ],
+    )
+    if ledger["pending"]:
+        block(
+            "До выплаты дохода",
+            ["Лицо", "Начисление", "Вид", "Сумма"],
+            [
+                [p["person"], p["period"], funds[k], amount(v)]
+                for p in ledger["pending"]
+                for k, v in p["amounts"].items()
+            ],
+        )
+    block(
+        "Периоды начисления пени",
+        [
+            "Лицо",
+            "Вид",
+            "Начисление",
+            "С",
+            "По",
+            "Дней",
+            "База",
+            "Ставка, %",
+            "Множитель",
+        ],
+        [
+            [
+                i["person"],
+                funds[i["fund"]],
+                i["period"],
+                s["first"],
+                s["last"],
+                s["days"],
+                amount(s["principal"]),
+                amount(s["rateBP"]),
+                amount(s["multiplierBP"] // 100),
+            ]
+            for i in ledger["items"]
+            for s in i["segments"]
+        ],
+    )
+
+
+def fund_page(result, data):
+    from funds import summary
+
+    parts = [
+        '<!doctype html><html lang="ru"><meta charset="utf-8"><title>Бюджет и фонды</title>',
+        "<style>body{margin:3vw;font:15px system-ui;color:#15364b}th{background:#184764;color:white}div{overflow:auto}td,th{padding:.6em;text-align:right;white-space:nowrap}</style>",
+        f"<h1>Обязательства на {data['asOf']} · тенге</h1>",
+    ]
+
+    def block(title, header, records):
+        parts.extend([f"<h2>{title}</h2>", table(header, records)])
+
+    if "extension" in data:
+        parts.append("<aside>Ставки из внешнего документа требуют проверки.</aside>")
+    fund_sections(dict(pending=[], **summary(result["items"])), block)
+    return "".join(parts) + "</html>"

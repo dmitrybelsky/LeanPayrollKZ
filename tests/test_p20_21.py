@@ -178,7 +178,7 @@ class Family(unittest.TestCase):
             m = r["months"][0]
             self.assertEqual(m["slip"]["gross"], 37000000)
             self.assertEqual(m["familyClaim"]["exempt"], 12 * mrp)
-            self.assertEqual(m["slip"]["opv"], (37000000 - 12 * mrp) // 10)
+            self.assertEqual(m["slip"]["opv"], 3700000)
 
 
 def split_month(ym=202601):

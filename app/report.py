@@ -438,6 +438,10 @@ def main():
     slip = json.loads(result.stdout)
     if "error" in slip:
         sys.exit(json.dumps(slip, ensure_ascii=False))
+    if data.get("mode") == "funds":
+        from cash_report import fund_page
+        print(fund_page(slip, data))
+        return
     renderer = {"leaveBook":benefit_page, "family":benefit_page, "taxes": taxes_page, "advance": advance_page, "calendar": calendar_page, "period": period_page, "benefits": benefit_page, "close": benefit_page}.get(data.get("mode"), render)
     print(renderer(slip, data))
 

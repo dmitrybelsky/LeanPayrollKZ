@@ -253,6 +253,7 @@ def addServices (r : Rules) (s : Slip) (c : Coverage) (x : Services) :
   return (slip, ⟨x.fee,opv,vosms,so,wageBase,feeBase,ceiling,gap,method,sharedBase,soBase,shared,separate,basic,taxable,ipn⟩)
 
 structure Expense where
+  direct? : Option Bool
   id : String
   date : Nat
   kind : String
@@ -276,20 +277,28 @@ def expenseLines (ym mrp : Nat) (xs : List Expense) : Except String (List Expens
         x.date/100 != ym || !validDate x.date then throw "invalidExpense"
     let trip := ["domestic","abroad"].contains x.kind
     let field := x.kind == "field"
+    let relocation := x.kind == "relocationRent"
+    let allowance := ["rotationMeal","trainingDomestic","trainingAbroad"].contains x.kind
     let agreed := x.kind == "itinerant" || (field && ym ≥ 202601)
-    if x.firstDay?.isSome != trip || x.limit?.isSome != agreed ||
+    if x.firstDay?.isSome != (trip || relocation) || x.limit?.isSome != agreed ||
         (agreed && x.limit?.getD 0 == 0) then throw "invalidExpense"
-    if trip || field then
+    if trip || field || allowance then
       if daily.contains x.date then throw "duplicateDay"
       daily := x.date :: daily
-    let cap ← if trip then do
+    let cap ← if relocation then do
+        let start := x.firstDay?.getD 0
+        if !civil start || start > x.date then throw "invalidRelocation"
+        pure (if serialDay x.date - serialDay start < 30 then x.amount else 0)
+      else if allowance then pure ((if x.kind == "trainingAbroad" then 8 else 6)*mrp)
+      else if trip then do
         let some start := x.firstDay? | throw "invalidTrip"
         if !civil start || start > x.date then throw "invalidTrip"
         pure (if serialDay x.date - serialDay start ≥ 40 then 0
               else (if x.kind == "domestic" then 6 else 8)*mrp)
       else if field then pure (if agreed then min (6*mrp) (x.limit?.getD 0) else 2*mrp)
       else if agreed then pure (x.limit?.getD 0)
-      else if ["fare","lodging","visa"].contains x.kind then pure x.amount
+      else if ["fare","lodging","visa","relocationFare","relocationFreight","rotationHousing",
+               "commute","ppe","uniform","tuition","trainingFare","occupationalBenefit"].contains x.kind then pure x.amount
       else throw "invalidExpense"
     let excluded := min x.amount cap
     parts := ⟨x.id,excluded,x.amount - excluded⟩ :: parts

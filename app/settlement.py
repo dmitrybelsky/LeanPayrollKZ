@@ -13,6 +13,7 @@ from cash_report import page
 from fno import build_form
 from form_control import cells, compare, reconcile, template
 from register import payroll, summary
+from funds import fund_report, sync_ipn
 from replay import decode
 from zup import MONEY, identifier
 
@@ -93,7 +94,7 @@ def revised(reg, corrections):
 def settle(data, *, exact_ep=False):
     require(
         isinstance(data, dict)
-        and set(data) - {"forms"} == {"register", "asOf", "opening", "events", "corrections"},
+        and set(data) - {"forms","funds"} == {"register", "asOf", "opening", "events", "corrections"},
         "invalidRequest",
     )
     day(data["asOf"])
@@ -110,6 +111,20 @@ def settle(data, *, exact_ep=False):
         organization=reg["organization"],
     )
     require(isinstance(data.get("forms", []), list), "invalidForms")
+    if "funds" in data:
+        f = fund_report(data["funds"], reg, rows, events, data["asOf"], seen, versions)
+        r["funds"] = f
+        sync_ipn(r)
+        if f["restatements"]:
+            r["warnings"].append("fundRevisionReview")
+        if any(i["fund"] == "ep" and i["penalty"] for i in f["items"]):
+            r["warnings"].append("singlePenaltyReview")
+        if any(i["overpaid"] or i["penaltyCredit"] for i in f["items"]):
+            r["warnings"].append("fundCredit")
+        if "extension" in f:
+            r["warnings"].append("externalRatesReview")
+        if any(i["overdue"] or i["penaltyDebt"] for i in f["items"]):
+            r["warnings"].append("fundArrears")
     r["forms"] = [
         build_form(f, data["asOf"], reg, rows, data["opening"], events, exact_ep=exact_ep)
         for f in data.get("forms", [])

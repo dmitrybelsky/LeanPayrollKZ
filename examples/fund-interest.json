@@ -1,0 +1,21 @@
+{
+  "mode": "funds",
+  "asOf": 20260228,
+  "items": [
+    {
+      "person": "A",
+      "fund": "sn",
+      "period": 202601,
+      "month": 202601,
+      "amount": 14600000,
+      "events": [
+        {
+          "id": "P1",
+          "kind": "pay",
+          "date": 20260227,
+          "amount": 7300000
+        }
+      ]
+    }
+  ]
+}

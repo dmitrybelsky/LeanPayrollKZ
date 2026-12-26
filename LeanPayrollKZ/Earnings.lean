@@ -133,7 +133,8 @@ def priceEarnings (ym : Nat) (prior : AidUsed) (medicalUsed : Nat)
         if included && date < 20260608 then pure 0
         else if agreed == 0 then throw "invalidEarning" else pure agreed
       | "aral" | "semey" => environmentalPay x plain r.mrp
-      | "inKind" | "employerPaid" | "birthAid" | "medicalAid" | "funeral" => do
+      | "salary" | "night" | "holiday" | "overtime" | "vacation" | "unusedLeave" | "sick"
+      | "average" | "rotationTravel" | "severance" | "hubCitizen" | "inKind" | "employerPaid" | "birthAid" | "medicalAid" | "funeral" => do
         if x != {plain with amount? := x.amount?} then throw "invalidEarning"
         pure (x.amount?.getD 0)
       | "piece" => do
@@ -150,7 +151,7 @@ def priceEarnings (ym : Nat) (prior : AidUsed) (medicalUsed : Nat)
       | _ => throw "invalidEarning"
     if amount == 0 && !["worker","substitute"].contains x.kind then throw "invalidEarning"
     if x.kind == "inKind" || x.kind == "employerPaid" then noncash := noncash + amount
-    let mut relief := 0
+    let mut relief := if x.kind == "hubCitizen" then amount else 0
     if x.kind == "aral" || x.kind == "semey" then
       if healthOnly != 0 then throw "zoneReview"
       healthOnly := amount

@@ -1,3 +1,4 @@
+import LeanPayrollKZ.Funds
 import LeanPayrollKZ.Family
 import LeanPayrollKZ.LeaveBook
 import LeanPayrollKZ.Balances
