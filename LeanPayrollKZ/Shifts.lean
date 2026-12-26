@@ -34,6 +34,31 @@ structure OvertimeApproval where
   premium : Nat
   deriving FromJson, ToJson, BEq
 
+structure RotationBlock where
+  first : Nat
+  last : Nat
+  kind : String
+  consent? : Option String := none
+  agreement? : Option String := none
+  act? : Option String := none
+  deriving FromJson, ToJson
+
+structure Journey where
+  date : Nat
+  start : Nat
+  stop : Nat
+  deriving FromJson, ToJson
+
+structure Rotation where
+  document : String
+  basis : String
+  eligible : Bool
+  blocks : List RotationBlock
+  travel : List Journey
+  plan : List Shift
+  absences : List Nat
+  deriving FromJson, ToJson
+
 structure Period where
   mode : String
   first : Nat
@@ -52,6 +77,7 @@ structure Period where
   disputes : List String
   months : List MonthTerms
   shifts : List Shift
+  rotation? : Option Rotation := none
   overtimeApproval? : Option OvertimeApproval := none
   deriving FromJson, ToJson
 
@@ -136,5 +162,100 @@ def totals (pieces : List Piece) : Totals :=
       holiday := t.holiday + (if x.holiday then duration else 0)
       special := t.special + (if special then duration else 0)
       overlap := t.overlap + (if special then x.night else 0) }) {}
+
+private def hasRotationDocument (s : Option String) : Bool := !(s.getD "").trim.isEmpty
+
+-- The accounting window and the time physically on site are distinct.
+private def blockChecks (p : Period) (r : Rotation) : Except String (List String) := do
+  if p.schedule != "roster" || r.document.trim.isEmpty || r.blocks.isEmpty ||
+     !["project","quarter"].contains r.basis then throw "invalidRotation"
+  -- Count three calendar months from the start, with inclusive end.
+  let m := p.first / 100 % 100 - 1 + 3
+  let y := p.first / 10000 + m / 12
+  let days := ((monthLengths y).take (m % 12)).sum
+  let boundary := ordinal (y*10000+101) + days +
+    min (p.first%100 - 1) ((monthLengths y)[m%12]?.getD 0)
+  if r.basis == "quarter" && ordinal p.last + 1 < boundary then throw "shortRotationPeriod"
+  let mut flags := if r.eligible then [] else ["rotationEligibilityReview"]
+  let mut last := none
+  for b in r.blocks do
+    if !validDate b.first || !validDate b.last || b.first > b.last ||
+        b.last < p.first || b.first > p.last || last.any (fun x => ordinal b.first ≤ x+1) then
+      throw "invalidRotationBlock"
+    last := some (ordinal b.last)
+    let n := ordinal b.last + 1 - ordinal b.first
+    if b.kind == "sea" then
+      if n > 120 || (n > 15 && !hasRotationDocument b.consent?) then flags := "seaConsentReview" :: flags
+    else if b.kind == "emergency" then
+      if !hasRotationDocument b.act? then throw "missingEmergencyAct"
+      flags := "emergencyReview" :: flags
+    else
+      if b.kind == "replacement" then
+        if !hasRotationDocument b.agreement? then throw "missingReplacementAgreement"
+        flags := "replacementRestReview" :: flags
+      else if b.kind != "ordinary" then throw "invalidRotationBlock"
+      if n > 30 || (n > 15 && !(hasRotationDocument b.agreement? && hasRotationDocument b.consent?)) then
+        flags := "rotationExtensionReview" :: flags
+  return flags.eraseDups
+
+private def needsMeal (s : Shift) : Bool :=
+  let paid := s.stop - s.start - (s.breaks.map (fun (a,b) => b-a)).sum + s.rollbackMinutes?.getD 0
+  let required := if paid > 480 then 60 else 30
+  !s.breaks.any (fun (a,b) => s.start < a && b < s.stop && b-a ≥ required)
+
+-- A screening signal only. A touched calendar date need not mean a
+-- whole day of work, especially with overnight shifts.
+private def sevenWorkedDates (pieces : List Piece) : Bool := Id.run do
+  let mut previous := none
+  let mut length := 0
+  for x in pieces do
+    let day := ordinal x.date
+    if previous != some day then
+      length := if previous.any (fun d => d+1 == day) then length+1 else 1
+      if length ≥ 7 then return true
+      previous := some day
+  return false
+
+def checkRotation (p : Period) (r : Rotation) (pieces : List Piece) (norm : Nat) :
+    Except String (Json × List String) := do
+  let mut flags ← blockChecks p r
+  if r.plan.isEmpty then throw "missingRotationPlan"
+  let (plan, short) ← splitShifts {p with shifts := r.plan}
+  let all := p.shifts ++ r.plan
+  for s in all do
+    let endDay := ordinal s.date + (s.stop-1)/1440
+    if !r.blocks.any (fun b => b.first ≤ s.date && endDay ≤ ordinal b.last) then
+      throw "outsideRotation"
+  if sevenWorkedDates plan || sevenWorkedDates pieces then flags := "weeklyRestReview" :: flags
+  if short then flags := "planRestReview" :: flags
+  if all.any needsMeal then flags := "rotationMealReview" :: flags
+  let mut previous := 0
+  for j in r.travel do
+    if !validDate j.date || j.date < p.first || j.date > p.untilDate ||
+        j.start ≥ j.stop || j.stop > 1440 then throw "invalidTravel"
+    let a := ordinal j.date * 1440 + j.start
+    let b := ordinal j.date * 1440 + j.stop
+    if a < previous || all.any (fun s =>
+        let base := ordinal s.date * 1440
+        base+s.start < b && a < base+s.stop) then throw "travelOverlap"
+    previous := b
+  if r.absences.eraseDups != r.absences ||
+      r.absences.any (fun d => !validDate d || d < p.first || d > p.untilDate) ||
+      pieces.any (fun x => r.absences.contains x.date) then throw "invalidRotationAbsence"
+  let missed := plan.filter fun x => r.absences.contains x.date
+  for m in p.months do
+    if (totals (missed.filter (fun x => x.date/100 == m.month))).actual != m.relief then
+      throw "rotationReliefMismatch"
+  let coordinates := fun (x : Piece) => (x.date,x.start,x.stop)
+  let expected := plan.filter (fun x => !r.absences.contains x.date)
+  if expected.map coordinates != pieces.map coordinates then
+    flags := "rotationDeviation" :: flags
+  let planned := (totals plan).actual
+  let relief := (totals missed).actual
+  if planned > norm + relief && p.termination == 0 then flags := "rotationPlanExcess" :: flags
+  if plan.any (fun x => p.offDays.contains x.date) then flags := "rotationOffPlan" :: flags
+  let body := Json.mkObj [("document",toJson r.document), ("planned",toJson planned),
+      ("missed",toJson relief), ("travel",toJson (r.travel.map (fun j => j.stop - j.start)).sum)]
+  return (body,flags)
 
 end Payroll

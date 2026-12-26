@@ -17,3 +17,4 @@ runs/
 *.zip
 *.csv
 !examples/payroll.csv
+!examples/zup-t13.csv

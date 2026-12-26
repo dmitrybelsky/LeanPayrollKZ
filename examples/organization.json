@@ -1,0 +1,1097 @@
+{
+  "organization": "KZ",
+  "employees": [
+    {
+      "person": "A",
+      "department": "D",
+      "contract": "CA",
+      "ledger": {
+        "mode": "taxes",
+        "birthYear": 1990,
+        "opening": {
+          "tax": 0,
+          "taxable": 0,
+          "basic": 0,
+          "unused": 0
+        },
+        "months": [
+          {
+            "month": 202601,
+            "gross": 30000000,
+            "regime": "company",
+            "status": "ordinary",
+            "basic": false,
+            "employmentChange": false
+          },
+          {
+            "month": 202602,
+            "gross": 30000000,
+            "regime": "company",
+            "status": "ordinary",
+            "basic": false,
+            "employmentChange": false
+          },
+          {
+            "month": 202603,
+            "gross": 30000000,
+            "regime": "company",
+            "status": "ordinary",
+            "basic": false,
+            "employmentChange": false
+          }
+        ]
+      }
+    },
+    {
+      "person": "B",
+      "department": "D",
+      "contract": "CB",
+      "ledger": {
+        "mode": "taxes",
+        "birthYear": 1990,
+        "opening": {
+          "tax": 0,
+          "taxable": 0,
+          "basic": 0,
+          "unused": 0
+        },
+        "months": [
+          {
+            "month": 202601,
+            "gross": 40000000,
+            "regime": "company",
+            "status": "ordinary",
+            "basic": false,
+            "employmentChange": false
+          },
+          {
+            "month": 202602,
+            "gross": 40000000,
+            "regime": "company",
+            "status": "ordinary",
+            "basic": false,
+            "employmentChange": false
+          },
+          {
+            "month": 202603,
+            "gross": 40000000,
+            "regime": "company",
+            "status": "ordinary",
+            "basic": false,
+            "employmentChange": false
+          }
+        ]
+      }
+    },
+    {
+      "person": "C",
+      "department": "Вахта",
+      "contract": "CC",
+      "ledger": {
+        "mode": "taxes",
+        "birthYear": 1990,
+        "opening": {
+          "tax": 0,
+          "taxable": 0,
+          "basic": 0,
+          "unused": 0
+        },
+        "months": [
+          {
+            "month": 202601,
+            "regime": "company",
+            "status": "ordinary",
+            "basic": false,
+            "employmentChange": false
+          },
+          {
+            "month": 202602,
+            "regime": "company",
+            "status": "ordinary",
+            "basic": false,
+            "employmentChange": false
+          },
+          {
+            "month": 202603,
+            "regime": "company",
+            "status": "ordinary",
+            "basic": false,
+            "employmentChange": false
+          }
+        ],
+        "source": {
+          "mode": "period",
+          "first": 20260101,
+          "last": 20260331,
+          "termination": 0,
+          "week": 5,
+          "hours": 40,
+          "schedule": "roster",
+          "offDays": [
+            20260108,
+            20260115,
+            20260208,
+            20260215,
+            20260308,
+            20260315
+          ],
+          "confirmed": true,
+          "close": true,
+          "priorOvertime": 0,
+          "birthYear": 1990,
+          "profile": "ordinary-resident",
+          "disputes": [],
+          "opening": {
+            "tax": 0,
+            "taxable": 0,
+            "basic": 0,
+            "unused": 0
+          },
+          "shifts": [
+            {
+              "date": 20260102,
+              "start": 480,
+              "stop": 1200,
+              "breaks": [
+                [
+                  720,
+                  780
+                ]
+              ]
+            },
+            {
+              "date": 20260103,
+              "start": 480,
+              "stop": 1200,
+              "breaks": [
+                [
+                  720,
+                  780
+                ]
+              ]
+            },
+            {
+              "date": 20260104,
+              "start": 480,
+              "stop": 1200,
+              "breaks": [
+                [
+                  720,
+                  780
+                ]
+              ]
+            },
+            {
+              "date": 20260105,
+              "start": 480,
+              "stop": 1200,
+              "breaks": [
+                [
+                  720,
+                  780
+                ]
+              ]
+            },
+            {
+              "date": 20260106,
+              "start": 480,
+              "stop": 1200,
+              "breaks": [
+                [
+                  720,
+                  780
+                ]
+              ]
+            },
+            {
+              "date": 20260107,
+              "start": 480,
+              "stop": 1200,
+              "breaks": [
+                [
+                  720,
+                  780
+                ]
+              ]
+            },
+            {
+              "date": 20260109,
+              "start": 480,
+              "stop": 1200,
+              "breaks": [
+                [
+                  720,
+                  780
+                ]
+              ]
+            },
+            {
+              "date": 20260110,
+              "start": 480,
+              "stop": 1200,
+              "breaks": [
+                [
+                  720,
+                  780
+                ]
+              ]
+            },
+            {
+              "date": 20260111,
+              "start": 480,
+              "stop": 1200,
+              "breaks": [
+                [
+                  720,
+                  780
+                ]
+              ]
+            },
+            {
+              "date": 20260112,
+              "start": 480,
+              "stop": 1200,
+              "breaks": [
+                [
+                  720,
+                  780
+                ]
+              ]
+            },
+            {
+              "date": 20260113,
+              "start": 480,
+              "stop": 1200,
+              "breaks": [
+                [
+                  720,
+                  780
+                ]
+              ]
+            },
+            {
+              "date": 20260114,
+              "start": 480,
+              "stop": 1200,
+              "breaks": [
+                [
+                  720,
+                  780
+                ]
+              ]
+            },
+            {
+              "date": 20260116,
+              "start": 480,
+              "stop": 1200,
+              "breaks": [
+                [
+                  720,
+                  780
+                ]
+              ]
+            },
+            {
+              "date": 20260202,
+              "start": 480,
+              "stop": 1200,
+              "breaks": [
+                [
+                  720,
+                  780
+                ]
+              ]
+            },
+            {
+              "date": 20260203,
+              "start": 480,
+              "stop": 1200,
+              "breaks": [
+                [
+                  720,
+                  780
+                ]
+              ]
+            },
+            {
+              "date": 20260204,
+              "start": 480,
+              "stop": 1200,
+              "breaks": [
+                [
+                  720,
+                  780
+                ]
+              ]
+            },
+            {
+              "date": 20260205,
+              "start": 480,
+              "stop": 1200,
+              "breaks": [
+                [
+                  720,
+                  780
+                ]
+              ]
+            },
+            {
+              "date": 20260206,
+              "start": 480,
+              "stop": 1200,
+              "breaks": [
+                [
+                  720,
+                  780
+                ]
+              ]
+            },
+            {
+              "date": 20260207,
+              "start": 480,
+              "stop": 1200,
+              "breaks": [
+                [
+                  720,
+                  780
+                ]
+              ]
+            },
+            {
+              "date": 20260209,
+              "start": 480,
+              "stop": 1200,
+              "breaks": [
+                [
+                  720,
+                  780
+                ]
+              ]
+            },
+            {
+              "date": 20260210,
+              "start": 480,
+              "stop": 1200,
+              "breaks": [
+                [
+                  720,
+                  780
+                ]
+              ]
+            },
+            {
+              "date": 20260211,
+              "start": 480,
+              "stop": 1200,
+              "breaks": [
+                [
+                  720,
+                  780
+                ]
+              ]
+            },
+            {
+              "date": 20260212,
+              "start": 480,
+              "stop": 1200,
+              "breaks": [
+                [
+                  720,
+                  780
+                ]
+              ]
+            },
+            {
+              "date": 20260213,
+              "start": 480,
+              "stop": 1200,
+              "breaks": [
+                [
+                  720,
+                  780
+                ]
+              ]
+            },
+            {
+              "date": 20260214,
+              "start": 480,
+              "stop": 1200,
+              "breaks": [
+                [
+                  720,
+                  780
+                ]
+              ]
+            },
+            {
+              "date": 20260216,
+              "start": 480,
+              "stop": 1200,
+              "breaks": [
+                [
+                  720,
+                  780
+                ]
+              ]
+            },
+            {
+              "date": 20260302,
+              "start": 480,
+              "stop": 1200,
+              "breaks": [
+                [
+                  720,
+                  780
+                ]
+              ]
+            },
+            {
+              "date": 20260303,
+              "start": 480,
+              "stop": 1200,
+              "breaks": [
+                [
+                  720,
+                  780
+                ]
+              ]
+            },
+            {
+              "date": 20260304,
+              "start": 480,
+              "stop": 1200,
+              "breaks": [
+                [
+                  720,
+                  780
+                ]
+              ]
+            },
+            {
+              "date": 20260305,
+              "start": 480,
+              "stop": 1200,
+              "breaks": [
+                [
+                  720,
+                  780
+                ]
+              ]
+            },
+            {
+              "date": 20260306,
+              "start": 480,
+              "stop": 1200,
+              "breaks": [
+                [
+                  720,
+                  780
+                ]
+              ]
+            },
+            {
+              "date": 20260307,
+              "start": 480,
+              "stop": 1200,
+              "breaks": [
+                [
+                  720,
+                  780
+                ]
+              ]
+            },
+            {
+              "date": 20260309,
+              "start": 480,
+              "stop": 1200,
+              "breaks": [
+                [
+                  720,
+                  780
+                ]
+              ]
+            },
+            {
+              "date": 20260310,
+              "start": 480,
+              "stop": 1200,
+              "breaks": [
+                [
+                  720,
+                  780
+                ]
+              ]
+            },
+            {
+              "date": 20260311,
+              "start": 480,
+              "stop": 1200,
+              "breaks": [
+                [
+                  720,
+                  780
+                ]
+              ]
+            },
+            {
+              "date": 20260312,
+              "start": 480,
+              "stop": 1200,
+              "breaks": [
+                [
+                  720,
+                  780
+                ]
+              ]
+            },
+            {
+              "date": 20260313,
+              "start": 480,
+              "stop": 1200,
+              "breaks": [
+                [
+                  720,
+                  780
+                ]
+              ]
+            },
+            {
+              "date": 20260314,
+              "start": 480,
+              "stop": 1200,
+              "breaks": [
+                [
+                  720,
+                  780
+                ]
+              ]
+            },
+            {
+              "date": 20260316,
+              "start": 480,
+              "stop": 1200,
+              "breaks": [
+                [
+                  720,
+                  780
+                ]
+              ]
+            }
+          ],
+          "months": [
+            {
+              "month": 202601,
+              "version": "kz-2026-v2",
+              "salary": 30400000,
+              "deduction": "no",
+              "adjustment": 0,
+              "relief": 0
+            },
+            {
+              "month": 202602,
+              "version": "kz-2026-v2",
+              "salary": 30400000,
+              "deduction": "no",
+              "adjustment": 0,
+              "relief": 0
+            },
+            {
+              "month": 202603,
+              "version": "kz-2026-v2",
+              "salary": 30400000,
+              "deduction": "no",
+              "adjustment": 0,
+              "relief": 0
+            }
+          ],
+          "rotation": {
+            "document": "G-1",
+            "basis": "quarter",
+            "eligible": true,
+            "blocks": [
+              {
+                "kind": "ordinary",
+                "first": 20260102,
+                "last": 20260116
+              },
+              {
+                "kind": "ordinary",
+                "first": 20260202,
+                "last": 20260216
+              },
+              {
+                "kind": "ordinary",
+                "first": 20260302,
+                "last": 20260316
+              }
+            ],
+            "travel": [
+              {
+                "date": 20260101,
+                "start": 480,
+                "stop": 780
+              },
+              {
+                "date": 20260117,
+                "start": 480,
+                "stop": 780
+              },
+              {
+                "date": 20260201,
+                "start": 480,
+                "stop": 780
+              },
+              {
+                "date": 20260217,
+                "start": 480,
+                "stop": 780
+              },
+              {
+                "date": 20260301,
+                "start": 480,
+                "stop": 780
+              },
+              {
+                "date": 20260317,
+                "start": 480,
+                "stop": 780
+              }
+            ],
+            "plan": [
+              {
+                "date": 20260102,
+                "start": 480,
+                "stop": 1200,
+                "breaks": [
+                  [
+                    720,
+                    780
+                  ]
+                ]
+              },
+              {
+                "date": 20260103,
+                "start": 480,
+                "stop": 1200,
+                "breaks": [
+                  [
+                    720,
+                    780
+                  ]
+                ]
+              },
+              {
+                "date": 20260104,
+                "start": 480,
+                "stop": 1200,
+                "breaks": [
+                  [
+                    720,
+                    780
+                  ]
+                ]
+              },
+              {
+                "date": 20260105,
+                "start": 480,
+                "stop": 1200,
+                "breaks": [
+                  [
+                    720,
+                    780
+                  ]
+                ]
+              },
+              {
+                "date": 20260106,
+                "start": 480,
+                "stop": 1200,
+                "breaks": [
+                  [
+                    720,
+                    780
+                  ]
+                ]
+              },
+              {
+                "date": 20260107,
+                "start": 480,
+                "stop": 1200,
+                "breaks": [
+                  [
+                    720,
+                    780
+                  ]
+                ]
+              },
+              {
+                "date": 20260109,
+                "start": 480,
+                "stop": 1200,
+                "breaks": [
+                  [
+                    720,
+                    780
+                  ]
+                ]
+              },
+              {
+                "date": 20260110,
+                "start": 480,
+                "stop": 1200,
+                "breaks": [
+                  [
+                    720,
+                    780
+                  ]
+                ]
+              },
+              {
+                "date": 20260111,
+                "start": 480,
+                "stop": 1200,
+                "breaks": [
+                  [
+                    720,
+                    780
+                  ]
+                ]
+              },
+              {
+                "date": 20260112,
+                "start": 480,
+                "stop": 1200,
+                "breaks": [
+                  [
+                    720,
+                    780
+                  ]
+                ]
+              },
+              {
+                "date": 20260113,
+                "start": 480,
+                "stop": 1200,
+                "breaks": [
+                  [
+                    720,
+                    780
+                  ]
+                ]
+              },
+              {
+                "date": 20260114,
+                "start": 480,
+                "stop": 1200,
+                "breaks": [
+                  [
+                    720,
+                    780
+                  ]
+                ]
+              },
+              {
+                "date": 20260116,
+                "start": 480,
+                "stop": 1200,
+                "breaks": [
+                  [
+                    720,
+                    780
+                  ]
+                ]
+              },
+              {
+                "date": 20260202,
+                "start": 480,
+                "stop": 1200,
+                "breaks": [
+                  [
+                    720,
+                    780
+                  ]
+                ]
+              },
+              {
+                "date": 20260203,
+                "start": 480,
+                "stop": 1200,
+                "breaks": [
+                  [
+                    720,
+                    780
+                  ]
+                ]
+              },
+              {
+                "date": 20260204,
+                "start": 480,
+                "stop": 1200,
+                "breaks": [
+                  [
+                    720,
+                    780
+                  ]
+                ]
+              },
+              {
+                "date": 20260205,
+                "start": 480,
+                "stop": 1200,
+                "breaks": [
+                  [
+                    720,
+                    780
+                  ]
+                ]
+              },
+              {
+                "date": 20260206,
+                "start": 480,
+                "stop": 1200,
+                "breaks": [
+                  [
+                    720,
+                    780
+                  ]
+                ]
+              },
+              {
+                "date": 20260207,
+                "start": 480,
+                "stop": 1200,
+                "breaks": [
+                  [
+                    720,
+                    780
+                  ]
+                ]
+              },
+              {
+                "date": 20260209,
+                "start": 480,
+                "stop": 1200,
+                "breaks": [
+                  [
+                    720,
+                    780
+                  ]
+                ]
+              },
+              {
+                "date": 20260210,
+                "start": 480,
+                "stop": 1200,
+                "breaks": [
+                  [
+                    720,
+                    780
+                  ]
+                ]
+              },
+              {
+                "date": 20260211,
+                "start": 480,
+                "stop": 1200,
+                "breaks": [
+                  [
+                    720,
+                    780
+                  ]
+                ]
+              },
+              {
+                "date": 20260212,
+                "start": 480,
+                "stop": 1200,
+                "breaks": [
+                  [
+                    720,
+                    780
+                  ]
+                ]
+              },
+              {
+                "date": 20260213,
+                "start": 480,
+                "stop": 1200,
+                "breaks": [
+                  [
+                    720,
+                    780
+                  ]
+                ]
+              },
+              {
+                "date": 20260214,
+                "start": 480,
+                "stop": 1200,
+                "breaks": [
+                  [
+                    720,
+                    780
+                  ]
+                ]
+              },
+              {
+                "date": 20260216,
+                "start": 480,
+                "stop": 1200,
+                "breaks": [
+                  [
+                    720,
+                    780
+                  ]
+                ]
+              },
+              {
+                "date": 20260302,
+                "start": 480,
+                "stop": 1200,
+                "breaks": [
+                  [
+                    720,
+                    780
+                  ]
+                ]
+              },
+              {
+                "date": 20260303,
+                "start": 480,
+                "stop": 1200,
+                "breaks": [
+                  [
+                    720,
+                    780
+                  ]
+                ]
+              },
+              {
+                "date": 20260304,
+                "start": 480,
+                "stop": 1200,
+                "breaks": [
+                  [
+                    720,
+                    780
+                  ]
+                ]
+              },
+              {
+                "date": 20260305,
+                "start": 480,
+                "stop": 1200,
+                "breaks": [
+                  [
+                    720,
+                    780
+                  ]
+                ]
+              },
+              {
+                "date": 20260306,
+                "start": 480,
+                "stop": 1200,
+                "breaks": [
+                  [
+                    720,
+                    780
+                  ]
+                ]
+              },
+              {
+                "date": 20260307,
+                "start": 480,
+                "stop": 1200,
+                "breaks": [
+                  [
+                    720,
+                    780
+                  ]
+                ]
+              },
+              {
+                "date": 20260309,
+                "start": 480,
+                "stop": 1200,
+                "breaks": [
+                  [
+                    720,
+                    780
+                  ]
+                ]
+              },
+              {
+                "date": 20260310,
+                "start": 480,
+                "stop": 1200,
+                "breaks": [
+                  [
+                    720,
+                    780
+                  ]
+                ]
+              },
+              {
+                "date": 20260311,
+                "start": 480,
+                "stop": 1200,
+                "breaks": [
+                  [
+                    720,
+                    780
+                  ]
+                ]
+              },
+              {
+                "date": 20260312,
+                "start": 480,
+                "stop": 1200,
+                "breaks": [
+                  [
+                    720,
+                    780
+                  ]
+                ]
+              },
+              {
+                "date": 20260313,
+                "start": 480,
+                "stop": 1200,
+                "breaks": [
+                  [
+                    720,
+                    780
+                  ]
+                ]
+              },
+              {
+                "date": 20260314,
+                "start": 480,
+                "stop": 1200,
+                "breaks": [
+                  [
+                    720,
+                    780
+                  ]
+                ]
+              },
+              {
+                "date": 20260316,
+                "start": 480,
+                "stop": 1200,
+                "breaks": [
+                  [
+                    720,
+                    780
+                  ]
+                ]
+              }
+            ],
+            "absences": []
+          }
+        }
+      }
+    }
+  ]
+}

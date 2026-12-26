@@ -144,6 +144,10 @@ def period_page(result, data):
     extra = "ещё не определены" if result["overtime"] is None else duration(result["overtime"])
     intro = f"""<h1>Суммированный учёт · {status}</h1>
 <p>Норма {duration(result['norm'])}, явка {duration(result['actual'])}, сверхурочные {extra}.</p>"""
+    if "rotation" in result:
+        r = result["rotation"]
+        intro += (f"<p>Вахта · график {html.escape(r['document'])} · план {duration(r['planned'])}"
+                  f" · пропущено {duration(r['missed'])} · путь отдельно {duration(r['travel'])}.</p>")
     intro += transition_section(result)
     if warnings:
         intro += f"<p><strong>Требуется проверка · {html.escape(warnings)}</strong></p>"

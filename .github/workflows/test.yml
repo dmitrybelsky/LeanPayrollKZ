@@ -14,4 +14,5 @@ jobs:
         with:
           auto-config: "false"
           build: "true"
+      - run: python3 -m pip install -r requirements-zup.txt
       - run: make test

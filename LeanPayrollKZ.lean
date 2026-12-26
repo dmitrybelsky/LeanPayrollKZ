@@ -45,6 +45,7 @@ structure PeriodResult extends Totals where
   transition? : Option Transition
   months : List MonthResult
   pieces : List Piece
+  rotation? : Option Json := none
   deriving ToJson
 
 -- Half-minute weights: ordinary 2, night or special 3, both 6.
@@ -141,7 +142,12 @@ def calculatePeriod (p : Period) : Except String PeriodResult := do
         norms.sum, t.special - excluded, excluded, extra, premium⟩
     if !(early || disputed) || saved.document.isEmpty || saved != expected then
       throw "invalidTransitionApproval"
-  return { toTotals := t, norm := norms.sum, closed,
+  let mut rotation? := none
+  if let some r := p.rotation? then
+    let (summary,flags) ← checkRotation p r pieces norms.sum
+    rotation? := some summary
+    warnings := flags ++ warnings
+  return { toTotals := t, norm := norms.sum, rotation?, closed,
            overtime := if closed then some extra else none,
            warnings, approval?, transition?, months := months.reverse, pieces }
 
@@ -165,6 +171,18 @@ structure TimeSummary where
   transition? : Option Transition
   months : List Json
   deriving ToJson
+
+-- Preserve the time evidence through the final tax calculation, without
+-- presenting intermediate gross or ordinary-profile taxes a second time.
+def monthEvidence (p : Period) (time : PeriodResult) (m : MonthResult) : Json :=
+  let journey := p.rotation?.map fun r =>
+    ((r.travel.filter (fun j => j.date/100 == m.month)).map (fun j => j.stop-j.start)).sum
+  Json.mkObj [("month",toJson m.month), ("scheduled_minutes",toJson m.norm),
+    ("worked_minutes",toJson m.actual), ("special",toJson m.special),
+    ("night",toJson m.night), ("holiday",toJson m.holiday), ("overlap",toJson m.overlap),
+    ("overtimePremium",toJson m.overtimePremium), ("travel",toJson journey),
+    ("overtime",toJson (if m.month == p.untilDate/100 then time.overtime else none)),
+    ("warnings",toJson time.warnings)]
 
 -- Only gross components from the time engine are added to the final assessment.
 -- Intermediate tax estimates must not be exposed as another payable settlement.
@@ -199,8 +217,7 @@ def closeBenefits (c : Close) : Except String Json := do
   let final := (pay.zip time.months).map fun (item,m) =>
     {item with slip := {item.slip with scheduled_minutes := m.norm, worked_minutes := m.actual}}
   let times := time.months.map fun m =>
-    Json.mkObj [("month",toJson m.month), ("gross",toJson m.slip.gross),
-                ("overtimePremium",toJson m.overtimePremium), ("minutes", toJson m.actual)]
+    ((monthEvidence p time m).setObjVal! "gross" (toJson m.slip.gross)).setObjVal! "minutes" (toJson m.actual)
   let summary : TimeSummary := ⟨time.closed, time.overtime, time.warnings ++ b.reviewFlags, time.approval?, time.transition?, times⟩
   let result := Json.mkObj [("time",toJson summary), ("events",toJson events)]
   return withPayments result summary.warnings (toJson final)
@@ -212,7 +229,7 @@ open Lean
 
 -- Only a closed, re-evaluated source can supply gross. In particular previews
 -- are never accepted and intermediate ordinary-profile tax figures are discarded.
-private def sourcePay (source : Json) (birth : Nat) :
+private def sourcePay (source : Json) (birth : Nat) (preview : Bool) :
     Except String (List (Json × Bool)) := do
   let mode := source.getObjValD "mode"
   let mut hired := 0
@@ -222,15 +239,15 @@ private def sourcePay (source : Json) (birth : Nat) :
     let .ok p := fromJson? (α := Period) source | throw "invalidSource"
     if toJson p != source || p.birthYear != birth then throw "invalidSource"
     let r ← calculatePeriod p
-    if !r.closed || !r.warnings.isEmpty then throw "sourceReview"
+    if !r.closed || (!preview && !r.warnings.isEmpty) then throw "sourceReview"
     termination := p.termination / 100
-    entries := r.months.map toJson
+    entries := r.months.map fun m => (toJson m).setObjVal! "time" (monthEvidence p r m)
   else
     let (result, b) ← if mode == .str "close" then do
         let .ok c := fromJson? (α := Close) source | throw "invalidSource"
         if toJson c != source || c.period.birthYear != birth then throw "invalidSource"
         let r ← closeBenefits c
-        if (r.getObjValD "time").getObjValD "warnings" != .arr #[] then throw "sourceReview"
+        if !preview && (r.getObjValD "time").getObjValD "warnings" != .arr #[] then throw "sourceReview"
         pure (r,c.benefits)
       else do
         let .ok b := fromJson? (α := Benefits) source | throw "invalidSource"
@@ -243,17 +260,21 @@ private def sourcePay (source : Json) (birth : Nat) :
       if let .termination _ date .. := event then termination := date / 100
     let .arr rows := result.getObjValD "settlements" | throw "invalidSource"
     entries := rows.toList
+    if let .arr times := (result.getObjValD "time").getObjValD "months" then
+      if times.size != rows.size then throw "monthMismatch"
+      entries := (entries.zip times.toList).map fun (x,t) => x.setObjVal! "time" t
   return entries.map fun x =>
     let label := (x.getObjValD "slip").getObjValD "period"
     (x, label == .str (periodLabel hired) || label == .str (periodLabel termination))
 
-def runTaxes (input : Json) : Except String Json := do
+def runTaxes (input : Json) (preview := false) : Except String Json := do
   let mut normalized := input
   let mut paid := []
+  let mut evidence := #[]
   if let .ok source := input.getObjVal? "source" then
     let .ok birth := (input.getObjValD "birthYear").getNat? | throw "invalidInput"
     let .arr rows := input.getObjValD "months" | throw "invalidInput"
-    let wages ← sourcePay source birth
+    let wages ← sourcePay source birth preview
     if wages.length != rows.size then throw "monthMismatch"
     let mut funded := #[]
     for (x,(entry,changed)) in rows.toList.zip wages do
@@ -263,9 +284,22 @@ def runTaxes (input : Json) : Except String Json := do
       if (x.getObjVal? "gross").isOk || x.getObjValD "regime" == .str "contract" ||
           x.getObjValD "employmentChange" != .bool changed then throw "sourceConflict"
       funded := funded.push (x.setObjVal! "gross" (slip.getObjValD "gross"))
+      evidence := evidence.push (entry.getObjValD "time")
       paid := ((entry.getObjValD "paid").getNat?.toOption.getD 0) :: paid
     normalized := input.setObjVal! "months" (.arr funded)
   let .ok q := fromJson? (α := TaxLedger) normalized | throw "invalidInput"
   if toJson q != normalized then throw "invalidInput"
-  assessTaxes q paid.reverse
+  let result ← assessTaxes q paid.reverse
+  if evidence.isEmpty then return result
+  let .arr rows := result.getObjValD "months" | throw "invalidSource"
+  let mut enriched := #[]
+  for row in rows, t in evidence do
+    if t == .null then
+      enriched := enriched.push row
+    else
+      if row.getObjValD "month" != t.getObjValD "month" then throw "monthMismatch"
+      let .arr flags := row.getObjValD "warnings" | throw "invalidSource"
+      let .arr more := t.getObjValD "warnings" | throw "invalidSource"
+      enriched := enriched.push <| (row.setObjVal! "time" t).setObjVal! "warnings" (.arr (flags ++ more))
+  return result.setObjVal! "months" (.arr enriched)
 end Payroll

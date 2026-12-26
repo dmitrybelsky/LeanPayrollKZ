@@ -1,0 +1,157 @@
+"""Presentation only. All monetary values arrive as integer tiyn."""
+
+import csv
+import io
+from html import escape
+
+from report import amount
+from zup import HEADER, KEYS, LABELS, MINUTES, MONEY
+
+STATUS = {
+    "calculated": "Без контрольной выгрузки",
+    "matched": "Основные суммы совпали",
+    "different": "Есть расхождения",
+    "partial": "Частичная сверка",
+    "review": "Требуется проверка",
+}
+ERRORS = {"missingZup": "Нет в ЗУП", "missingLean": "Нет в Lean"}
+
+
+def csv_statement(report):
+    stream = io.StringIO(newline="")
+    writer = csv.writer(stream, delimiter=";")
+    writer.writerow(HEADER + list(MONEY.values()) + list(MINUTES.values()) + ["Проверка", "Статус"])
+    for row in report["rows"]:
+        amounts = []
+        for k in MONEY:
+            whole, part = divmod(abs(row[k]), 100)
+            amounts.append(("-" if row[k] < 0 else "") + f"{whole},{part:02}")
+        writer.writerow(
+            [row[k] for k in KEYS]
+            + amounts
+            + [row.get(k) for k in MINUTES]
+            + [", ".join(row["warnings"]), STATUS[report["status"]]]
+        )
+    return "\ufeff" + stream.getvalue()
+
+
+def table(header, records):
+    head = "".join(f"<th>{escape(x)}</th>" for x in header)
+    parts = []
+    for values in records:
+        cells = "".join(f"<td>{escape(str(x))}</td>" for x in values)
+        parts.append(f"<tr>{cells}</tr>")
+    return (
+        f"<div><table><thead><tr>{head}</tr></thead><tbody>{''.join(parts)}</tbody></table></div>"
+    )
+
+
+def show(key, value):
+    if value is None:
+        return "—"
+    return amount(value) if key in MONEY else str(value)
+
+
+def page(report):
+    rows, totals = report["rows"], report["totals"]
+    title = escape(rows[0]["organization"])
+    status = STATUS[report["status"]]
+    out = [
+        f"""<!doctype html><html lang="ru"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ведомость · {title}</title><style>
+body{{font:15px/1.5 system-ui;color:#143344;margin:3%;font-variant-numeric:tabular-nums}}
+h1,h2{{letter-spacing:-.035em}}h2{{margin-top:1.6em}}header{{background:#123945;color:white;padding:1em 2em}}
+strong{{color:#974319}}div{{overflow:auto;max-height:70vh}}table{{width:100%;border-spacing:0}}
+th,td{{padding:.55em .85em;border-bottom:1px solid #dce6ed;text-align:right;white-space:nowrap}}
+th{{position:sticky;top:0;background:#e6f4f3}}tr:nth-child(even){{background:#f6f9fa}}
+td:first-child,th:first-child{{text-align:left}}tr:hover{{background:#fff4d9}}
+@media print{{div{{overflow:visible;max-height:none}}table{{font-size:8pt}}@page{{size:landscape}}}}
+</style><header>LeanPayrollKZ　 /　 {title}　 /　 {status}
+<h1>Ведомость за {min(r["period"] for r in rows)} — {max(r["period"] for r in rows)}</h1>
+<p>Физлиц · {len(set(r["person"] for r in rows))}　 Строк · {len(rows)}　 С предупреждениями · {report["reviewRows"]}</p>
+<p>Начислено {amount(totals["gross"])} ₸　 На руки {amount(totals["net"])} ₸　 Затраты {amount(totals["gross_plus_employer"])} ₸</p></header>
+<p>Суммы в тенге. «На руки» показано до зачёта выплат. Прочерк означает отсутствие данных.</p>"""
+    ]
+    if "differences" in report:
+        if report["snapshot"]:
+            out.append(
+                f"<p>ЗУП {escape(report['release'])} · срез {escape(report['snapshot'])}</p>"
+            )
+        diffs = report["differences"]
+        out.append(
+            f"<h2>Сверка с ЗУП · {len(diffs)} расхождений</h2>"
+            f"<p>Строк в файле {report['controlRows']}, сопоставлено {report['compared']}. "
+            "Разница равна ЗУП минус Lean. Первая строка каждого ключа показывает самое раннее расхождение в порядке проверки.</p>"
+        )
+        out.append(
+            "<p>Вне сверки · "
+            + (", ".join(LABELS[k] for k in report["unchecked"]) or "нет")
+            + "</p>"
+        )
+        if diffs:
+            out.append(
+                table(
+                    HEADER + ["Показатель", "Lean", "ЗУП", "Разница"],
+                    (
+                        [d[k] for k in KEYS]
+                        + [LABELS.get(d["field"], ERRORS.get(d["field"]))]
+                        + [show(d["field"], d.get(k)) for k in ("lean", "zup", "delta")]
+                        for d in diffs
+                    ),
+                )
+            )
+    if report["reviewRows"] or report["status"] != "matched":
+        out.append(
+            "<p><strong>Контроль не завершён. Не использовать для автоматической выплаты.</strong></p>"
+        )
+    for heading, key in [("По месяцам", "byPeriod"), ("По подразделениям", "byDepartment")]:
+        fields = ["gross", "withheld", "net", "paid", "balance", "employer", "gross_plus_employer"]
+        out.append(
+            "<h2>"
+            + heading
+            + "</h2>"
+            + table(
+                ["Группа"] + [MONEY[k] for k in fields],
+                (
+                    [n] + [amount(sums[k]) for k in fields]
+                    for n, sums in sorted(report[key].items())
+                ),
+            )
+        )
+    for heading, fields in [
+        (
+            "Начисления и выплаты",
+            [
+                "gross",
+                "opv",
+                "vosms",
+                "basic_deduction",
+                "taxable",
+                "ipn",
+                "net",
+                "paid",
+                "balance",
+            ],
+        ),
+        (
+            "Платежи и затраты",
+            ["opvr", "oppv", "oosms", "so", "sn", "employer", "gross_plus_employer"],
+        ),
+        ("Рабочее время", list(MINUTES)),
+    ]:
+        out.append(
+            "<h2>"
+            + heading
+            + "</h2>"
+            + table(
+                HEADER[1:] + [LABELS[k] for k in fields] + ["Проверка"],
+                (
+                    [r[k] for k in KEYS[1:]]
+                    + [show(k, r.get(k)) for k in fields]
+                    + [", ".join(r["warnings"])]
+                    for r in rows
+                ),
+            )
+        )
+    return "".join(out) + "</html>"
