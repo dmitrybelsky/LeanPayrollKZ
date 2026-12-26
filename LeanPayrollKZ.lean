@@ -1,3 +1,4 @@
+import LeanPayrollKZ.Taxes
 import LeanPayrollKZ.Benefits
 import LeanPayrollKZ.Shifts
 import LeanPayrollKZ.Settlement
@@ -204,4 +205,67 @@ def closeBenefits (c : Close) : Except String Json := do
   let result := Json.mkObj [("time",toJson summary), ("events",toJson events)]
   return withPayments result summary.warnings (toJson final)
 
+end Payroll
+
+namespace Payroll
+open Lean
+
+-- Only a closed, re-evaluated source can supply gross. In particular previews
+-- are never accepted and intermediate ordinary-profile tax figures are discarded.
+private def sourcePay (source : Json) (birth : Nat) :
+    Except String (List (Json × Bool)) := do
+  let mode := source.getObjValD "mode"
+  let mut hired := 0
+  let mut termination := 0
+  let mut entries := []
+  if mode == .str "period" then
+    let .ok p := fromJson? (α := Period) source | throw "invalidSource"
+    if toJson p != source || p.birthYear != birth then throw "invalidSource"
+    let r ← calculatePeriod p
+    if !r.closed || !r.warnings.isEmpty then throw "sourceReview"
+    termination := p.termination / 100
+    entries := r.months.map toJson
+  else
+    let (result, b) ← if mode == .str "close" then do
+        let .ok c := fromJson? (α := Close) source | throw "invalidSource"
+        if toJson c != source || c.period.birthYear != birth then throw "invalidSource"
+        let r ← closeBenefits c
+        if (r.getObjValD "time").getObjValD "warnings" != .arr #[] then throw "sourceReview"
+        pure (r,c.benefits)
+      else do
+        let .ok b := fromJson? (α := Benefits) source | throw "invalidSource"
+        if mode != .str "benefits" || toJson b != source || b.account.map (·.birthYear) != some birth then
+          throw "invalidSource"
+        pure (← runBenefits b,b)
+    if !b.reviewFlags.isEmpty then throw "sourceReview"
+    hired := b.hired
+    for event in b.events do
+      if let .termination _ date .. := event then termination := date / 100
+    let .arr rows := result.getObjValD "settlements" | throw "invalidSource"
+    entries := rows.toList
+  return entries.map fun x =>
+    let label := (x.getObjValD "slip").getObjValD "period"
+    (x, label == .str (periodLabel hired) || label == .str (periodLabel termination))
+
+def runTaxes (input : Json) : Except String Json := do
+  let mut normalized := input
+  let mut paid := []
+  if let .ok source := input.getObjVal? "source" then
+    let .ok birth := (input.getObjValD "birthYear").getNat? | throw "invalidInput"
+    let .arr rows := input.getObjValD "months" | throw "invalidInput"
+    let wages ← sourcePay source birth
+    if wages.length != rows.size then throw "monthMismatch"
+    let mut funded := #[]
+    for (x,(entry,changed)) in rows.toList.zip wages do
+      let .ok ym := (x.getObjValD "month").getNat? | throw "invalidInput"
+      let slip := entry.getObjValD "slip"
+      if slip.getObjValD "period" != .str (periodLabel ym) then throw "monthMismatch"
+      if (x.getObjVal? "gross").isOk || x.getObjValD "regime" == .str "contract" ||
+          x.getObjValD "employmentChange" != .bool changed then throw "sourceConflict"
+      funded := funded.push (x.setObjVal! "gross" (slip.getObjValD "gross"))
+      paid := ((entry.getObjValD "paid").getNat?.toOption.getD 0) :: paid
+    normalized := input.setObjVal! "months" (.arr funded)
+  let .ok q := fromJson? (α := TaxLedger) normalized | throw "invalidInput"
+  if toJson q != normalized then throw "invalidInput"
+  assessTaxes q paid.reverse
 end Payroll

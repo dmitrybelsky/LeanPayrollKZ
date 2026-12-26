@@ -1,0 +1,44 @@
+{
+  "original": {
+    "mode": "taxes",
+    "birthYear": 1990,
+    "months": [
+      {
+        "month": 202603,
+        "gross": 300000000,
+        "regime": "company",
+        "status": "group3",
+        "basic": true,
+        "employmentChange": false,
+        "personal": true,
+        "evidence": "cert",
+        "hazardous": 10000000
+      },
+      {
+        "month": 202604,
+        "gross": 300000000,
+        "regime": "company",
+        "status": "group3",
+        "basic": true,
+        "employmentChange": false,
+        "personal": true,
+        "evidence": "cert",
+        "hazardous": 10000000
+      }
+    ],
+    "opening": {
+      "tax": 0,
+      "taxable": 0,
+      "basic": 0,
+      "unused": 0
+    }
+  },
+  "corrections": [
+    {
+      "id": "r1",
+      "month": 202603,
+      "amount": 10000000,
+      "reason": "Премия"
+    }
+  ]
+}

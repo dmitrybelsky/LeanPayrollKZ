@@ -9,6 +9,11 @@ def review (ids : List String) :=
 def run (input : String) : Json := Id.run do
   let .ok json := Json.parse input | return failure "invalidInput"
   if let .ok mode := json.getObjVal? "mode" then
+    if mode == .str "taxes" then
+      match runTaxes json with
+      | .ok value => return value
+      | .error "K12" => return review ["K12"]
+      | .error e => return failure e
     if mode == .str "advance" then
       let .ok plan := fromJson? (α := AdvancePlan) json | return failure "invalidInput"
       if toJson plan != json then return failure "invalidInput"

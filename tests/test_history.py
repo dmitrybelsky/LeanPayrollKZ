@@ -201,7 +201,7 @@ class HistoricalChecks(unittest.TestCase):
         self.assertEqual(r["ipn"], 495029520)
         p = historical(20240101, 20240229, [], [202401, 202402])
         for m in p["months"]:
-            m["adjustment"] = 6
+            m["adjustment"] = 56  # 50 tiyn after OPV, 5 after the 90% reduction
         jan, feb = compute(p)["months"]
         self.assertEqual(jan["slip"]["taxable"], 5)
         self.assertEqual(feb["slip"]["closing"]["tax"], 2)

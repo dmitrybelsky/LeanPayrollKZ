@@ -1,0 +1,21 @@
+{
+  "mode": "taxes",
+  "birthYear": 1957,
+  "months": [
+    {
+      "month": 202601,
+      "gross": 30000000,
+      "regime": "company",
+      "status": "retired",
+      "basic": true,
+      "employmentChange": false,
+      "evidence": "P-1"
+    }
+  ],
+  "opening": {
+    "tax": 0,
+    "taxable": 0,
+    "basic": 0,
+    "unused": 0
+  }
+}

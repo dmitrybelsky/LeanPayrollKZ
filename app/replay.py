@@ -54,9 +54,16 @@ def value_delta(before, after):
     return result
 
 
+def slip_fields(row):
+    if "oppv" not in row:
+        return row["slip"]
+    return dict(row["slip"], oppv=row["oppv"], additional=row["additional"],
+                single_due=row.get("single", {}).get("due", 0))
+
+
 def make_changes(before, after):
     return [
-        value_delta(old["slip"], new["slip"])
+        value_delta(slip_fields(old), slip_fields(new))
         for old, new in zip(before["months"], after["months"])
     ]
 
@@ -64,7 +71,7 @@ def make_changes(before, after):
 def affected_quarters(before, after):
     quarters = set()
     for old, new in zip(before["months"], after["months"]):
-        if old["slip"] == new["slip"]:
+        if slip_fields(old) == slip_fields(new):
             continue
         period = new["slip"]["period"]
         year, month = period.split("-", 1)
@@ -88,7 +95,7 @@ def replay(data):
     if (
         not isinstance(data, dict) or set(data) != {"original", "corrections"}
         or not isinstance(data["original"], dict)
-        or data["original"].get("mode") != "period"
+        or data["original"].get("mode") not in ("period", "taxes")
         or not isinstance(data["corrections"], list)
     ):
         raise ValueError("input")
@@ -118,6 +125,12 @@ def replay(data):
         if "amount" in entry:
             for month in candidate.get("months", []):
                 if isinstance(month, dict) and month.get("month") == entry["month"]:
+                    if candidate["mode"] == "taxes":
+                        # Amount-only corrections never reclassify hazardous earnings.
+                        month["gross"] += entry["amount"]
+                        if month["gross"] < 0:
+                            return {"error": "negativeGross"}
+                        break
                     adjustment = month.get("adjustment", 0)
                     if type(adjustment) is not int:
                         raise ValueError("adjustment")
@@ -126,6 +139,8 @@ def replay(data):
             else:
                 raise ValueError("month")
         else:
+            if candidate["mode"] == "taxes":
+                return {"error": "invalidCorrection"}
             candidate["shifts"] = copy.deepcopy(entry["shifts"])
             if candidate["shifts"] != current["shifts"]:
                 candidate.pop("overtimeApproval", None)
@@ -143,6 +158,8 @@ def difference_page(result):
     fields = {"gross": "Начислено", "opv": "ОПВ", "vosms": "ВОСМС", "ipn": "ИПН",
               "net": "К выплате", "opvr": "ОПВР", "oosms": "ООСМС", "so": "СО",
               "sn": "СН", "gross_plus_employer": "Затраты"}
+    if result["versions"][0]["input"]["mode"] == "taxes":
+        fields.update(oppv="ОППВ", additional="Доп. вычеты", single_due="ЕП")
     out = ["""<!doctype html><html lang="ru"><meta charset="utf-8">
 <title>Перерасчёт · LeanPayrollKZ</title><style>
 body{max-width:65em;margin:4em auto;font:15px system-ui;color:#18334b}
@@ -159,9 +176,9 @@ td:nth-child(5),td:nth-child(6){background:#d7f4eb}h2{margin-top:2em}
                        + (", ".join(version["quarters"]) or "денежных изменений нет") + "</p>")
         else:
             out.append("<h2>Исходные суммы</h2>")
-            rows = [m["slip"] for m in version["result"]["months"]]
+            rows = [slip_fields(m) for m in version["result"]["months"]]
         out.append(transition_section(version["result"]))
-        if version["result"]["warnings"] or not version["result"]["closed"]:
+        if version["result"].get("warnings") or not version["result"].get("closed", True):
             out.append("<p>Предварительный расчёт. Требуется проверка.</p>")
         out.append("<table><tr><th>Месяц</th>" +
                    "".join(f"<th>{h}</th>" for h in fields.values()) + "</tr>")

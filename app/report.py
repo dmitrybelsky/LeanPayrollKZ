@@ -41,7 +41,7 @@ def render(slip, request):
     if period < "2026-01":
         old = {
             "basic_deduction": ("Стандартный вычет", "НК ст. 346"),
-            "taxable": ("Облагаемый доход", "НК ст. 356"),
+            "taxable": ("Облагаемый доход", "НК ст. 353" if period < "2025-01" else "НК ст. 356"),
             "ipn": ("ИПН", "НК ст. 320, 353"),
             "sn": ("СН", "НК ст. 484–486, за вычетом СО"),
         }
@@ -266,6 +266,66 @@ td:first-child,th:first-child{text-align:left}strong{color:#126354}
     return "".join(rows) + "<p>Этот расчёт не подтверждает перечисление денег.</p></html>"
 
 
+def taxes_page(result, data):
+    regimes = {"company":"ТОО", "contract":"ГПХ", "single":"Единый платёж",
+               "entrepreneur":"ИП", "agriculture":"Сельхозпроизводитель",
+               "farm":"Крестьянское хозяйство", "simplified":"Упрощённая декларация",
+               "specialized":"Специализированная организация"}
+    out = ["""<!doctype html><html lang="ru"><meta charset="utf-8">
+<title>Налоги и социальные платежи · LeanPayrollKZ</title>
+<style>
+body{font:16px/1.45 system-ui;color:#12344a;max-width:56rem;margin:3rem auto;padding:0 1rem}
+article{break-inside:avoid;margin:2rem 0;border-top:3px solid #197764}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+td,th{padding:.38rem .7rem;text-align:right;border-bottom:1px solid #dae4e7}
+th:first-child,td:first-child{text-align:left}tfoot,thead{background:#e2f4ee;font-weight:bold}
+p{color:#375568}small{font-weight:400}
+</style><h1>Налоги и социальные платежи</h1>
+<p>Суммы в тенге за одного человека. Демонстрационный расчёт по месяцу начисления.
+Льготы и режим требуют проверки по документам.</p>"""]
+    for m, x in zip(result["months"], data["months"]):
+        s, ep = m["slip"], m.get("single")
+        contract = x["regime"] == "contract"
+        out.append(f'<article><h2>{s["period"]} · {regimes[x["regime"]]}</h2>')
+        notes = {"professionalCapReview":"ОППВ свыше базы 50 МЗП требуют проверки методики.",
+                 "singleRoundingReview":"Сверьте распределение долей до тиына с Государственной корпорацией.",
+                 "singleExcessReview":"Нужна сверка превышений с распределением Государственной корпорации."}
+        for flag in m["warnings"]:
+            out.append(f"<p><b>Предварительно.</b> {notes[flag]}</p>")
+        if x.get("evidence"):
+            out.append("<p>Основание · " + html.escape(x["evidence"]) + "</p>")
+        out.append(f'<b>Начислено {amount(s["gross"])} ₸</b>')
+        if ep:
+            out.append(f'<p>Единый платёж {amount(ep["full"])} ₸ до освобождений. '
+                       f'Освобождения {amount(ep["exempt"])} ₸. Превышение пределов '
+                       f'{amount(ep["excess"])} ₸. Итого по долям <b>{amount(ep["due"])} ₸</b>. '
+                       'Доли уже включены в таблицу. ОППВ оплачиваются отдельно.</p>')
+        else:
+            reduction = (s["gross"] - s["opv"] - s["vosms"] - (s["so"] if contract else 0)
+                         - s["basic_deduction"] - m["additional"] - s["taxable"])
+            out.append(f'<p>Вычет по заявлению {amount(s["basic_deduction"])} ₸. '
+                       f'Дополнительные вычеты {amount(m["additional"])} ₸. ')
+            if reduction:
+                out.append(f'Уменьшение на 90% составляет {amount(reduction)} ₸. ')
+            out.append(f'База ИПН {amount(s["taxable"])} ₸, с января '
+                       f'{amount(s["closing"]["taxable"])} ₸.</p>')
+        rows = [("ИПН",s["ipn"],0), ("ОПВ",s["opv"],0), ("ВОСМС",s["vosms"],0),
+                ("ОПВР",0,s["opvr"]), ("ОППВ",0,m["oppv"]), ("ООСМС",0,s["oosms"]),
+                ("СО исполнителя",s["so"],0) if contract else ("СО",0,s["so"]),
+                ("СН",0,s["sn"])]
+        out.append("<table><thead><tr><th>Платёж</th><th>Удержано</th>"
+                   "<th>За счёт работодателя</th></tr></thead><tbody>")
+        for name, held, cost in rows:
+            out.append(f"<tr><td>{name}</td><td>{amount(held)}</td><td>{amount(cost)}</td></tr>")
+        out.append(f'</tbody><tfoot><tr><td>Итого</td><td>{amount(m["withheld"])}</td>'
+                   f'<td>{amount(m["employer"])}</td></tr></tfoot></table>'
+                   f'<p><b>К выплате до аванса {amount(s["net"])} ₸</b> · Расход работодателя '
+                   f'{amount(s["gross_plus_employer"])} ₸</p>'
+                   f'<p>Аванс {amount(m["paid"])} ₸ · Остаток после аванса '
+                   f'<b>{amount(m["balance"])} ₸</b></p></article>')
+    return "".join(out) + "</html>"
+
+
 def main():
     try:
         data = json.load(sys.stdin, object_pairs_hook=unique)
@@ -279,7 +339,7 @@ def main():
     slip = json.loads(result.stdout)
     if "error" in slip:
         sys.exit(json.dumps(slip, ensure_ascii=False))
-    renderer = {"advance": advance_page, "calendar": calendar_page, "period": period_page, "benefits": benefit_page, "close": benefit_page}.get(data.get("mode"), render)
+    renderer = {"taxes": taxes_page, "advance": advance_page, "calendar": calendar_page, "period": period_page, "benefits": benefit_page, "close": benefit_page}.get(data.get("mode"), render)
     print(renderer(slip, data))
 
 

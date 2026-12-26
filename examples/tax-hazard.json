@@ -1,0 +1,32 @@
+{
+  "mode": "taxes",
+  "birthYear": 1974,
+  "months": [
+    {
+      "month": 202306,
+      "gross": 30000000,
+      "regime": "company",
+      "status": "ordinary",
+      "basic": true,
+      "employmentChange": false,
+      "hazardous": 20000000,
+      "evidence": "ACT-1"
+    },
+    {
+      "month": 202307,
+      "gross": 30000000,
+      "regime": "company",
+      "status": "ordinary",
+      "basic": true,
+      "employmentChange": false,
+      "hazardous": 30000000,
+      "evidence": "ACT-2"
+    }
+  ],
+  "opening": {
+    "tax": 0,
+    "taxable": 0,
+    "basic": 0,
+    "unused": 0
+  }
+}

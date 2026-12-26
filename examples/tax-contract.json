@@ -1,0 +1,28 @@
+{
+  "mode": "taxes",
+  "birthYear": 1990,
+  "months": [
+    {
+      "month": 202512,
+      "gross": 5000000,
+      "regime": "contract",
+      "status": "ordinary",
+      "basic": false,
+      "employmentChange": false
+    },
+    {
+      "month": 202601,
+      "gross": 5000000,
+      "regime": "contract",
+      "status": "ordinary",
+      "basic": false,
+      "employmentChange": false
+    }
+  ],
+  "opening": {
+    "tax": 0,
+    "taxable": 0,
+    "basic": 0,
+    "unused": 0
+  }
+}

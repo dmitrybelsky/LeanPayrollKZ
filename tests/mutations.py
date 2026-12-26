@@ -6,7 +6,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 MODULES = [f"LeanPayrollKZ/{name}.lean" for name in
-           ("Calendar", "Input", "Core", "Time", "Shifts", "Settlement", "BenefitCore",
+           ("Calendar", "Input", "Core", "Time", "Shifts", "Settlement", "Taxes", "BenefitCore",
             "Average", "BenefitInput", "Benefits")] + ["LeanPayrollKZ.lean", "Main.lean"]
 CHANGES = [
     ("432500, 8500000, 35", "432500, 8500000, 45", "opvr", 1350000),
@@ -79,6 +79,14 @@ def main():
             print(f"Detected {old} -> {new} ({key})")
 
         for example, old, new, select, expected, wrong in [
+            ("tax-history", "gross ≤ 25*r.mrp", "gross < 25*r.mrp",
+             lambda r: r["months"][1]["slip"]["ipn"], 31456, 314560),
+            ("tax-single", "then 32 else 45", "then 32 else 50",
+             lambda r: r["months"][0]["single"]["excess"], 1811300, 1513800),
+            ("tax-contract", "contract && !r.legacy then capBase", "contract then capBase",
+             lambda r: r["months"][0]["slip"]["so"], 425000, 225000),
+            ("tax-hazard", "(harmful * 5)", "(harmful * 4)",
+             lambda r: r["months"][0]["oppv"], 1000000, 800000),
             ("transition", "x.date ≥ 20260608", "x.date ≥ 20260607",
              lambda r: r["overtime"], 60, 0),
             ("roster-2023", 'if policy.method == "roster" then roster else []',

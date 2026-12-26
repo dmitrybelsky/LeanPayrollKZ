@@ -76,39 +76,73 @@ def validTaxOpening (r : Rules) (prev : Opening) : Bool :=
 def carryOpening (r : Rules) (closing : Opening) : Opening :=
   if r.legacy then closing else {closing with unused := 0}
 
-def settle (r : Rules) (prev : Opening) (period : String) (birthYear scheduled minutes gross : Nat)
-    (useBasic employmentChange : Bool) : Except String Slip := do
+structure Coverage where
+  pension : Bool := true
+  employerPension : Bool := true
+  health : Bool := true
+  otherHealthBase : Nat := 0
+  social : Bool := true
+  professional : Bool := true
+
+inductive SocialTax where
+  | normal | fixed (mrp : Nat) | agricultural | farm (mrp : Nat) | exempt
+
+def assessIncome (r : Rules) (prev : Opening) (period : String) (birthYear scheduled minutes gross : Nat)
+    (useBasic employmentChange : Bool)
+    (c : Coverage := {}) (contract : Bool := false)
+    (additional : Nat := 0) (policy : SocialTax := .normal) : Except String (Slip × Nat) := do
   if (r.rounded && !r.legacy && prev.unused > r.allowance) || prev.basic + prev.unused > r.priorMonths * r.allowance ||
       (r.priorMonths == 0 && (prev.taxable != 0 || prev.tax != 0)) ||
       !validTaxOpening r prev then throw "invalidOpening"
   if !r.legacy && prev.unused > 0 then throw "K12"
-  let healthCap := (if r.legacy then 10 else 20)*r.mzp
+  let limit := (if r.legacy then 10 else 20)*r.mzp
+  if c.otherHealthBase > limit then throw "invalidHealthBase"
+  let healthCap := limit - c.otherHealthBase
   let employerCap := (if r.legacy then 10 else 40)*r.mzp
-  let opv ← payment r (capBase gross (50*r.mzp) * 10) 100
-  let vosms ← payment r (capBase gross healthCap * 2) 100 .medical
-  let income := gross - opv - vosms
+  let opv ← if !c.pension then pure 0 else payment r (capBase gross (50*r.mzp) * 10) 100
+  let vosms ← if !c.health then pure 0 else payment r (capBase gross healthCap * 2) 100 .medical
+  let soRate := if r.year < 2025 then 35 else 50
+  let base := if contract && !r.legacy then capBase (gross - opv) (7*r.mzp)
+              else socialBase (gross - opv) r.mzp
+  let so ← if !c.social || (contract && r.year < 2025) then pure 0
+           else payment r (base * soRate) 1000 .social
+  let retained := if contract then so else 0
+  if contract && opv + vosms + retained > gross then throw "insufficientContractIncome"
+  let income := gross - opv - vosms - retained
   let available := min (12*r.allowance - prev.basic)
     (prev.unused + if useBasic then r.allowance else 0)
-  let basic := min available income
-  let taxable := income - basic
+  -- Under Art. 439(2) the social deduction for a service contract
+  -- precedes the basic allowance. Employment uses the Art. 401 order.
+  let priority := if contract && !r.legacy then additional else 0
+  let basic := min available (income - priority)
+  let applied := min additional (income - basic)
+  let residual := income - basic - applied
+  let taxable := if r.legacy && !contract && gross ≤ 25*r.mrp then roundRatio residual 10 else residual
   let ytd := prev.taxable + taxable
   let tax ← if r.legacy then do
       pure (prev.tax + (← payment r taxable 10))
     else payment r (annualNumerator ytd r.mrp) 100
   let ipn := (tax : Int) - prev.tax
-  let opvr ← payment r (opvrBase gross r.mzp birthYear * r.opvrPermille) 1000
-  let oosms ← payment r (capBase gross employerCap * 3) 100 .medical
-  let soRate := if r.year < 2025 then 35 else 50
-  let so ← payment r (socialBase (gross - opv) r.mzp * soRate) 1000 .social
-  let sn ← if r.legacy then do
-      let rate := if r.year < 2025 then 95 else 110
-      let accrued ← payment r (snBase income r.mrp false * rate) 1000
-      pure (accrued - so)
-    else payment r (snBase income r.mrp employmentChange * 6) 100
+  let opvr ← if contract || !c.employerPension then pure 0 else payment r (opvrBase gross r.mzp birthYear * r.opvrPermille) 1000
+  let oosms ← if contract || !c.health then pure 0 else payment r (capBase gross employerCap * 3) 100 .medical
+  let sn ← if contract || gross == 0 then pure 0 else do
+    let accrued ← match policy with
+      | .normal =>
+        if r.legacy then payment r (snBase income r.mrp false * (if r.year < 2025 then 95 else 110)) 1000
+        else payment r (snBase income r.mrp employmentChange * 6) 100
+      | .agricultural => payment r (snBase income r.mrp employmentChange * 18) 1000
+      | .fixed mrp => pure mrp
+      | .farm mrp => payment r (mrp*3) 10
+      | .exempt => pure 0
+    if r.legacy then pure (accrued - so) else pure accrued
   let closing : Opening := ⟨ytd, tax, prev.basic + basic, available - basic⟩
-  return ⟨period, r.version, scheduled, minutes, gross, opv, vosms, basic, taxable,
-    ipn, netPay gross opv vosms ipn, opvr, oosms, so, sn,
-    gross + opvr + oosms + so + sn, closing⟩
+  return (⟨period, r.version, scheduled, minutes, gross, opv, vosms, basic, taxable,
+    ipn, netPay gross opv vosms ipn - retained, opvr, oosms, so, sn,
+    gross + opvr + oosms + (so - retained) + sn, closing⟩, applied)
+
+def settle (r : Rules) (prev : Opening) (period : String) (birthYear scheduled minutes gross : Nat)
+    (useBasic employmentChange : Bool) : Except String Slip :=
+  (assessIncome r prev period birthYear scheduled minutes gross useBasic employmentChange).map Prod.fst
 
 def calculate (req : Request) : Except String Slip := do
   if !req.disputes.isEmpty then throw "reviewRequired"
