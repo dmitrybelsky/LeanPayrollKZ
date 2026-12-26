@@ -198,3 +198,42 @@ class Period(unittest.TestCase):
         r = compute(p)
         self.assertEqual(r["norm"], 4*360)
         self.assertEqual(r["months"][0]["slip"]["gross_plus_employer"], 0)
+
+    def test_external_unused_deduction_stops_but_internal_does_not_carry(self):
+        p = period()
+        p["opening"].update(basic=0, unused=100)
+        self.assertEqual(compute(p), {"error":"reviewRequired", "disputes":["K12"]})
+        p.update(first=20270101, last=20270228, opening=facts("2027-01")["opening"],
+                 months=[month(202701, 28800000, "yes"), month(202702, 32000000, "yes")],
+                 shifts=[shift(20270105)] + [shift(20270200+i) for i in range(1,13)])
+        jan, feb = compute(p)["months"]
+        self.assertGreater(jan["slip"]["closing"]["unused"], 0)
+        self.assertEqual(feb["slip"]["basic_deduction"], 14079000)
+
+    def test_roster_holiday_and_rest_are_not_counted_twice(self):
+        p = new_year()
+        p.update(schedule="roster", offDays=[20270101])
+        r = compute(p)
+        self.assertEqual((r["holiday"], r["special"], r["overlap"]), (300, 300, 300))
+        self.assertEqual(r["months"][1]["slip"]["gross"], 3000000)
+
+    def test_break_over_midnight_and_exact_rest(self):
+        p = new_year()
+        p["shifts"][0]["breaks"] = [[1410, 1470]]
+        p["shifts"].append(shift(20270101,1080,1200,[]))
+        r = compute(p)
+        self.assertEqual((r["actual"],r["night"],r["special"],r["overlap"]), (540,420,450,330))
+        self.assertNotIn("shortRest", r["warnings"])
+        p["shifts"][1]["start"] -= 1
+        self.assertIn("shortRest", compute(p)["warnings"])
+
+    def test_closing_month_rate(self):
+        p = period()
+        p.update(last=20270131)
+        p["months"].append(month(202701, 43200000))
+        p["shifts"][0]["stop"] += 60
+        p["shifts"] += [shift(20270100 + d["day"]) for d in facts("2027-01")["days"]]
+        r = compute(p)
+        self.assertEqual(r["overtime"], 60)
+        self.assertEqual([m["overtimePremium"] for m in r["months"]], [0, 150000])
+        self.assertIn("closingRateReview", r["warnings"])

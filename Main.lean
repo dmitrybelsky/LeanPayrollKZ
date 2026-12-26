@@ -21,6 +21,7 @@ def run (input : String) : Json := Id.run do
     match calculatePeriod p with
     | .ok value => return toJson value
     | .error "reviewRequired" => return review p.disputes
+    | .error "K12" => return review ["K12"]
     | .error e => return failure e
   let .ok req := fromJson? (α := Request) json | return failure "invalidInput"
   -- Reject extra fields (e.g. payments not yet supported) even inside a day.

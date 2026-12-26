@@ -83,3 +83,24 @@ class Replay(unittest.TestCase):
                               text=True, capture_output=True, timeout=20, check=True)
         for text in ["<table>", "Доплата за март", "2027-Q2", "38 725", "−1 325", "5 275"]:
             self.assertIn(text, proc.stdout)
+
+    def test_second_change_keeps_prior_history(self):
+        data = journal()
+        data["corrections"].append(dict(id="A2", reason="April", month=202704, amount=50000))
+        a,b,c = replay(data)["versions"]
+        for version in [a,b,c]:
+            self.assertEqual(version["input"]["opening"], data["original"]["opening"])
+        march, april = c["result"]["months"]
+        self.assertEqual(march, b["result"]["months"][0])
+        self.assertEqual(april["opening"], march["slip"]["closing"])
+        self.assertEqual(c["changes"][0]["ipn"], 0)
+        self.assertEqual(c["quarters"], ["2027-Q2"])
+
+    def test_historical_boundary(self):
+        p = period()
+        p.update(first=20260607, last=20260630, months=[month(202606,30000000)],
+                 shifts=[shift(20260608)], opening=dict(taxable=0, tax=0, basic=0, unused=0))
+        data = dict(original=p, corrections=[])
+        self.assertEqual(replay(data), {"error":"historicalRulesRequired"})
+        p["first"] += 1
+        self.assertEqual(len(replay(data)["versions"]), 1)

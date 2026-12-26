@@ -66,12 +66,12 @@ def payment (rules : Rules) (n d : Nat) (unit : UnitRule := .tiyn) : Except Stri
 
 def settle (r : Rules) (prev : Opening) (period : String) (birthYear scheduled minutes gross : Nat)
     (useBasic employmentChange : Bool) : Except String Slip := do
-  if !r.rounded && prev.unused > 0 then throw "K12"
   if (r.rounded && prev.unused > 30*r.mrp) || prev.basic + prev.unused > r.priorMonths * 30 * r.mrp ||
       (r.priorMonths == 0 && (prev.taxable != 0 || prev.tax != 0)) ||
       (if r.rounded then roundRatio (annualNumerator prev.taxable r.mrp) 100 != prev.tax
        else annualNumerator prev.taxable r.mrp != 100 * prev.tax || prev.tax % 100 != 0) then
     throw "invalidOpening"
+  if prev.unused > 0 then throw "K12"
   let opv ← payment r (capBase gross (50*r.mzp) * 10) 100
   let vosms ← payment r (capBase gross (20*r.mzp) * 2) 100 .medical
   let income := gross - opv - vosms

@@ -42,3 +42,11 @@ open Payroll
 #guard (paidSpans 60 90 [(65,70),(70,75)]).toOption == some [(60,65),(75,90)]
 #guard splitSpan 1320 1560 == [(0,1320,1440),(1,0,120)]
 #guard splitSpan 1440 1500 == [(1,0,60)]
+
+-- One hour simultaneously night, holiday and roster day off.
+#guard weight (totals [⟨20270101,0,60,60,true,true⟩]) == 360
+#guard [49,50,149,150].map (fun n => (payment (rulesFor 202612 true) n 1 .medical).toOption)
+  == [some 0, some 100, some 100, some 200]
+#guard [0,1,100,101].map (fun n => (payment (rulesFor 202612 true) n 1 .social).toOption)
+  == [some 0, some 100, some 100, some 200]
+#guard (payment (rulesFor 202612 true) 1 2).toOption == some 1

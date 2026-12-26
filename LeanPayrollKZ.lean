@@ -82,7 +82,8 @@ def calculatePeriod (p : Period) : Except String PeriodResult := do
     let part := totals (pieces.filter (fun x => x.date/100 == terms.month))
     let premiumMinutes := if terms.month == p.untilDate / 100 then extra else 0
     let m ← payMonth p terms prev part norm premiumMinutes
-    prev := m.slip.closing
+    -- Internal monthly residue is disclosed in closing, never rolled forward.
+    prev := { m.slip.closing with unused := 0 }
     months := m :: months
   return { toTotals := t, norm := norms.sum, closed,
            overtime := if closed then some extra else none,
