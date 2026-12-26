@@ -8,6 +8,7 @@ build:
 
 test: build
 	lake env lean tests/Boundaries.lean
+	lake env lean tests/Time.lean
 	python3 -m unittest discover -s tests -v
 	python3 tests/mutations.py
 	python3 cases/check_mutations.py

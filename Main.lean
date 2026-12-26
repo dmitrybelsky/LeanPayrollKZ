@@ -8,6 +8,20 @@ def review (ids : List String) :=
 
 def run (input : String) : Json := Id.run do
   let .ok json := Json.parse input | return failure "invalidInput"
+  if let .ok mode := json.getObjVal? "mode" then
+    if mode == .str "calendar" then
+      let .ok q := fromJson? (α := CalendarQuery) json | return failure "invalidInput"
+      if toJson q != json then return failure "invalidInput"
+      match calendarJson q with
+      | .ok value => return value
+      | .error e => return failure e
+    if mode != .str "period" then return failure "invalidInput"
+    let .ok p := fromJson? (α := Period) json | return failure "invalidInput"
+    if toJson p != json then return failure "invalidInput"
+    match calculatePeriod p with
+    | .ok value => return toJson value
+    | .error "reviewRequired" => return review p.disputes
+    | .error e => return failure e
   let .ok req := fromJson? (α := Request) json | return failure "invalidInput"
   -- Reject extra fields (e.g. payments not yet supported) even inside a day.
   if req.opening.isNone then return failure "missingOpening"

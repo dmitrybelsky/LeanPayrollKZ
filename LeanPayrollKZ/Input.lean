@@ -1,4 +1,4 @@
-import Lean.Data.Json
+import LeanPayrollKZ.Calendar
 
 namespace Payroll
 open Lean
@@ -35,19 +35,25 @@ structure Rules where
   mzp : Nat
   opvrPermille : Nat
   priorMonths : Nat
-  startWeekday : Nat
-  daysOff : List Nat
+  rounded : Bool
 
--- Weekday of the 1st, Monday = 0. Only months covered by the fixtures.
+def rulesFor (ym : Nat) (rounded : Bool) : Rules :=
+  let year := ym / 100
+  let old := year == 2026
+  let version := "kz-" ++ toString year ++ (if rounded then "-v2" else "-v1")
+  ⟨version, year, if old then 432500 else 469300, if old then 8500000 else 11000000,
+   if old then 35 else 45, ym % 100 - 1, rounded⟩
+
+-- Keep the original exact-only inputs reproducible.
 def selectRules (period : String) : Except String Rules :=
   match period with
-  | "2026-12" => .ok ⟨"kz-2026-v1", 2026, 432500, 8500000, 35, 11, 1, [16]⟩
-  | "2027-01" => .ok ⟨"kz-2027-v1", 2027, 469300, 11000000, 45, 0, 4, [1, 4, 7]⟩
+  | "2026-12" => .ok (rulesFor 202612 false)
+  | "2027-01" => .ok (rulesFor 202701 false)
   | _ => .error "unsupportedPeriod"
 
 def calendar (rules : Rules) : List Nat :=
-  ((List.range 31).filter fun i =>
-    (rules.startWeekday + i) % 7 < 5 && !rules.daysOff.contains (i+1)).map (· + 1)
+  let ym := rules.year * 100 + rules.priorMonths + 1
+  ((List.range 31).map (· + 1)).filter fun d => dayNorm (ym*100+d) 5 40 > 0
 
 def validate (req : Request) (r : Rules) : Except String Opening := do
   match req.versions with

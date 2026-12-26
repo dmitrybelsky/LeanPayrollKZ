@@ -1,80 +1,91 @@
-import LeanPayrollKZ.Input
-import LeanPayrollKZ.Core
+import LeanPayrollKZ.Shifts
+import LeanPayrollKZ.Settlement
 
-open Lean
 namespace Payroll
+open Lean
 
--- All external amounts are tiyn. Until rounding policies are approved, only
--- exact whole-tenge amounts may leave the monthly calculation.
-def exact (numerator denominator : Nat) : Except String Nat := do
-  if denominator == 0 || numerator % (100 * denominator) != 0 then throw "roundingRequired"
-  return numerator / denominator
-
-def prorate (salary minutes unpaid scheduled : Nat) : Except String Nat := do
-  if minutes + unpaid != scheduled || scheduled == 0 then throw "incompleteDay"
-  exact (salary * minutes) scheduled
-
-def dayMinutes (d : Day) : Except String Nat := do
-  let some n := worked d.spans | throw "invalidInterval"
-  if d.spans.any (fun (a,b) => !(540 ≤ a && b ≤ 780 || 840 ≤ a && b ≤ 1080)) then
-    throw "outsideSchedule"
-  if n + d.unpaid != 480 then throw "incompleteDay"
-  return n
-
-structure Slip where
-  period : String
-  version : String
-  scheduled_minutes : Nat
-  worked_minutes : Nat
-  gross : Nat
-  opv : Nat
-  vosms : Nat
-  basic_deduction : Nat
-  taxable : Nat
-  ipn : Int
-  net : Int
-  opvr : Nat
-  oosms : Nat
-  so : Nat
-  sn : Nat
-  gross_plus_employer : Nat
-  closing : Opening
+structure MonthResult extends Totals where
+  month : Nat
+  norm : Nat
+  fullNorm : Nat
+  opening : Opening
+  weightedHalfMinutes : Nat
+  overtimePremium : Nat
+  slip : Slip
   deriving ToJson
 
-def netPay (gross opv vosms : Nat) (ipn : Int) : Int :=
-  (gross : Int) - opv - vosms - ipn
+structure PeriodResult extends Totals where
+  norm : Nat
+  closed : Bool
+  overtime : Option Nat
+  warnings : List String
+  months : List MonthResult
+  pieces : List Piece
+  deriving ToJson
 
-theorem net_balance (gross opv vosms : Nat) (ipn : Int) :
-    netPay gross opv vosms ipn + ipn + vosms + opv = (gross : Int) := by
-  unfold netPay
+def periodLabel (ym : Nat) :=
+  toString (ym/100) ++ (if ym%100 < 10 then "-0" else "-") ++ toString (ym%100)
+
+-- Half-minute weights: ordinary 2, night or special 3, both 6.
+def weight (t : Totals) := 2*t.actual + t.night + t.special + 2*t.overlap
+
+theorem weight_decomposition (a n s x : Nat) (h1 : x ≤ n) (h2 : x ≤ s)
+    (h3 : n+s ≤ a+x) :
+    weight ⟨a,n,0,s,x⟩ = 2*(a+x-n-s) + 3*(n-x) + 3*(s-x) + 6*x := by
+  simp only [weight]
   omega
 
-def calculate (req : Request) : Except String Slip := do
-  if !req.disputes.isEmpty then throw "reviewRequired"
-  let r ← selectRules req.period
-  let prev ← validate req r
-  if prev.unused > 0 then throw "K12"
-  if annualNumerator prev.taxable r.mrp != 100 * prev.tax || prev.tax % 100 != 0 then
-    throw "invalidOpening"
-  let scheduled := req.days.length * 480
-  let minutes := (← req.days.mapM dayMinutes).sum
-  let gross ← prorate req.salary minutes (req.days.map (·.unpaid)).sum scheduled
-  let opv ← exact (capBase gross (50*r.mzp) * 10) 100
-  let vosms ← exact (capBase gross (20*r.mzp) * 2) 100
-  let income := gross - opv - vosms
-  let available := if req.deduction == "yes" then min (30*r.mrp) (360*r.mrp - prev.basic) else 0
-  let basic := min available income
-  let taxable := income - basic
-  let ytd := prev.taxable + taxable
-  let tax ← exact (annualNumerator ytd r.mrp) 100
-  let ipn := deltaTax ytd r.mrp prev.tax
-  let opvr ← exact (opvrBase gross r.mzp req.birthYear * r.opvrPermille) 1000
-  let oosms ← exact (capBase gross (40*r.mzp) * 3) 100
-  let so ← exact (socialBase (gross - opv) r.mzp * 5) 100
-  let sn ← exact (snBase income r.mrp false * 6) 100
-  let closing : Opening := ⟨ytd, tax, prev.basic + basic, available - basic⟩
-  return ⟨req.period, r.version, scheduled, minutes, gross, opv, vosms, basic, taxable,
-    ipn, netPay gross opv vosms ipn, opvr, oosms, so, sn,
-    gross + opvr + oosms + so + sn, closing⟩
+def balance (p : Period) (dates : List Nat) (terms : MonthTerms) : Except String Nat := do
+  let days := dates.filter (fun d => d/100 == terms.month)
+  let norm := (days.map (fun d => dayNorm d p.week p.hours)).sum
+  if terms.relief > norm then throw "invalidRelief"
+  return norm - terms.relief
+
+def payMonth (p : Period) (terms : MonthTerms) (prev : Opening) (t : Totals)
+    (norm overtime : Nat) : Except String MonthResult := do
+  let r := rulesFor terms.month true
+  if terms.version != r.version then throw "wrongVersion"
+  if p.profile != "ordinary-resident" || p.birthYear < r.year - 59 ||
+     p.birthYear > r.year - 19 then throw "unsupportedProfile"
+  if terms.deduction != "yes" && terms.deduction != "no" then throw "missingApplication"
+  if terms.salary < r.mzp then throw "belowMinimum"
+  -- The denominator is the full month, even when an accounting period ends early.
+  let full := monthNorm terms.month p.week p.hours
+  if full == 0 then throw "invalidCalendar"
+  let weighted := weight t
+  let before := roundRatio (terms.salary * weighted) (2 * full)
+  let earned := roundRatio (terms.salary * (weighted + overtime)) (2 * full)
+  let gross := (earned : Int) + terms.adjustment
+  if gross < 0 then throw "negativeGross"
+  let slip ← settle r prev (periodLabel terms.month) p.birthYear norm t.actual gross.toNat
+    (terms.deduction == "yes") (p.termination / 100 == terms.month)
+  return { toTotals := t, month := terms.month, norm, fullNorm := full, opening := prev,
+           weightedHalfMinutes := weighted, overtimePremium := earned - before, slip }
+
+def calculatePeriod (p : Period) : Except String PeriodResult := do
+  let dates ← p.dates
+  let (pieces, shortRest) ← splitShifts p
+  let norms ← p.months.mapM (balance p dates)
+  let t := totals pieces
+  let closed := p.close || p.termination != 0
+  let extra := if closed then overtimeMinutes t.actual norms.sum t.special else 0
+  if extra + p.priorOvertime > 7200 then throw "annualOvertimeLimit"
+  let mut warnings := []
+  if shortRest then warnings := "shortRest" :: warnings
+  if extra > 120 then warnings := "dailyOvertimeReview" :: warnings
+  if extra > 0 && p.months.length > 1 then warnings := "closingRateReview" :: warnings
+  let mut prev := p.opening
+  let mut months := []
+  for (terms, norm) in p.months.zip norms do
+    if terms.month % 100 == 1 && terms.month != p.first / 100 then
+      prev := ⟨0, 0, 0, 0⟩
+    let part := totals (pieces.filter (fun x => x.date/100 == terms.month))
+    let premiumMinutes := if terms.month == p.untilDate / 100 then extra else 0
+    let m ← payMonth p terms prev part norm premiumMinutes
+    prev := m.slip.closing
+    months := m :: months
+  return { toTotals := t, norm := norms.sum, closed,
+           overtime := if closed then some extra else none,
+           warnings, months := months.reverse, pieces }
 
 end Payroll

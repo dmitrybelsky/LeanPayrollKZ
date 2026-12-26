@@ -5,10 +5,11 @@ import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-MODULES = ["LeanPayrollKZ/Input.lean", "LeanPayrollKZ/Core.lean", "LeanPayrollKZ.lean", "Main.lean"]
+MODULES = [f"LeanPayrollKZ/{name}.lean" for name in
+           ("Calendar", "Input", "Core", "Time", "Shifts", "Settlement")] + ["LeanPayrollKZ.lean", "Main.lean"]
 CHANGES = [
-    ("8500000, 35,", "8500000, 45,", "opvr", 1350000),
-    ("1, [16]", "1, [17]", "error", "calendarMismatch"),
+    ("if old then 35", "if old then 45", "opvr", 1350000),
+    ("1025,1216]", "1025,1217]", "error", "calendarMismatch"),
     ("(20*r.mzp) * 2", "(20*r.mzp) * 3", "vosms", 900000),
 ]
 
