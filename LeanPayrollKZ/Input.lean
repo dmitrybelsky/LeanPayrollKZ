@@ -79,4 +79,7 @@ def validate (req : Request) (r : Rules) : Except String Opening := do
   if req.days.map (·.day) != calendar r then throw "calendarMismatch"
   return prev
 
+def periodLabel (ym : Nat) :=
+  toString (ym/100) ++ (if ym%100 < 10 then "-0" else "-") ++ toString (ym%100)
+
 end Payroll

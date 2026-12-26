@@ -1,3 +1,4 @@
+import LeanPayrollKZ.Benefits
 import LeanPayrollKZ.Shifts
 import LeanPayrollKZ.Settlement
 
@@ -22,9 +23,6 @@ structure PeriodResult extends Totals where
   months : List MonthResult
   pieces : List Piece
   deriving ToJson
-
-def periodLabel (ym : Nat) :=
-  toString (ym/100) ++ (if ym%100 < 10 then "-0" else "-") ++ toString (ym%100)
 
 -- Half-minute weights: ordinary 2, night or special 3, both 6.
 def weight (t : Totals) := 2*t.actual + t.night + t.special + 2*t.overlap
@@ -88,5 +86,60 @@ def calculatePeriod (p : Period) : Except String PeriodResult := do
   return { toTotals := t, norm := norms.sum, closed,
            overtime := if closed then some extra else none,
            warnings, months := months.reverse, pieces }
+
+end Payroll
+
+namespace Payroll
+open Lean
+
+structure Close where
+  mode : String
+  period : Period
+  benefits : Benefits
+  advances : List (Nat × List (String × Nat))
+  deriving FromJson, ToJson
+
+structure TimeSummary where
+  closed : Bool
+  overtime : Option Nat
+  warnings : List String
+  months : List Json
+  deriving ToJson
+
+-- Only gross components from the time engine are added to the final assessment.
+-- Intermediate tax estimates must not be exposed as another payable settlement.
+def closeBenefits (c : Close) : Except String Json := do
+  let p := c.period
+  let b := c.benefits
+  if p.mode != "period" || b.mode != "benefits" || b.basis != "summed" ||
+      b.week != p.week || b.hours != p.hours || b.account.isSome then throw "profileMismatch"
+  let stops := b.events.filterMap fun e => match e with
+    | .termination _ date .. => some date
+    | _ => none
+  if stops != (if p.termination == 0 then [] else [p.termination]) then throw "terminationMismatch"
+  let time ← calculatePeriod p
+  let events ← eventResults b
+  if !time.closed then throw "openPeriod"
+  for e in events do
+    if e.start < p.first || e.last > p.untilDate then throw "eventOutsidePeriod"
+    if e.kind == "leave" || e.kind == "sick" || e.kind == "injury" then
+      if time.pieces.any (fun x => e.start ≤ x.date && x.date ≤ e.last) then
+        throw "workedDuringAbsence"
+  if time.pieces.any (fun x => b.absences.contains x.date) then throw "workedDuringAbsence"
+  if !distinctKeys (c.advances.map Prod.fst) ||
+      c.advances.any (fun x => !(p.months.map (·.month)).contains x.1) then
+    throw "invalidAdvance"
+  let inputs := (time.months.zip p.months).map fun (m,t) =>
+    let payments := (c.advances.lookup m.month).getD []
+    (⟨m.month, m.slip.gross, t.deduction, payments⟩ : PayInput)
+  let account : Account := ⟨p.birthYear,p.opening,inputs⟩
+  let pay ← settlements {b with account := some account} events
+  let final := (pay.zip time.months).map fun (item,m) =>
+    {item with slip := {item.slip with scheduled_minutes := m.norm, worked_minutes := m.actual}}
+  let times := time.months.map fun m =>
+    Json.mkObj [("month",toJson m.month), ("gross",toJson m.slip.gross),
+                ("overtimePremium",toJson m.overtimePremium), ("minutes", toJson m.actual)]
+  let summary : TimeSummary := ⟨time.closed, time.overtime, time.warnings, times⟩
+  return Json.mkObj [("time",toJson summary), ("events",toJson events), ("settlements",toJson final)]
 
 end Payroll

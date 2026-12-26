@@ -125,6 +125,70 @@ def period_page(result, data):
     return "".join(pages) + "</html>"
 
 
+
+def benefit_page(result, data):
+    labels = {"average":"Средний заработок", "leave":"Отпуск", "sick":"Больничный",
+              "injury":"Производственная травма", "termination":"Увольнение"}
+    def date_text(date):
+        return f"{date%100:02}.{date//100%100:02}.{date//10000}" if date else "—"
+
+    rows = ["""<!doctype html><html lang="ru"><meta charset="utf-8">
+<title>События и расчёты · LeanPayrollKZ</title><style>
+body{font:16px system-ui;max-width:58em;margin:3em auto;color:#16354a}
+h2{border-top:2px solid #31796b;padding-top:1em}table{border-collapse:collapse;width:100%}
+th,td{text-align:right;padding:.65em;white-space:nowrap;border-bottom:1px solid #ccd}
+td:first-child,th:first-child{text-align:left}strong{color:#126354}
+</style><h1>События и расчёты</h1><p>Казахстан · суммы в тенге · демонстрационные данные</p>"""]
+    if "time" in result:
+        data = data["benefits"]
+        summary = result["time"]
+        rows.append(f"<p>Сверхурочные за период · {summary['overtime']} мин</p>")
+        if summary["warnings"]:
+            rows.append("<strong>Требуется проверка · " +
+                        html.escape(", ".join(summary["warnings"])) + "</strong>")
+        for m in summary["months"]:
+            rows.append(f"<p>{m['month']} · по табелю {amount(m['gross'])} ₸, "
+                        f"из них доплата за сверхурочные {amount(m['overtimePremium'])} ₸</p>")
+    rate_unit = "час" if data["basis"] == "summed" else "день"
+    for e in result["events"]:
+        avg = e["average"]
+        source = {"current":"расчётный период", "previous":"предшествующий период",
+                  "salary":"текущий оклад"}[avg["source"]]
+        rows.append(f"""<h2>{labels[e['kind']]} · {html.escape(e['id'])}</h2>
+<p>{date_text(e['start'])} — {date_text(e['last'])} · средний заработок за {rate_unit}
+<strong>{amount(avg['rate'])} ₸</strong> ({source})</p>""")
+        if e["due"]:
+            rows.append(f"<p>Крайний срок оплаты · {date_text(e['due'])}</p>")
+        if e["kind"] == "average":
+            continue
+        if e["excludedDates"]:
+            rows.append("<p>Не оплачены по больничному · " +
+                        ", ".join(map(date_text, e["excludedDates"])) + "</p>")
+        if e["kind"] == "termination":
+            rows.append(f"<p>Неиспользованный отпуск · {amount(e['unusedPay'])} ₸. "
+                        f"Потеря работы · {amount(e['severance'])} ₸.</p>")
+        unit = ("Минуты" if data["basis"] == "summed" and e["kind"] in ("sick","injury")
+                else "Дни отпуска" if e["kind"] == "termination" else "Дни")
+        rows.append(f"<table><tr><th>Месяц</th><th>{unit}</th><th>До лимита</th><th>Начислено</th></tr>")
+        for line in e["lines"]:
+            ym = line["month"]
+            rows.append(f"<tr><td>{ym//100}-{ym%100:02}</td><td>{line['units']}</td>"
+                        f"<td>{amount(line['beforeLimit'])}</td><td>{amount(line['amount'])}</td></tr>")
+        rows.append(f"</table><p>Всего до удержаний · <strong>{amount(e['gross'])} ₸</strong></p>")
+    for item in result["settlements"]:
+        s = item["slip"]
+        rows.append(f"<h2>Расчёт за {s['period']}</h2><table>")
+        for key, name in [("gross","Начислено"),("opv","ОПВ"),("vosms","ВОСМС"),
+                          ("ipn","ИПН"),("net","После удержаний")]:
+            rows.append(f"<tr><td>{name}</td><td>{amount(s[key])}</td></tr>")
+        for key,name in [("paid","Авансы"),("due","К выдаче"),("overpaid","Переплата к проверке")]:
+            rows.append(f"<tr><td>{name}</td><td><strong>{amount(item[key])}</strong></td></tr>")
+        rows.append("</table>")
+    if not result["settlements"]:
+        rows.append("<p>Налоги и авансы не рассчитаны. Показано начисление до удержаний.</p>")
+    return "".join(rows) + "<p>Этот расчёт не подтверждает перечисление денег.</p></html>"
+
+
 def main():
     try:
         data = json.load(sys.stdin, object_pairs_hook=unique)
@@ -138,7 +202,7 @@ def main():
     slip = json.loads(result.stdout)
     if "error" in slip:
         sys.exit(json.dumps(slip, ensure_ascii=False))
-    renderer = {"calendar": calendar_page, "period": period_page}.get(data.get("mode"), render)
+    renderer = {"calendar": calendar_page, "period": period_page, "benefits": benefit_page, "close": benefit_page}.get(data.get("mode"), render)
     print(renderer(slip, data))
 
 

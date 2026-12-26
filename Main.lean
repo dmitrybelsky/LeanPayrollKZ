@@ -9,6 +9,21 @@ def review (ids : List String) :=
 def run (input : String) : Json := Id.run do
   let .ok json := Json.parse input | return failure "invalidInput"
   if let .ok mode := json.getObjVal? "mode" then
+    if mode == .str "close" then
+      let .ok c := fromJson? (α := Close) json | return failure "invalidInput"
+      if toJson c != json then return failure "invalidInput"
+      match closeBenefits c with
+      | .ok result => return result
+      | .error "reviewRequired" => return review c.period.disputes
+      | .error "K12" => return review ["K12"]
+      | .error e => return failure e
+    if mode == .str "benefits" then
+      let .ok req := fromJson? (α := Benefits) json | return failure "invalidInput"
+      if toJson req != json then return failure "invalidInput"
+      match runBenefits req with
+      | .ok result => return result
+      | .error "K12" => return review ["K12"]
+      | .error e => return failure e
     if mode == .str "calendar" then
       let .ok q := fromJson? (α := CalendarQuery) json | return failure "invalidInput"
       if toJson q != json then return failure "invalidInput"

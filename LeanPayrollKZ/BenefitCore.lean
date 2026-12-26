@@ -1,0 +1,59 @@
+import LeanPayrollKZ.Calendar
+import LeanPayrollKZ.Time
+
+namespace Payroll
+
+def averagePay (earnings worked units : Nat) : Option Nat :=
+  if worked == 0 then none else some (roundRatio (earnings * units) worked)
+
+def sickLimit (mrp used requested : Nat) (injury : Bool) : Nat :=
+  if injury then requested else min requested (25 * mrp - used)
+
+def advanceTotals (payments : List (String × Nat)) : Except String Nat :=
+  let rec go (rest seen : List (String × Nat)) : Except String Nat :=
+    match rest with
+    | [] => .ok (seen.foldl (fun total p => total + p.2) 0)
+    | (id, amount) :: tail =>
+      if id.trim == "" || amount == 0 then .error "invalidAdvance"
+      else match seen.find? (fun p => p.1 == id) with
+        | some p =>
+          if p.2 == amount then go tail seen else .error "conflictingAdvance"
+        | none => go tail ((id, amount) :: seen)
+  go payments []
+
+def balanceDue (net paid : Nat) : Int :=
+  (net : Int) - (paid : Int)
+
+def leaveDates (start count : Nat) : Option (List Nat) :=
+  if !validDate start || count == 0 then none
+  else
+    let dates := (allDates.filter fun d =>
+      decide (start ≤ d) && !holiday d).take count
+    if dates.length == count then some dates else none
+
+def nthWorking (date week hours n : Nat) (before : Bool) : Option Nat :=
+  if !validDate date || n == 0 then none
+  else
+    let dates := allDates.filter fun d =>
+      (if before then decide (d < date) else decide (date < d)) &&
+        decide (0 < dayNorm d week hours)
+    let ordered := if before then dates.reverse else dates
+    ordered[n - 1]?
+
+theorem sickLimit_le_requested (mrp used requested : Nat) (injury : Bool) :
+    sickLimit mrp used requested injury ≤ requested := by
+  unfold sickLimit
+  split <;> omega
+
+theorem sickLimit_le_cap (mrp used requested : Nat) :
+    sickLimit mrp used requested false ≤ 25 * mrp - used := by
+  unfold sickLimit
+  simp only [Bool.false_eq_true, ↓reduceIte]
+  omega
+
+theorem balanceDue_add_paid (net paid : Nat) :
+    balanceDue net paid + (paid : Int) = (net : Int) := by
+  unfold balanceDue
+  omega
+
+end Payroll
