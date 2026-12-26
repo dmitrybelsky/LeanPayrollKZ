@@ -189,7 +189,7 @@ def build_form(request, as_of, reg, rows, opening, events, *, exact_ep=False):
             if r.get("services"):
                 split_people.add(routes[key][:2])
     for e in events:
-        if e["kind"] == "remit" or e["date"] > last:
+        if e["kind"] in ("remit", "collection") or e["date"] > last:
             continue
         p = day(e["date"])
         key = (e["person"], e["period"])

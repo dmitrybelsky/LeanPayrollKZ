@@ -1,0 +1,101 @@
+{
+  "register": {
+    "organization": "KZ",
+    "employees": [
+      {
+        "person": "A",
+        "department": "D",
+        "contract": "CA",
+        "ledger": {
+          "mode": "taxes",
+          "birthYear": 1990,
+          "opening": {
+            "tax": 0,
+            "taxable": 0,
+            "basic": 0,
+            "unused": 0
+          },
+          "months": [
+            {
+              "month": 202601,
+              "gross": 30000000,
+              "regime": "company",
+              "status": "ordinary",
+              "basic": false,
+              "employmentChange": false,
+              "collection": {
+                "evidence": "PAY-2026-01",
+                "orders": [
+                  {
+                    "id": "C",
+                    "kind": "alimony",
+                    "amount": 1000000,
+                    "document": "WRIT-1",
+                    "transferred": 1000000,
+                    "transferRef": "T"
+                  }
+                ]
+              }
+            },
+            {
+              "month": 202602,
+              "gross": 30000000,
+              "regime": "company",
+              "status": "ordinary",
+              "basic": false,
+              "employmentChange": false
+            },
+            {
+              "month": 202603,
+              "gross": 30000000,
+              "regime": "company",
+              "status": "ordinary",
+              "basic": false,
+              "employmentChange": false
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "asOf": 20261231,
+  "opening": [],
+  "events": [
+    {
+      "id": "P",
+      "kind": "payment",
+      "person": "A",
+      "date": 20260202,
+      "period": "2026-01",
+      "amount": 22760000,
+      "ipn": 2640000,
+      "opv": 3000000,
+      "paidIncome": 30000000
+    },
+    {
+      "id": "T",
+      "kind": "collection",
+      "person": "A",
+      "order": "C",
+      "period": "2026-01",
+      "date": 20260205,
+      "amount": 1000000
+    }
+  ],
+  "corrections": [
+    {
+      "id": "R",
+      "date": 20260401,
+      "person": "A",
+      "reason": "rate",
+      "month": 202601,
+      "amount": 1000000
+    }
+  ],
+  "forms": [
+    {
+      "quarter": "2026-Q1",
+      "confirmed": true
+    }
+  ]
+}

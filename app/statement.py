@@ -5,6 +5,7 @@ import io
 from html import escape
 
 from report import amount
+from extra_report import breakdown
 from zup import HEADER, KEYS, LABELS, MINUTES, MONEY
 
 STATUS = {
@@ -154,4 +155,7 @@ td:first-child,th:first-child{{text-align:left}}tr:hover{{background:#fff4d9}}
                 ),
             )
         )
+    for row in rows:
+        if text := breakdown(row, amount):
+            out.append(f'<h2>{escape(row["person"])} · {escape(row["period"])}</h2>{text}')
     return "".join(out) + "</html>"

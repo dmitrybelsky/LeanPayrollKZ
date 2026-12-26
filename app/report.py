@@ -1,6 +1,7 @@
 """Strict JSON input on stdin, a standalone demonstration slip on stdout."""
 import html
 import json
+from extra_report import NOTES, breakdown
 import subprocess
 import sys
 from pathlib import Path
@@ -352,8 +353,10 @@ p{color:#375568}small{font-weight:400}
                  "professionalCapReview":"ОППВ свыше базы 50 МЗП требуют проверки методики.",
                  "singleRoundingReview":"Сверьте распределение долей до тиына с Государственной корпорацией.",
                  "singleExcessReview":"Нужна сверка превышений с распределением Государственной корпорации."}
+        notes.update(NOTES)
         for flag in m["warnings"]:
-            out.append(f"<p><b>Предварительно.</b> {notes[flag]}</p>")
+            out.append(f"<p><b>Предварительно.</b> {notes.get(flag, html.escape(flag))}</p>")
+        out.append(breakdown(m, amount))
         if border := x.get("crossBorder"):
             status = "Нерезидент" if border["tax"] == "nonresident" else "Резидент"
             cover = {"permanent":"постоянное проживание", "temporary":"временное пребывание",
@@ -397,6 +400,8 @@ p{color:#375568}small{font-weight:400}
                 ("ОПВР",0,s["opvr"]), ("ОППВ",0,m["oppv"]), ("ООСМС",0,s["oosms"]),
                 ("СО исполнителя",s["so"],0) if contract else ("СО",0,s["so"]),
                 ("СН",0,s["sn"])]
+        if "collection" in m:
+            rows.append(("По документам", m["collection"]["total"], 0))
         out.append(decision_notes(m, x))
         if part := m.get("services"):
             rows.append(("СО исполнителя",part["so"],0))

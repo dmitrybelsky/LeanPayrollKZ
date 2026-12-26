@@ -1,0 +1,16 @@
+{
+  "mode": "taxes",
+  "birthYear": 1950,
+  "opening": {"tax": 0, "taxable": 0, "basic": 0, "unused": 0},
+  "months": [{
+    "month": 202601, "gross": 8000000, "status": "retired", "evidence": "P-1",
+    "regime": "company", "employmentChange": false, "basic": true,
+    "collection": {
+      "evidence": "PAY-1",
+      "orders": [
+        {"id": "B", "kind": "other", "document": "WRIT-2", "amount": 5000000},
+        {"id": "A", "kind": "alimony", "document": "WRIT-1", "children": 1}
+      ]
+    }
+  }]
+}

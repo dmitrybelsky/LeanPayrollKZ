@@ -110,6 +110,18 @@ def apply_cash(rows, register, opening, events, as_of):
             ),
         )
 
+    # Third-party transfers must never enter the employee bank account.
+    expected_transfers = {}
+    for row in rows:
+        for order in row.get("collection", {}).get("orders", []):
+            if order["transferred"]:
+                ref = identifier(order["transferRef"])
+                require(ref not in expected_transfers, "duplicateTransfer")
+                expected_transfers[ref] = (
+                    row["person"], row["period"], order["id"], order["transferred"]
+                )
+    transfer_dates = {}
+    pay_dates = {}
     lots = {}
     journal = []
     remitted = {}
@@ -118,6 +130,14 @@ def apply_cash(rows, register, opening, events, as_of):
         require(type(amount) is int and amount > 0, "invalidAmount")
         label = day(e["date"])
         kind = e["kind"]
+        if kind == "collection":
+            require(set(e) == {"id", "date", "kind", "amount", "period", "person", "order"}
+                    and period(e["period"]) <= label
+                    and expected_transfers.pop(e["id"], None)
+                    == (e["person"], e["period"], e["order"], amount), "transferEvidence")
+            transfer_dates[e["id"]] = e["date"]
+            journal.append(e)
+            continue
         if kind == "remit":
             require(
                 set(e) == {"id", "date", "kind", "amount", "month"}
@@ -142,6 +162,7 @@ def apply_cash(rows, register, opening, events, as_of):
         vector = {k: e.get(k, 0) for k in PARTS}
         require(all(type(v) is int and v >= 0 for v in vector.values()), "invalidAllocation")
         if kind == "payment":
+            pay_dates.setdefault(key, []).append(e["date"])
             lots[e["id"]] = (key, dict(vector, amount=amount), amount)
         else:
             ref = identifier(e["reference"])
@@ -167,11 +188,28 @@ def apply_cash(rows, register, opening, events, as_of):
         row["ipnPaid"] += sign * vector["ipn"]
         row["opvPaid"] += sign * vector["opv"]
         journal.append(dict(e, balance=row["net"] - row["paid"] + row["returned"]))
+    require(not expected_transfers, "transferEvidence")
     for doc, (person, month, amount) in embedded(register):
         require(
             doc in lots and lots[doc][0] == (person, month) and lots[doc][2] == amount,
             "advanceEvidence",
         )
+    # A single observed payday is unambiguous. Multiple tranches and
+    # transfers covering earlier periods require documentary review.
+    for key, row in accounts.items():
+        for order in row.get("collection", {}).get("orders", []):
+            if order["kind"] != "alimony" or not order["taken"]:
+                continue
+            dates = pay_dates.get(key, [])
+            if len(dates) != 1 or order["priorUnremitted"] or row["returned"]:
+                warnings.add("alimonyDateReview")
+                continue
+            start = datetime.strptime(str(dates[0]), "%Y%m%d")
+            stop = datetime.strptime(str(transfer_dates.get(order.get("transferRef"), as_of)), "%Y%m%d")
+            if (stop - start).days > 3 or (
+                order["unremitted"] and (datetime.strptime(str(as_of), "%Y%m%d") - start).days > 3
+            ):
+                warnings.add("lateAlimonyReview")
     ordered = [accounts[k] for k in sorted(accounts)]
     result = invoke(
         dict(

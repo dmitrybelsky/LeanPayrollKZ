@@ -1,4 +1,5 @@
-import LeanPayrollKZ.Extensions
+import LeanPayrollKZ.Earnings
+import LeanPayrollKZ.Collections
 
 namespace Payroll
 open Lean
@@ -26,6 +27,10 @@ structure FundDecisions where
   deriving FromJson, ToJson
 
 structure TaxMonth where
+  payMix? : Option PayMix
+  targetNet? : Option Nat
+  collection? : Option Collection
+  earnings? : Option (List Earning)
   funds? : Option FundDecisions
   month : Nat
   gross : Nat
@@ -66,6 +71,7 @@ structure TaxLedger where
   opening : Opening
   source? : Option Json
   openingSource? : Option String
+  aidOpening? : Option AidUsed
   credits? : Option Credits
   months : List TaxMonth
   deriving FromJson, ToJson
@@ -259,7 +265,8 @@ structure ClaimRoom where
   medical : Nat
   preliminary : Nat
 
-private def claimRoom (m : TaxMonth) (r : Rules) (used : Credits) : Except String ClaimRoom := do
+private def claimRoom (m : TaxMonth) (r : Rules) (used : Credits)
+    (medicalRelief : Nat) : Except String ClaimRoom := do
   let family ← match m.family? with
     | none => pure 0
     | some "sole" => pure (47*r.mrp/2)
@@ -289,12 +296,12 @@ private def claimRoom (m : TaxMonth) (r : Rules) (used : Credits) : Except Strin
   let limit := (if !r.legacy && high then 5000 else 882)*r.mrp
   if claim && !(high || low) then throw "invalidClaim"
   if claim && used.personal > limit then throw "statusChangeReview"
-  let med := min medical (94*r.mrp - used.medical)
+  let med := min medical (94*r.mrp - used.medical - medicalRelief)
   return ⟨if claim then limit - used.personal else 0, n*882*r.mrp - used.dependent,
           used.carry + family + plan + med + expenses, med, plan⟩
 
-private def assessMonth (m : TaxMonth) (birth : Nat) (prev : Opening) (used : Credits) :
-    Except String Assessment := do
+private def assessMonth (m : TaxMonth) (birth : Nat) (prev : Opening) (used : Credits)
+    (extras : Earnings := {}) : Except String Assessment := do
   let r := rulesFor m.month true
   if !supportedYear r.year || m.month%100 < 1 || m.month%100 > 12 then throw "unsupportedPeriod"
   let contract := m.regime == "contract"
@@ -334,10 +341,10 @@ private def assessMonth (m : TaxMonth) (birth : Nat) (prev : Opening) (used : Cr
     | some x => treatyDecision x m.month contract
     | none => pure none
   let harmful := m.hazardous?.getD 0
-  if harmful > m.gross then throw "invalidHazardousBase"
+  if harmful > m.gross + extras.healthOnly then throw "invalidHazardousBase"
   if harmful > 0 && (m.evidence?.getD "").trim.isEmpty then throw "missingEvidence"
   let oppv ← if !c.professional then pure 0 else payment r (harmful * 5) 100
-  let claims ← claimRoom m r used
+  let claims ← claimRoom m r used extras.medicalRelief
   if m.services?.isSome && (m.regime != "company" || m.crossBorder?.isSome || m.personal?.isSome ||
       m.dependants?.isSome || m.family?.isSome || claims.other != 0) then throw "contractReview"
   if m.regime == "single" then return ← singleAssessment m r prev used oppv birth c
@@ -346,12 +353,12 @@ private def assessMonth (m : TaxMonth) (birth : Nat) (prev : Opening) (used : Cr
       m.dependants?.isSome) then throw "nonresidentDeduction"
   let prior := if nonresident then (⟨0,0,0,0⟩ : Opening) else prev
   let (s, applied) ← assessIncome r prior (periodLabel m.month) birth 0 0 gross m.basic
-    m.employmentChange c contract room policy bases
+    m.employmentChange c contract room policy bases extras.exempt extras.healthOnly extras.snOnly
   let s ← if nonresident then foreignSlip r prev s contract (treaty.any (·.exempt)) else pure s
   let personal := min applied claims.personal
   let dependent := min (applied - personal) claims.dependent
   let credits : Credits := ⟨used.personal + personal, used.dependent + dependent,
-    used.medical + claims.medical, used.preliminary + claims.preliminary,
+    used.medical + claims.medical + extras.medicalRelief, used.preliminary + claims.preliminary,
     claims.other - (applied - personal - dependent)⟩
   let reduction := if nonresident || contract then 0
     else gross - s.opv - s.vosms - s.basic_deduction - applied - s.taxable
@@ -361,11 +368,48 @@ private def assessMonth (m : TaxMonth) (birth : Nat) (prev : Opening) (used : Cr
     | some x => do
       let (combined, part) ← addServices r s c x
       pure (combined, some part)
-  let exempt := (expenses.map (·.exempt)).sum
+  let exempt := (expenses.map (·.exempt)).sum + extras.exempt
   let s := {s with gross := s.gross + exempt, net := s.net + exempt}
   let cost := s.gross_plus_employer + oppv + exempt
   return ⟨m.month, {s with gross_plus_employer := cost}, oppv, cost - s.gross, (s.gross : Int) - s.net,
           personal, applied, credits, none, treaty, services, expenses, bases, reduction, qualification⟩
+
+-- Inside a tax band a rise of at least 200 tiyn cannot reduce take-home:
+-- OPV grows by ≤ 10% + 1 tiyn, VOSMS by ≤ 2% + 100 tiyn, and IPN
+-- cannot grow faster than the residual income. A failed midpoint thus
+-- eliminates only points at least 200 tiyn below it. Recheck the fringe.
+private def firstTopUp (reaches : Nat → Except String Bool) (start stop : Nat) :
+    Except String (Option Nat) := do
+  if start > stop then return none
+  let mut lo := start
+  let mut hi := stop + 1
+  for _ in [0:(stop-start+1).log2 + 2] do
+    if lo ≥ hi then break
+    let mid := (lo + hi) / 2
+    if ← reaches mid then hi := mid else lo := mid+1
+  for delta in [max start (hi-200):min (stop+1) (hi+1)] do
+    if ← reaches delta then return some delta
+  return none
+
+private def wageTopUp (m : TaxMonth) (birth : Nat) (prev : Opening) (used : Credits)
+    (extras : Earnings) : Except String Nat := do
+  let some target := m.targetNet? | return 0
+  if m.regime != "company" || m.services?.isSome || m.segments?.isSome ||
+      m.expenses?.isSome || m.crossBorder?.isSome || target == 0 then throw "targetReview"
+  let reaches := fun (delta : Nat) => do
+    let a ← assessMonth {m with gross := m.gross + delta} birth prev used extras
+    pure (decide (a.slip.net ≥ (target : Int) + extras.noncash))
+  if ← reaches 0 then return 0
+  let r := rulesFor m.month true
+  let edge := 25*r.mrp
+  let base := m.gross + extras.exempt
+  let mut start := 1
+  if r.legacy && base ≤ edge then
+    if let some x ← firstTopUp reaches start (edge-base) then return x
+    start := edge-base+1
+  let stop := start + 4*(target + extras.noncash + 100)
+  let some x ← firstTopUp reaches start stop | throw "unreachableNet"
+  return x
 
 def assessTaxes (q : TaxLedger) (advances : List Nat := []) : Except String Json := do
   if q.mode != "taxes" then throw "invalidInput"
@@ -384,6 +428,12 @@ def assessTaxes (q : TaxLedger) (advances : List Nat := []) : Except String Json
   let mut used := q.credits?.getD {}
   if q.source?.isSome && advances.length != q.months.length then throw "invalidSource"
   let paid := if q.source?.isSome then advances else List.replicate q.months.length 0
+  let mut aid := q.aidOpening?.getD {}
+  if q.aidOpening?.isSome && (first.month%100 == 1 || q.openingSource?.isNone) then
+    throw "invalidAidOpening"
+  let mut debt := []
+  let mut dismissed := false
+  let mut transfers := Std.HashSet.emptyWithCapacity (α := String)
   for (m, advance) in q.months.zip paid do
     if expected != 0 && expected != m.month then throw "monthMismatch"
     let profile := (m.crossBorder?.map (·.tax)).getD "resident"
@@ -392,13 +442,31 @@ def assessTaxes (q : TaxLedger) (advances : List Nat := []) : Except String Json
     if expected != 0 && m.month%100 == 1 then
       prev := ⟨0,0,0,0⟩
       used := {}
+      aid := {}
       presenceRecord := none
     if let some z := m.crossBorder?.bind (·.treaty?) then
       let record := (z.country,z.stays)
       if presenceRecord.any (· != record) then throw "inconsistentTreatyHistory"
       presenceRecord := some record
-    let a ← assessMonth m q.birthYear prev used
+    if m.earnings?.isSome && (m.regime == "contract" || m.segments?.isSome ||
+        (m.earnings?.getD []).isEmpty) then throw "earningsReview"
+    let entries := m.earnings?.getD []
+    if entries.any downtime && (q.source?.isSome || entries.any (·.kind == "piece")) then
+      throw "downtimeTimeReview"
+    if entries.any aidKind && q.aidOpening?.isNone && first.month%100 != 1 &&
+        first.month/100 == m.month/100 then throw "missingAidOpening"
+    let aidBefore := aid
+    let extras ← priceEarnings m.month aid used.medical entries
+    aid := extras.aidUsed
+    if extras.exempt > 0 && (m.regime != "company" || m.crossBorder?.isSome ||
+        m.services?.isSome) then throw "earningsReview"
+    let m := {m with gross := m.gross + extras.taxable}
+    let topUp ← wageTopUp m q.birthYear prev used extras
+    let m := {m with gross := m.gross + topUp}
+    let a ← assessMonth m q.birthYear prev used extras
     let mut detail := toJson a
+    if m.targetNet?.isSome then detail := detail.setObjVal! "topUp" (toJson topUp)
+    if m.earnings?.isSome then detail := detail.setObjVal! "earnings" (toJson extras)
     if m.funds?.isSome then
       let ref ← assessMonth {m with funds? := none} q.birthYear prev used
       detail := detail.setObjVal! "fundDelta" (Json.mkObj [
@@ -408,9 +476,25 @@ def assessTaxes (q : TaxLedger) (advances : List Nat := []) : Except String Json
     for line in a.expenses do
       if receipts.contains line.id then throw "duplicateExpense"
       receipts := receipts.insert line.id
+    let creditsBefore := used
     used := a.credits
     let rules := rulesFor m.month true
     let mut warnings : List String := []
+    if let some mix := m.payMix? then
+      if mix.evidence.trim.isEmpty || m.regime == "contract" || m.services?.isSome ||
+          m.expenses?.isSome || extras.noncash > 0 || entries.any (fun e => aidKind e || e.kind == "aid") ||
+          mix.oneTime + mix.base > a.slip.gross || mix.oneTime == a.slip.gross then
+        throw "invalidPayMix"
+      let denominator := a.slip.gross - mix.oneTime
+      if 4 * mix.base < 3 * denominator then warnings := "basicShareReview" :: warnings
+      detail := detail.setObjVal! "payMix" (toJson mix)
+    else if entries.any (fun e => e.kind == "kpi" || e.kind == "bonus" ||
+        (e.kind == "piece" && e.bp?.isSome)) then
+      warnings := "payMixRequired" :: warnings
+    if extras.snOnly > 0 then warnings := "funeralSocialTaxReview" :: warnings
+    if extras.healthOnly > 0 then warnings := "zoneEvidenceReview" :: warnings
+    if entries.any downtime then
+      warnings := (if m.month ≥ 202307 then "idleActCheck" else "idleContractCheck") :: warnings
     if a.qualification? == some "legacyReview" then warnings := "contractFactsReview" :: warnings
     if a.eligible?.isSome then warnings := "midMonthReview" :: warnings
     if a.services?.any (fun x => x.roundingGap > 0) then
@@ -431,8 +515,43 @@ def assessTaxes (q : TaxLedger) (advances : List Nat := []) : Except String Json
       if let some rule := epTable.lookup rules.year then
         if rule.coeffBP.any (fun bp => ep.full * bp % 10000 != 0) then
           warnings := "singleRoundingReview" :: warnings
+    let mut payable := a.slip.net - extras.noncash
+    if extras.noncash > 0 then
+      if payable < 0 then throw "insufficientCash"
+      warnings := "noncashReview" :: warnings
+      detail := detail.setObjVal! "slip" (toJson {a.slip with net := payable})
+    if let some c := m.collection? then
+      if dismissed || payable < 0 then throw "orderHistoryReview"
+      -- Art. 98 protects one-off aid even where it was taxable. Attribute
+      -- incremental taxes by replaying the same month without the aid.
+      let regular := entries.filter (fun x => x.kind != "aid" && !aidKind x)
+      let mut excluded := c.excluded?.getD 0
+      if regular.length != entries.length then
+        let ordinary ← priceEarnings m.month aidBefore creditsBefore.medical regular
+        let reduced := {m with gross := m.gross - extras.taxable + ordinary.taxable}
+        let ref ← assessMonth reduced q.birthYear prev creditsBefore ordinary
+        let delta := a.slip.net - ref.slip.net
+        if delta < 0 then throw "protectedIncomeReview"
+        excluded := excluded + delta.toNat
+        warnings := "aidAllocationReview" :: warnings
+      if (m.regime == "contract" || m.services?.isSome || m.expenses?.isSome ||
+          c.dismissal?.getD false || entries.any (·.kind == "hazard")) && c.excluded?.isNone then
+        throw "protectedIncomeReview"
+      let basis := {c with excluded? := some excluded}
+      let (total, collection, nextDebt, flags) ← collectPay basis m.month payable.toNat advance debt (expected == 0)
+      for order in c.orders do
+        if let some ref := order.transferRef? then
+          if transfers.contains ref then throw "duplicateTransfer"
+          transfers := transfers.insert ref
+      debt := nextDebt
+      dismissed := c.dismissal?.getD false
+      warnings := flags ++ warnings
+      payable := payable - total
+      detail := ((detail.setObjVal! "collection" collection).setObjVal! "withheld"
+        (toJson (a.withheld + total))).setObjVal! "slip" (toJson {a.slip with net := payable})
+    else if !debt.isEmpty && !dismissed then throw "unresolvedOrder"
     let row := (detail.setObjVal! "paid" (toJson advance)).setObjVal! "warnings" (toJson warnings)
-    rows := row.setObjVal! "balance" (toJson (a.slip.net - advance)) :: rows
+    rows := row.setObjVal! "balance" (toJson (payable - advance)) :: rows
     prev := carryOpening (rulesFor m.month true) a.slip.closing
     expected := if m.month%100 == 12 then m.month+89 else m.month+1
   if expected % 100 == 1 then

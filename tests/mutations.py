@@ -6,7 +6,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 MODULES = [f"LeanPayrollKZ/{name}.lean" for name in
-           ("Balances", "Calendar", "Input", "Core", "Time", "Shifts", "Settlement", "Extensions", "Taxes", "BenefitCore",
+           ("Balances", "Calendar", "Input", "Core", "Time", "Shifts", "Settlement", "Extensions", "Collections", "Earnings", "Taxes", "BenefitCore",
             "Average", "BenefitInput", "Benefits")] + ["LeanPayrollKZ.lean", "Main.lean"]
 CHANGES = [
     ("432500, 8500000, 35", "432500, 8500000, 45", "opvr", 1350000),
@@ -79,6 +79,10 @@ def main():
             print(f"Detected {old} -> {new} ({key})")
 
         for example, old, new, select, expected, wrong in [
+            ("collection", "2026 => 5085100", "2026 => 5085000",
+             lambda r: r["months"][0]["balance"], 5085100, 5085000),
+            ("earnings", "included && date < 20260608", "included && date ≤ 20260608",
+             lambda r: r["months"][0]["earnings"]["lines"][2]["amount"], 120000, 0),
             ("review-rounding", "min soBase (ceiling - wageBase)", "min soBase (ceiling - s.so * 20)",
              lambda r: r["months"][0]["services"]["so"], 275000, 274900),
             ("review-scale", "threshold - prev.taxable", "threshold - 0",
@@ -93,7 +97,7 @@ def main():
              lambda r: r["months"][1]["expenses"][1]["exempt"], 0, 2595000),
             ("ext-split", "capBase b.health healthCap", "capBase gross healthCap",
              lambda r: r["months"][0]["slip"]["vosms"], 180000, 600000),
-            ("tax-history", "gross ≤ 25*r.mrp", "gross < 25*r.mrp",
+            ("tax-history", "gross + adjustedOut ≤ 25*r.mrp", "gross + adjustedOut < 25*r.mrp",
              lambda r: r["months"][1]["slip"]["ipn"], 31456, 314560),
             ("tax-single", "then 32 else 45", "then 32 else 50",
              lambda r: r["months"][0]["single"]["excess"], 1811300, 1513800),
