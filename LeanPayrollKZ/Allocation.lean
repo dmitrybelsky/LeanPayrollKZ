@@ -13,7 +13,7 @@ structure ContractShare where
   deriving FromJson, ToJson
 
 -- Largest remainders, with ties resolved in canonical contract order.
-private def shareMoney (total : Nat) (weights : List Nat) : Except String (List Nat) := do
+def shareMoney (total : Nat) (weights : List Nat) : Except String (List Nat) := do
   let denom := weights.sum
   if denom == 0 && total != 0 then throw "zeroAllocationBase"
   let floors := weights.map (fun w => total*w / denom)

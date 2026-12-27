@@ -1,3 +1,4 @@
+import LeanPayrollKZ.Inventory
 import LeanPayrollKZ.LeaveRecovery
 import LeanPayrollKZ.ConcurrentLeave
 import LeanPayrollKZ.Funds

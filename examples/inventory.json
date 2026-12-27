@@ -1,0 +1,56 @@
+{
+  "mode": "inventory",
+  "person": "A",
+  "asOf": 20251231,
+  "policy": "IAS19",
+  "birthYear": 1990,
+  "forecast": {
+    "month": 202601,
+    "otherGross": 338000000,
+    "status": "ordinary"
+  },
+  "items": [
+    {
+      "contract": "CA",
+      "book": {
+        "mode": "leaveBook",
+        "start": 20250101,
+        "asOf": 20251231,
+        "annual": 24,
+        "rounding": "nearest",
+        "evidence": "POL",
+        "absences": [],
+        "vacations": []
+      },
+      "rate": 1000000,
+      "countedDays": 24,
+      "opening": 5000000,
+      "openingCharges": 900000,
+      "used": 6000000,
+      "usedCharges": 700000,
+      "bookBalance": 200000,
+      "document": "ACT"
+    },
+    {
+      "contract": "CB",
+      "book": {
+        "mode": "leaveBook",
+        "start": 20250101,
+        "asOf": 20251231,
+        "annual": 24,
+        "rounding": "nearest",
+        "evidence": "POL",
+        "absences": [],
+        "vacations": []
+      },
+      "rate": 500000,
+      "countedDays": 24,
+      "opening": 5000000,
+      "openingCharges": 900000,
+      "used": 6000000,
+      "usedCharges": 700000,
+      "bookBalance": 200000,
+      "document": "ACT2"
+    }
+  ]
+}
