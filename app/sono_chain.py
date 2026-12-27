@@ -4,6 +4,7 @@ import re
 from copy import deepcopy
 from decimal import Decimal
 
+from amendments import ensure, merge
 from cash import require
 from isna_wire import MONTHS
 from sono import normalize
@@ -27,7 +28,7 @@ def amounts(code, fields):
     return result
 
 
-def legacy_report(raw, data, result, plan):
+def legacy_report(raw, data, result, plan, additions=()):
     source = read_xml(raw)
     errors = []
     validated = normalize(deepcopy(source), errors, True)
@@ -44,6 +45,44 @@ def legacy_report(raw, data, result, plan):
         and flags.get("dt_additional") != "1",
         "wrongKind",
     )
+    c = content(forms, org, plan, warnings)
+    if additions:
+
+        def changes():
+            for raw_change in additions:
+                delta = read_xml(raw_change)
+                faults = []
+                checked = normalize(deepcopy(delta), faults, True)
+                warnings.extend(periods(checked, faults))
+                h = checked["forms"]["00"][0]["fields"]
+                ensure(not faults, "invalidAmendment")
+                ensure(
+                    delta["quarter"] == q
+                    and delta["revision"] == source["revision"]
+                    and h["iin"] == org,
+                    "wrongAmendmentScope",
+                )
+                ensure(h.get("dt_additional") == "1", "wrongAmendmentKind")
+                yield content(delta["forms"], org, plan, warnings)
+
+        c, audit = merge(c, changes())
+        warnings.append("additionalReturnReview")
+    report = compare_content(
+        c, org, data, f, warnings, errors, plan, None, True, legacy=True
+    )
+    if additions:
+        report["amendments"] = audit
+    indicated = {"200." + code for code in forms if code != "00"}
+    if flags.get("Struct1") == "1" or branch_detail(c, org):
+        indicated.add("200.03")
+    if any(int(header.get(f"empl_not_res_{n}") or 0) for n in range(1, 4)):
+        indicated.add("200.02")
+    report["indicatedSections"] = sorted(indicated)
+    return report
+
+
+def content(forms, org, plan, warnings):
+    header = forms["00"][0]["fields"]
     c = {"calculatedIndicators": amounts("00", header)}
     if "01" in forms:
         c["application_01"] = amounts("01", forms["01"][0]["fields"])
@@ -90,13 +129,4 @@ def legacy_report(raw, data, result, plan):
                 )
             else:
                 c["application_" + code] = rows
-    report = compare_content(
-        c, org, data, f, warnings, errors, plan, None, True, legacy=True
-    )
-    indicated = {"200." + code for code in forms if code != "00"}
-    if flags.get("Struct1") == "1" or branch_detail(c, org):
-        indicated.add("200.03")
-    if any(int(header.get(f"empl_not_res_{n}") or 0) for n in range(1, 4)):
-        indicated.add("200.02")
-    report["indicatedSections"] = sorted(indicated)
-    return report
+    return c

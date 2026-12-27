@@ -1,0 +1,113 @@
+{
+  "register": {
+    "organization": "KZ",
+    "employees": [
+      {
+        "person": "A",
+        "department": "D",
+        "contract": "CA",
+        "ledger": {
+          "mode": "taxes",
+          "birthYear": 1990,
+          "opening": {
+            "tax": 0,
+            "taxable": 0,
+            "basic": 0,
+            "unused": 0
+          },
+          "months": [
+            {
+              "month": 202501,
+              "gross": 30000000,
+              "regime": "company",
+              "status": "ordinary",
+              "basic": false,
+              "employmentChange": false
+            },
+            {
+              "month": 202502,
+              "gross": 30000000,
+              "regime": "company",
+              "status": "ordinary",
+              "basic": false,
+              "employmentChange": false
+            },
+            {
+              "month": 202503,
+              "gross": 30000000,
+              "regime": "company",
+              "status": "ordinary",
+              "basic": false,
+              "employmentChange": false
+            },
+            {
+              "month": 202504,
+              "gross": 30000000,
+              "regime": "company",
+              "status": "ordinary",
+              "basic": false,
+              "employmentChange": false
+            },
+            {
+              "month": 202505,
+              "gross": 30000000,
+              "regime": "company",
+              "status": "ordinary",
+              "basic": false,
+              "employmentChange": false
+            },
+            {
+              "month": 202506,
+              "gross": 30000000,
+              "regime": "company",
+              "status": "ordinary",
+              "basic": false,
+              "employmentChange": false
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "asOf": 20251231,
+  "opening": [],
+  "events": [
+    {
+      "id": "p1",
+      "kind": "payment",
+      "person": "A",
+      "period": "2025-03",
+      "date": 20250331,
+      "amount": 11880000,
+      "ipn": 1320000,
+      "opv": 1500000,
+      "paidIncome": 15000000,
+      "orderDate": 20250327
+    },
+    {
+      "id": "ret",
+      "kind": "return",
+      "person": "A",
+      "period": "2025-03",
+      "date": 20250407,
+      "amount": 3960000,
+      "ipn": 440000,
+      "opv": 500000,
+      "paidIncome": 5000000,
+      "reference": "p1",
+      "treatment": "original",
+      "basis": "BANK-ACT"
+    }
+  ],
+  "corrections": [],
+  "forms": [
+    {
+      "quarter": "2025-Q1",
+      "confirmed": true
+    },
+    {
+      "quarter": "2025-Q2",
+      "confirmed": true
+    }
+  ]
+}

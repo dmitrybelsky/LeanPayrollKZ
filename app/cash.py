@@ -57,7 +57,7 @@ def opening_rows(opening, first):
     for x in opening:
         require(
             isinstance(x, dict)
-            and set(x) - {"incomeType"} == {"person", "period", "net", "ipn", "opv"}
+            and set(x) - {"incomeType","components"} == {"person", "period", "net", "ipn", "opv"}
             and x.get("incomeType", "wage")
             in ("wage", "contract", "mixed", "single", "nonresident"),
             "invalidOpening",

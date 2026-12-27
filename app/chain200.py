@@ -10,6 +10,7 @@ from pathlib import Path
 from subprocess import SubprocessError
 from xml.etree.ElementTree import ParseError
 
+from amendments import AmendmentError
 from cash import documents
 from fno import span
 from isna import encode, read
@@ -114,11 +115,17 @@ def load(path, pin):
     require(pin is None or pin == digest, "changedManifest")
     manifest = decode(raw)
     files = manifest["files"]
+    extras = {k for k in files if k.startswith("additional")}
+    require(
+        extras == {f"additional{i}" for i in range(1, len(extras) + 1)}
+        and (not extras or "declaration" in files),
+        "amendmentGap",
+    )
     mandatory = {"config", "snapshot", "payments", "balances"}
     require(
         mandatory
         <= files.keys()
-        <= mandatory | {"declaration", "allocations", "applicability"},
+        <= mandatory | extras | {"declaration", "allocations", "applicability"},
         "invalidRoles",
     )
     require(
@@ -157,7 +164,7 @@ def load(path, pin):
         digests[name] = h
         parts[name] = (
             content
-            if name == "declaration"
+            if name == "declaration" or name in extras
             else read(content)
             if name == "allocations"
             else (
@@ -204,6 +211,7 @@ def load(path, pin):
         and config["start"] <= year * 100 + 3 * q - 2,
         "wrongCutoff",
     )
+    parts["extras"] = [parts[f"additional{i}"] for i in range(1, len(extras) + 1)]
     return parts, scope, manifest["evidence"], digest, digests
 
 
@@ -368,7 +376,11 @@ def audit(path, pin, prior=None):
         )
     elif scope["quarter"][:4] < "2026":
         declaration = legacy_report(
-            parts["declaration"], data, result, parts.get("allocations")
+            parts["declaration"],
+            data,
+            result,
+            parts.get("allocations"),
+            parts["extras"],
         )
         warnings.extend(declaration["warnings"])
     else:
@@ -379,6 +391,7 @@ def audit(path, pin, prior=None):
             True,
             parts.get("allocations"),
             require_all=True,
+            additions=[read(raw) for raw in parts["extras"]],
         )
         warnings.extend(declaration["warnings"])
     request = data["forms"][0]
@@ -473,7 +486,7 @@ def main():
         require(bool(args.previous) == bool(args.previous_pin), "missingPreviousPin")
         prior = audit(args.previous, args.previous_pin) if args.previous else None
         report, _, _ = audit(args.manifest, args.pin, prior)
-    except (BundleError, ImportFault, MissingGphStatus) as exc:
+    except (BundleError, ImportFault, MissingGphStatus, AmendmentError) as exc:
         print(json.dumps({"error": str(exc)}))
         return 2
     except (

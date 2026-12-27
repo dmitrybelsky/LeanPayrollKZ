@@ -298,7 +298,7 @@ def calculate(facts, settle, reversals):
         report["warnings"].append("bankReversalReview")
         report["status"] = "review"
     for event in report["journal"]:
-        event["evidence"] = refs[event["id"]]
+        event["evidence"] = refs[event.get("bankId", event["id"])]
     by_id, by_document = {}, {}
     for account in report["accounts"]:
         for order in account.get("collection", {}).get("orders", []):

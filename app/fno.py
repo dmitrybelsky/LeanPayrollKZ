@@ -6,6 +6,7 @@ from collections import defaultdict
 from decimal import Decimal
 
 from cash import day, require
+from recognition import allocated
 
 
 def kzt(value):
@@ -133,6 +134,7 @@ def build_form(request, as_of, reg, rows, opening, events, *, exact_ep=False):
             return p >= initial
         return (annual or year < 2025) and p >= start
 
+    parts = allocated(rows, [e for e in events if e["date"] <= last], opening, reg)
     warnings = set()
     split_people = set()
     unallocated = {}
@@ -146,7 +148,7 @@ def build_form(request, as_of, reg, rows, opening, events, *, exact_ep=False):
             routes[key] = ("200.02", name, "1")
         else:
             routes[key] = ("200.05", name, "2" if kind == "contract" else "1")
-            if kind in (None, "mixed"):
+            if kind in (None, "mixed") and key not in parts:
                 unallocated[key] = "openingIncomeReview" if kind is None else "splitPaymentReview"
                 warnings.add(unallocated[key])
 
@@ -186,7 +188,7 @@ def build_form(request, as_of, reg, rows, opening, events, *, exact_ep=False):
                     add("200.00.013", p, r["opvr"])
         if in_detail(routes[key], p):
             detail_accrual(persons, routes[key], r, year)
-            if r.get("services"):
+            if r.get("services") and key not in parts:
                 split_people.add(routes[key][:2])
     for e in events:
         if e["kind"] in ("remit", "collection") or e["date"] > last:
@@ -218,7 +220,9 @@ def build_form(request, as_of, reg, rows, opening, events, *, exact_ep=False):
                 if unallocated[key] == "openingIncomeReview":
                     split_people.add(("200.02", key[0]))
                 continue
-            if key in facts and "services" in facts[key][0]:
+            if key in parts and e.get("incomeType") == "contract":
+                target = (*target[:2], "2")
+            if key not in parts and key in facts and "services" in facts[key][0]:
                 split_people.add(target[:2])
                 warnings.add("splitPaymentReview")
                 continue
@@ -228,6 +232,11 @@ def build_form(request, as_of, reg, rows, opening, events, *, exact_ep=False):
     for key, (net, _) in outstanding.items():
         target = routes[key]
         if target[0] == "200.06" or not in_detail(target, key[1]):
+            continue
+        if key in parts and len(parts[key]) == 2:
+            col = "R" if year < 2026 else "P"
+            for category, kind in (("1", "wage"), ("2", "contract")):
+                persons[(*target[:2], category)][col] += parts[key][kind]["amount"]
             continue
         if key in unallocated or (key in facts and "services" in facts[key][0]):
             continue

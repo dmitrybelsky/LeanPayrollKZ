@@ -155,10 +155,10 @@ def compare_rows(rows, external, fields, layout=None):
     )
 
 
-def control_text(path, mapping=None):
+def control_text(path, mapping=None, *, raw=None):
     """A flat 1C report saved as values. Do not trust cached Excel formulas."""
     if path.suffix.lower() == ".csv":
-        return path.read_text(encoding="utf-8-sig")
+        return (path.read_bytes() if raw is None else raw).decode("utf-8-sig")
     if path.suffix.lower() != ".xlsx":
         raise ValueError("expectedCsvOrXlsx")
     try:
@@ -168,7 +168,7 @@ def control_text(path, mapping=None):
     out = io.StringIO(newline="")
     writer = csv.writer(out, delimiter=";")
     try:
-        book = load_workbook(path, read_only=True, data_only=False, keep_links=False)
+        book = load_workbook(path if raw is None else io.BytesIO(raw), read_only=True, data_only=False, keep_links=False)
         try:
             if len(book.worksheets) != 1:
                 raise ValueError("expectedOneSheet")

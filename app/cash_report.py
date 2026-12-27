@@ -107,6 +107,12 @@ strong{display:inline-block;background:#dcf2ed;padding:12px}aside{background:#ff
             for r in report["accounts"]
         ],
     )
+    if report.get("recognized"):
+        block("ИПН по периодам после исправлений",
+            ["Период","Удержано","Перечислено","Остаток","Превышение"],
+            [[month,*[amount(row[k]) if row[k] is not None else "—"
+              for k in ("ipn","remitted","outstanding","excess")]]
+             for month,row in sorted(report["recognized"].items())])
     if report["cash"]:
         block(
             "ИПН по месяцу выплаты",
@@ -136,6 +142,24 @@ strong{display:inline-block;background:#dcf2ed;padding:12px}aside{background:#ff
                 for e in report["journal"]
             ],
         )
+    if report.get("recognition"):
+        block("Даты и периоды признания",
+              ["Документ","Часть","Дата поручения","Исполнение","Начисление","Месяц для отчёта","Основание"],
+              [[e.get("bankId",e["id"]),e["id"] if "bankId" in e else "",
+                t["orderDate"] or "—",t["executionDate"], t["accrual"] or "—",
+                t["taxPeriod"] or "—",e.get("basis","")]
+               for e,t in zip(report["journal"],report["recognition"],strict=True)])
+    if report.get("incomeBalances"):
+        block("Остатки по видам дохода",
+              ["Лицо","Месяц","Вид","К выплате","Остаток ИПН","Остаток ОПВ"],
+              [[x["person"],x["period"],"ГПХ" if x["incomeType"]=="contract" else "Зарплата",
+                amount(x["balance"]),amount(x["ipnPending"]),amount(x["opvPending"])]
+               for x in report["incomeBalances"]])
+    if report.get("revisionAudit"):
+        block("История дополнительных деклараций",
+              ["Квартал","Версия","Строка","Лицо","Графа","Было","Изменение","Стало"],
+              [[x[k] for k in ("quarter","revision","line","person","slot","before","delta","after")]
+               for x in report["revisionAudit"]])
     if report["versions"]:
         block(
             "Перерасчёты",

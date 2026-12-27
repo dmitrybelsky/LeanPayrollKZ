@@ -2,6 +2,7 @@
 
 from copy import deepcopy
 
+from amendments import isna_changes, merge
 from cash import require
 from replay import decode
 from isna_allocations import allocate
@@ -20,7 +21,9 @@ def reconcile(doc, path, gph_status, transitional, plan=None, *, require_all=Fal
     )
 
 
-def reconcile_data(doc, data, gph_status, transitional, plan=None, *, require_all=False):
+def reconcile_data(
+    doc, data, gph_status, transitional, plan=None, *, require_all=False, additions=()
+):
     c = doc["fnoContent"]
     require(
         doc.get("currencyCode") == "KZT"
@@ -51,9 +54,15 @@ def reconcile_data(doc, data, gph_status, transitional, plan=None, *, require_al
     f, warnings = payroll_form(doc, quarter, data, allocated=plan is not None)
     if doc["fnoYear"] == 2027:
         warnings.append("transitional2027Using2026Layout")
+    if additions:
+        c, audit = merge(c, isna_changes(doc, additions))
+        check(deepcopy(dict(doc, fnoContent=c)))
+        warnings.append("additionalReturnReview")
     report = compare_content(
         c, doc["taxpayerCode"], data, f, warnings, source_issues, plan, gph_status, require_all
     )
+    if additions:
+        report["amendments"] = audit
     signals = {
         "200.02": any((common.get("_10") or {}).get(k) for k in ("_4", "_5", "_6")),
         "200.03": common.get("_11") or common.get("_13") or branch_detail(c, doc["taxpayerCode"]),

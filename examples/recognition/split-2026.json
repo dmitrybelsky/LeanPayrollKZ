@@ -1,0 +1,104 @@
+{
+  "register": {
+    "organization": "KZ",
+    "employees": [
+      {
+        "person": "A",
+        "department": "D",
+        "contract": "CA",
+        "ledger": {
+          "mode": "taxes",
+          "birthYear": 1990,
+          "opening": {
+            "tax": 0,
+            "taxable": 0,
+            "basic": 0,
+            "unused": 0
+          },
+          "months": [
+            {
+              "month": 202601,
+              "gross": 10000000,
+              "regime": "company",
+              "status": "ordinary",
+              "basic": false,
+              "employmentChange": false,
+              "services": {
+                "fee": 6000000,
+                "review": "ACT",
+                "independent": true,
+                "socialLimit": "shared",
+                "facts": {
+                  "signedOn": 20260101,
+                  "jobFunction": false,
+                  "personalSubordination": false,
+                  "wage": false
+                }
+              }
+            },
+            {
+              "month": 202602,
+              "gross": 30000000,
+              "regime": "company",
+              "status": "ordinary",
+              "basic": false,
+              "employmentChange": false
+            },
+            {
+              "month": 202603,
+              "gross": 30000000,
+              "regime": "company",
+              "status": "ordinary",
+              "basic": false,
+              "employmentChange": false
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "asOf": 20261231,
+  "opening": [],
+  "events": [
+    {
+      "id": "B1",
+      "kind": "payment",
+      "person": "A",
+      "date": 20260320,
+      "orderDate": 20260319,
+      "basis": "statement-1",
+      "amount": 5560000,
+      "paidIncome": 7000000,
+      "ipn": 540000,
+      "opv": 700000,
+      "parts": [
+        {
+          "id": "salary",
+          "period": "2026-01",
+          "incomeType": "wage",
+          "amount": 3960000,
+          "paidIncome": 5000000,
+          "ipn": 440000,
+          "opv": 500000
+        },
+        {
+          "id": "fee",
+          "period": "2026-01",
+          "incomeType": "contract",
+          "amount": 1600000,
+          "paidIncome": 2000000,
+          "ipn": 100000,
+          "opv": 200000
+        }
+      ]
+    }
+  ],
+  "corrections": [],
+  "forms": [
+    {
+      "quarter": "2026-Q1",
+      "confirmed": true,
+      "liquidation": 20260331
+    }
+  ]
+}

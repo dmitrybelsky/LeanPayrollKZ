@@ -13,8 +13,15 @@ from pathlib import Path
 from cash import apply_cash, day, documents, require
 from cash_report import page
 from fno import build_form
-from form_control import cells, compare, reconcile, template
+from form_control import additional, cells, compare, reconcile, template
 from register import payroll, summary
+from recognition import (
+    allocated,
+    income_balances,
+    normalize_events,
+    projection,
+    reconcile_remittances,
+)
 from funds import fund_report, sync_ipn
 from replay import decode, invoke
 from zup import MONEY, identifier
@@ -276,6 +283,7 @@ def settle(data, *, exact_ep=False):
     seen, duplicates = {}, []
     events = documents(data["events"], data["asOf"], seen, duplicates)
     corrections = documents(data["corrections"], data["asOf"], seen, duplicates)
+    events, evidence = normalize_events(events, seen)
     reg = deepcopy(data["register"])
     initial, original, rows, versions = revised(reg, corrections, data.get("leaves", []))
     replay = list(tax_replay(versions))
@@ -287,6 +295,10 @@ def settle(data, *, exact_ep=False):
         duplicates=duplicates,
         asOf=data["asOf"],
         organization=reg["organization"],
+    )
+    projected, prior_events = projection(r, evidence)
+    r["incomeBalances"] = income_balances(
+        allocated(rows, r["journal"], data["opening"], reg)
     )
     require(isinstance(data.get("forms", []), list), "invalidForms")
     if any("leaveId" in c for c in corrections):
@@ -305,21 +317,33 @@ def settle(data, *, exact_ep=False):
             r["warnings"].append("externalRatesReview")
         if any(i["overdue"] or i["penaltyDebt"] for i in f["items"]):
             r["warnings"].append("fundArrears")
+    reconcile_remittances(r)
     r["forms"] = [
-        build_form(f, data["asOf"], reg, rows, data["opening"], events, exact_ep=exact_ep)
+        build_form(
+            f, data["asOf"], reg, rows, data["opening"], projected, exact_ep=exact_ep
+        )
         for f in data.get("forms", [])
     ]
     require(len(set(f["quarter"] for f in r["forms"])) == len(r["forms"]), "duplicateQuarter")
+    affected = {q for v in versions for q in v["quarters"]}
+    affected.update(
+        quarter(day(e["date"])) for e in projected if e.get("treatment") == "original"
+    )
+    r["missingCorrectionQuarters"] = sorted(
+        affected - {f["quarter"] for f in r["forms"]}
+    )
+    if r["forms"] and r["missingCorrectionQuarters"]:
+        r["warnings"].append("incompleteCorrectionHistory")
     r["adjustments"] = []
     for request, f in zip(data.get("forms", []), r["forms"], strict=True):
-        if versions:
+        if versions or len(projected) != len(prior_events):
             prior = build_form(
                 request,
                 data["asOf"],
                 initial,
                 original,
                 data["opening"],
-                events,
+                prior_events,
                 exact_ep=exact_ep,
             )
             r["adjustments"].extend(compare(cells(f), cells(prior)))
@@ -332,11 +356,16 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--journal", type=Path)
     parser.add_argument("--fno", type=Path)
+    parser.add_argument("--fno-pin")
     group = parser.add_mutually_exclusive_group()
+    group.add_argument("--additional", action="store_true")
     group.add_argument("--template", action="store_true")
     group.add_argument("--html", action="store_true")
     args = parser.parse_args()
     try:
+        require(
+            (not args.additional and args.fno_pin is None) or args.fno, "requiresFno"
+        )
         data = decode(sys.stdin.read())
         if args.journal:
             require(
@@ -348,9 +377,11 @@ def main():
             r = settle(data)
         if args.fno:
             require(not args.template, "conflictingOptions")
-            reconcile(r, args.fno)
+            reconcile(r, args.fno, args.fno_pin)
         output = (
-            template(r)
+            additional(r)
+            if args.additional
+            else template(r)
             if args.template
             else page(r)
             if args.html
@@ -367,10 +398,12 @@ def main():
     ) as error:
         print(
             json.dumps({"error": str(error)}, ensure_ascii=False),
-            file=sys.stderr if args.html or args.template else sys.stdout,
+            file=sys.stderr
+            if args.html or args.template or args.additional
+            else sys.stdout,
         )
         return 2
-    print(output, end="" if args.template else "\n")
+    print(output, end="" if args.template or args.additional else "\n")
     return int(r["status"] in ("different", "review"))
 
 
