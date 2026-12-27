@@ -20,6 +20,7 @@ structure MonthTerms where
   deduction : String
   adjustment : Int
   relief : Nat
+  reliefDays? : Option (List (Nat × Nat)) := none
   deriving FromJson, ToJson
 
 structure OvertimeApproval where
@@ -69,6 +70,7 @@ structure IndividualNorm where
   deriving FromJson, ToJson
 
 structure Period where
+  periodEnds? : Option (List Nat) := none
   individualNorm? : Option IndividualNorm := none
   mode : String
   first : Nat
@@ -106,9 +108,15 @@ def Period.dates (p : Period) : Except String (List Nat) := do
   if !p.disputes.isEmpty then throw "reviewRequired"
   if !p.confirmed then throw "unconfirmed"
   if !validDate p.first || !validDate p.last || p.first > p.last ||
-      p.last ≥ p.first + 10000 ||
+      (p.periodEnds?.isNone && p.last ≥ p.first + 10000) ||
       (p.termination != 0 && (!validDate p.termination || p.termination < p.first ||
         p.termination > p.last)) then throw "invalidPeriod"
+  if let some ends := p.periodEnds? then
+    if ends.isEmpty || ends.any (· ≥ p.untilDate) then throw "invalidPeriodEnds"
+    let mut first := p.first
+    for d in ends ++ [p.last] do
+      if !validDate d || d < first || d ≥ first + 10000 then throw "invalidPeriodEnds"
+      first := allDates[ordinal d + 1]?.getD 0
   if !validSchedule p.week p.hours ||
       !(p.schedule == "standard" || p.schedule == "roster") ||
       (p.schedule == "standard" && !p.offDays.isEmpty) ||
@@ -117,6 +125,15 @@ def Period.dates (p : Period) : Except String (List Nat) := do
     throw "invalidSchedule"
   let dates := allDates.filter fun d => p.first ≤ d && d ≤ p.untilDate
   if (dates.map (· / 100)).eraseDups != p.months.map (·.month) then throw "monthMismatch"
+  for m in p.months do
+    if let some allocation := m.reliefDays? then
+      let keys := allocation.map Prod.fst
+      if allocation.isEmpty || keys.eraseDups != keys || (allocation.map Prod.snd).sum != m.relief ||
+          allocation.any (fun (d,n) => n == 0 || d/100 != m.month || !dates.contains d) then
+        throw "invalidRelief"
+    else if m.relief > 0 && (p.periodEnds?.getD []).any (fun d =>
+        d/100 == m.month && (allDates[ordinal d+1]?.getD 0)/100 == m.month) then
+      throw "reliefAllocationRequired"
   if let some plan := p.individualNorm? then
     let supplied := plan.days.map Prod.fst
     let full := allDates.filter fun d => p.first ≤ d && d ≤ p.last
@@ -179,6 +196,38 @@ def totals (pieces : List Piece) : Totals :=
       special := t.special + (if special then duration else 0)
       overlap := t.overlap + (if special then x.night else 0) }) {}
 
+structure BoundaryShift where
+  date : Nat
+  next : Nat
+  start : Nat
+  stop : Nat
+  periodEnd : Bool
+  amendment : Bool
+  leftBreak : Nat
+  rightBreak : Nat
+  repeated : Nat
+  left : Totals
+  right : Totals
+  deriving ToJson
+
+-- The input has already been checked for overlaps. Attribute only pieces
+-- within this physical shift, including a possible repeated local hour.
+def boundaryShifts (p : Period) (pieces : List Piece) : Option (List BoundaryShift) := Id.run do
+  let mut rows := []
+  for s in p.shifts do
+    if s.stop ≤ 1440 then continue
+    let next := allDates[ordinal s.date + 1]?.getD 0
+    let periodEnd := (p.periodEnds?.getD []).contains s.date
+    let amendment := next == 20260608
+    if !periodEnd && !amendment && next/100 == s.date/100 then continue
+    let left := totals (pieces.filter (fun x => x.date == s.date && x.start ≥ s.start))
+    let right := totals (pieces.filter (fun x => x.date == next && x.stop ≤ s.stop-1440))
+    let repeated := s.rollbackMinutes?.getD 0
+    rows := (⟨s.date, next, s.start, s.stop-1440, periodEnd, amendment,
+              1440+repeated-s.start-left.actual, s.stop-1440-right.actual,
+              repeated, left, right⟩ : BoundaryShift) :: rows
+  return if rows.isEmpty then none else some rows.reverse
+
 private def hasRotationDocument (s : Option String) : Bool := !(s.getD "").trim.isEmpty
 
 -- The accounting window and the time physically on site are distinct.
@@ -186,12 +235,16 @@ private def blockChecks (p : Period) (r : Rotation) : Except String (List String
   if p.schedule != "roster" || r.document.trim.isEmpty || r.blocks.isEmpty ||
      !["project","quarter"].contains r.basis then throw "invalidRotation"
   -- Count three calendar months from the start, with inclusive end.
-  let m := p.first / 100 % 100 - 1 + 3
-  let y := p.first / 10000 + m / 12
-  let days := ((monthLengths y).take (m % 12)).sum
-  let boundary := ordinal (y*10000+101) + days +
-    min (p.first%100 - 1) ((monthLengths y)[m%12]?.getD 0)
-  if r.basis == "quarter" && ordinal p.last + 1 < boundary then throw "shortRotationPeriod"
+  if r.basis == "quarter" then
+    let mut first := p.first
+    for last in p.periodEnds?.getD [] ++ [p.last] do
+      let m := first / 100 % 100 - 1 + 3
+      let y := first / 10000 + m / 12
+      let days := ((monthLengths y).take (m % 12)).sum
+      let boundary := ordinal (y*10000+101) + days +
+        min (first%100 - 1) ((monthLengths y)[m%12]?.getD 0)
+      if ordinal last + 1 < boundary then throw "shortRotationPeriod"
+      first := allDates[ordinal last + 1]?.getD 0
   let mut flags := if r.eligible then [] else ["rotationEligibilityReview"]
   let mut last := none
   for b in r.blocks do
@@ -232,8 +285,8 @@ private def sevenWorkedDates (pieces : List Piece) : Bool := Id.run do
       previous := some day
   return false
 
-def checkRotation (p : Period) (r : Rotation) (pieces : List Piece) (norm : Nat) :
-    Except String (Json × List String) := do
+def checkRotation (p : Period) (r : Rotation) (pieces : List Piece) :
+    Except String (Json × List String × List Piece) := do
   let mut flags ← blockChecks p r
   if r.plan.isEmpty then throw "missingRotationPlan"
   -- Validate the original rota, then cut by civil day, including an overnight shift.
@@ -272,12 +325,11 @@ def checkRotation (p : Period) (r : Rotation) (pieces : List Piece) (norm : Nat)
     flags := "rotationDeviation" :: flags
   let planned := (totals plan).actual
   let relief := (totals missed).actual
-  if planned > norm + relief && p.termination == 0 then flags := "rotationPlanExcess" :: flags
   if plan.any (fun x => p.offDays.contains x.date) then flags := "rotationOffPlan" :: flags
   let body := Json.mkObj [("document",toJson r.document), ("planned",toJson planned),
       ("missed",toJson relief), ("travel",toJson (r.travel.map (fun j => j.stop - j.start)).sum)]
   let body := if p.termination == 0 then body else
     body.setObjVal! "outsidePlan" (toJson ((totals whole).actual-planned))
-  return (body,flags)
+  return (body,flags,plan)
 
 end Payroll

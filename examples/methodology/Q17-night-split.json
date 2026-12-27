@@ -1,0 +1,147 @@
+{
+  "mode": "period",
+  "first": 20260601,
+  "last": 20260614,
+  "termination": 0,
+  "week": 5,
+  "hours": 40,
+  "schedule": "standard",
+  "offDays": [],
+  "confirmed": true,
+  "close": true,
+  "priorOvertime": 0,
+  "birthYear": 1990,
+  "profile": "ordinary-resident",
+  "opening": {
+    "taxable": 0,
+    "tax": 0,
+    "basic": 0,
+    "unused": 0
+  },
+  "disputes": [],
+  "months": [
+    {
+      "month": 202606,
+      "version": "kz-2026-v2",
+      "salary": 35200000,
+      "deduction": "no",
+      "adjustment": 0,
+      "relief": 0
+    }
+  ],
+  "shifts": [
+    {
+      "date": 20260601,
+      "start": 540,
+      "stop": 1080,
+      "breaks": [
+        [
+          780,
+          840
+        ]
+      ]
+    },
+    {
+      "date": 20260602,
+      "start": 540,
+      "stop": 1080,
+      "breaks": [
+        [
+          780,
+          840
+        ]
+      ]
+    },
+    {
+      "date": 20260603,
+      "start": 540,
+      "stop": 1080,
+      "breaks": [
+        [
+          780,
+          840
+        ]
+      ]
+    },
+    {
+      "date": 20260604,
+      "start": 540,
+      "stop": 1080,
+      "breaks": [
+        [
+          780,
+          840
+        ]
+      ]
+    },
+    {
+      "date": 20260605,
+      "start": 540,
+      "stop": 1080,
+      "breaks": [
+        [
+          780,
+          840
+        ]
+      ]
+    },
+    {
+      "date": 20260607,
+      "start": 1320,
+      "stop": 1890,
+      "breaks": [
+        [
+          1425,
+          1455
+        ]
+      ]
+    },
+    {
+      "date": 20260609,
+      "start": 540,
+      "stop": 1080,
+      "breaks": [
+        [
+          780,
+          840
+        ]
+      ]
+    },
+    {
+      "date": 20260610,
+      "start": 540,
+      "stop": 1080,
+      "breaks": [
+        [
+          780,
+          840
+        ]
+      ]
+    },
+    {
+      "date": 20260611,
+      "start": 540,
+      "stop": 1080,
+      "breaks": [
+        [
+          780,
+          840
+        ]
+      ]
+    },
+    {
+      "date": 20260612,
+      "start": 540,
+      "stop": 1080,
+      "breaks": [
+        [
+          780,
+          840
+        ]
+      ]
+    }
+  ],
+  "periodEnds": [
+    20260607
+  ]
+}

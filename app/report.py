@@ -131,6 +131,39 @@ def exit_section(result):
             f'{plan}<p>Сверхурочные {a["overtime"]} мин. Доплата {amount(a["premium"])} ₸. {note}.</p>')
 
 
+def boundary_section(result):
+    rows = []
+    for shift in result.get("boundaryShifts", []):
+        reason = ["граница учётных периодов" if shift["periodEnd"] else "один учётный период"]
+        if shift["amendment"]:
+            reason.append("вступление в силу п. 10 ст. 75")
+        rows.append(f"<h2>Смена через полночь · {date_text(shift['date'])} {duration(shift['start'])}"
+                    f" — {date_text(shift['next'])} {duration(shift['stop'])}</h2>"
+                    f"<p>{' · '.join(reason)}</p>"
+                    "<table><tr><th>Дата</th><th>Перерыв</th><th>Факт</th><th>Ночь</th>"
+                    "<th>Праздник или выходной</th><th>Из них ночью</th></tr>")
+        for side, d in (("left", shift["date"]), ("right", shift["next"])):
+            part = shift[side]
+            rows.append(f"<tr><td>{date_text(d)}</td><td>{shift[side+'Break']} мин</td>"
+                        + "".join(f"<td>{part[k]} мин</td>" for k in ("actual","night","special","overlap"))
+                        + "</tr>")
+        rows.append("</table>")
+        if shift["repeated"]:
+            rows.append(f"<p>В факт до полуночи включено {shift['repeated']} повторных минут.</p>")
+    if windows := result.get("windows"):
+        rows.append("<h2>Учётные периоды</h2><table><tr><th>Период</th><th>Норма</th><th>Факт</th>"
+                    "<th>Исключено</th><th>Сверхурочные</th><th>Доплата</th></tr>")
+        for w in windows:
+            closed = w["overtime"] is not None
+            extra = f"{w['overtime']} мин" if closed else "открыт"
+            pay = amount(w["premium"]) + " ₸" if closed else "—"
+            rows.append(f"<tr><td>{date_text(w['first'])} — {date_text(w['through'])}</td>"
+                        f"<td>{w['norm']} мин</td><td>{w['actual']} мин</td><td>{w['excluded']} мин</td>"
+                        f"<td>{extra}</td><td>{pay}</td></tr>")
+        rows.append("</table><p>Доплаты включены в начисления соответствующего месяца.</p>")
+    return "".join(rows)
+
+
 def transition_section(result):
     t = result.get("transition")
     if not t:
@@ -175,7 +208,7 @@ def period_page(result, data):
         r = result["rotation"]
         intro += (f"<p>Вахта · график {html.escape(r['document'])} · план {duration(r['planned'])}"
                   f" · пропущено {duration(r['missed'])} · путь отдельно {duration(r['travel'])}.</p>")
-    intro += exit_section(result) + transition_section(result)
+    intro += exit_section(result) + boundary_section(result) + transition_section(result)
     if warnings:
         intro += f"<p><strong>Требуется проверка · {html.escape(warnings)}</strong></p>"
     if not result["closed"] or warnings:
@@ -367,7 +400,7 @@ td:first-child,th:first-child{text-align:left}strong{color:#126354}
     if "time" in result:
         data = data["benefits"]
         summary = result["time"]
-        rows.append(exit_section(summary) + transition_section(summary))
+        rows.append(exit_section(summary) + boundary_section(summary) + transition_section(summary))
         rows.append(f"<p>Сверхурочные за период · {summary['overtime']} мин</p>")
         if summary["warnings"]:
             rows.append("<strong>Требуется проверка · " +

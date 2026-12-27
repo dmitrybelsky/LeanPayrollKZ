@@ -16,7 +16,7 @@ def rounded(value):
 
 
 def check_night():
-    count = 0
+    count = split = 0
     for start, stop, pause, off in product(
         (1080, 1200, 1319, 1320, 1321),
         (1740, 1800, 1801, 1920),
@@ -53,7 +53,27 @@ def check_night():
             t = result["transition"]
             assert (t[key], t[key + "Premium"]) == (ot, premium), (p, key, t)
             count += 1
-    return count
+        # Close Sunday and Monday independently. Monday's reduced norm is 240.
+        p.update(periodEnds=[20260607], last=20260608)
+        p["months"][0].update(relief=240, reliefDays=[[20260608, 240]])
+        result = compute(p)
+        before = [m for m in minutes if m < 1440]
+        after = [m for m in minutes if m >= 1440]
+        a, b = result["windows"]
+        left = len(before)
+        right = max(0, sum(not special(m) for m in after) - 240)
+        assert (a["overtime"], b["overtime"]) == (left, right)
+        for w, paid in [(a, before), (b, after)]:
+            assert (w["actual"], w["night"]) == (len(paid), sum(map(night, paid)))
+        gross = rounded((weights + left + right) * rate)
+        first = rounded((weights + left) * rate)
+        assert (a["premium"], b["premium"]) == (
+            first - rounded(weights * rate),
+            gross - first,
+        )
+        assert result["months"][0]["slip"]["gross"] == gross
+        split += 1
+    return count, split
 
 
 def check_sickness():
@@ -88,9 +108,12 @@ def check_sickness():
 
 
 if __name__ == "__main__":
+    total, split = check_night()
     print(
-        check_night(),
+        total,
         "transition comparisons,",
+        split,
+        "separate closes,",
         check_sickness(),
         "interrupted leave cases",
     )

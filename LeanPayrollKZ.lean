@@ -49,7 +49,21 @@ theorem transition_order (actual norm pre post : Nat) :
   unfold overtimeMinutes
   omega
 
+structure AccountingWindow extends Totals where
+  first : Nat
+  through : Nat
+  planned? : Option Nat := none
+  relief : Nat
+  norm : Nat
+  excluded : Nat
+  overtime : Option Nat
+  premium : Nat
+  priorOvertime : Nat
+  deriving ToJson
+
 structure PeriodResult extends Totals where
+  windows? : Option (List AccountingWindow) := none
+  boundaryShifts? : Option (List BoundaryShift) := none
   exitAudit? : Option Json := none
   norm : Nat
   closed : Bool
@@ -71,13 +85,19 @@ theorem weight_decomposition (a n s x : Nat) (h1 : x ≤ n) (h2 : x ≤ s)
   simp only [weight]
   omega
 
+private def reliefIn (days : List Nat) (terms : MonthTerms) : Nat :=
+  match terms.reliefDays? with
+    | none => terms.relief
+    | some rows => ((rows.filter (fun x => days.contains x.1)).map Prod.snd).sum
+
 def balance (p : Period) (dates : List Nat) (terms : MonthTerms) : Except String Nat := do
   let days := dates.filter (fun d => d/100 == terms.month)
-  let norm := match p.individualNorm? with
+  let norm : Nat := match p.individualNorm? with
     | none => (days.map (fun d => dayNorm d p.week p.hours)).sum
-    | some plan => ((plan.days.filter (fun x => x.1 ≤ p.untilDate && x.1/100 == terms.month)).map Prod.snd).sum
-  if terms.relief > norm then throw "invalidRelief"
-  return norm - terms.relief
+    | some plan => ((plan.days.filter (fun x => days.contains x.1)).map Prod.snd).sum
+  let relief := reliefIn days terms
+  if relief > norm then throw "invalidRelief"
+  return norm - relief
 
 def payMonth (p : Period) (terms : MonthTerms) (prev : Opening) (t : Totals)
     (norm overtime : Nat) : Except String MonthResult := do
@@ -100,19 +120,25 @@ def payMonth (p : Period) (terms : MonthTerms) (prev : Opening) (t : Totals)
   return { toTotals := t, month := terms.month, norm, fullNorm := full, opening := prev,
            weightedHalfMinutes := weighted, overtimePremium := earned - before, slip }
 
-def transitionFor (p : Period) (closed : Bool) (t : Totals) (norm : Nat) (after : Totals)
-    (pieces : List Piece) : Except String (Option Transition) := do
-  if !closed || p.first ≥ 20260608 || p.untilDate < 20260608 then
-    return none
+-- A payroll month can contain several closes. Each close gets a difference
+-- of rounded cumulative amounts so the premiums add to the monthly result.
+private def premiumFor (p : Period) (pieces : List Piece) (ym prior minutes : Nat) :
+    Except String Nat := do
+  let some m := p.months.find? (·.month == ym) | throw "monthMismatch"
+  let units := weight (totals (pieces.filter (fun x => x.date / 100 == ym))) + prior
+  let denominator := 2 * monthNorm ym p.week p.hours
+  let gross := fun n => roundRatio (m.salary * (units + n)) denominator
+  return gross minutes - gross 0
+
+def transitionFor (p : Period) (first last : Nat) (t : Totals) (norm : Nat) (after : Totals)
+    (pieces : List Piece) (prior : Nat) : Except String Transition := do
   let post := after.special
   let old := overtimeMinutes t.actual norm 0
   let byDate := overtimeMinutes t.actual norm post
   let atClose := overtimeMinutes t.actual norm t.special
-  let some m := p.months.getLast? | throw "monthMismatch"
-  let units := weight (totals (pieces.filter (fun x => x.date / 100 == m.month)))
-  let denominator := 2 * monthNorm m.month p.week p.hours
-  let gross := fun minutes => roundRatio (m.salary * (units + minutes)) denominator
-  let premium := fun minutes => gross minutes - gross 0
+  let premium := premiumFor p pieces (last/100) prior
+  let byDatePremium ← premium byDate
+  let atClosePremium ← premium atClose
   let method := (p.overtimeApproval?.bind (·.method?)).getD "byDate"
   let basis := p.overtimeApproval?.bind (·.basis?)
   let snapshot := toJson {p with overtimeApproval? := none}
@@ -121,9 +147,13 @@ def transitionFor (p : Period) (closed : Bool) (t : Totals) (norm : Nat) (after 
     | "byDate" => pure post
     | "atClose" => pure t.special
     | _ => throw "invalidTransitionApproval"
-  return some ⟨t.special - post, post, old, byDate, atClose, premium old, premium byDate,
-               premium atClose, premium byDate - premium atClose, p.overtimeApproval?.map (·.document),
-               method, excluded, basis, snapshot, totals (pieces.filter (·.date < 20260608)), after⟩
+  return ⟨t.special - post, post, old, byDate, atClose, ← premium old, byDatePremium,
+          atClosePremium, byDatePremium - atClosePremium, p.overtimeApproval?.map (·.document),
+          method, excluded, basis, snapshot,
+          totals (pieces.filter (fun x => first ≤ x.date && x.date < 20260608)), after⟩
+
+private def postedMinutes (postings : List (Nat × Nat)) (month : Nat) :=
+  ((postings.filter (·.1 == month)).map Prod.snd).sum
 
 def calculatePeriod (p : Period) : Except String PeriodResult := do
   let dates ← p.dates
@@ -131,75 +161,125 @@ def calculatePeriod (p : Period) : Except String PeriodResult := do
   let norms ← p.months.mapM (balance p dates)
   let t := totals pieces
   let closed := p.close || p.termination != 0
-  -- Article 75(10) applies from 8 June 2026. A period spanning the
-  -- amendment still has a single balance. Classify each piece by work date.
-  let after := totals (pieces.filter (fun x => x.date ≥ 20260608))
-  let post := after.special
-  let transition? ← transitionFor p closed t norms.sum after pieces
-  let excluded := (transition?.map (·.excluded)).getD post
-  if let some a := p.overtimeApproval? then
-    -- Legacy approvals bind only totals and can only select the work-date default.
-    if a.method?.isSome || a.basis?.isSome || a.snapshot?.isSome then
-      let some scenario := transition? | throw "invalidTransitionApproval"
-      if a.method?.isNone || (a.basis?.getD "").trim.isEmpty || a.snapshot? != some scenario.snapshot then
-        throw "invalidTransitionApproval"
-  let repeated := (p.shifts.map (fun s => s.rollbackMinutes?.getD 0)).sum
-  let extra := if closed then max repeated (overtimeMinutes t.actual norms.sum excluded) else 0
-  if extra + p.priorOvertime > 7200 then throw "annualOvertimeLimit"
-  let mut warnings := []
-  let disputed := transition?.any (fun scenario => scenario.old != scenario.atClose)
-  let early := p.termination != 0 && p.termination < p.last && p.termination < 20230701
   let approval? := p.overtimeApproval?.map (·.document)
-  if approval?.isNone then
-    if disputed then warnings := "overtimeTransitionReview" :: warnings
-    if early then warnings := "earlyTerminationReview" :: warnings
-  if shortRest then warnings := "shortRest" :: warnings
-  if extra > 120 then warnings := "dailyOvertimeReview" :: warnings
-  if extra > 0 && p.months.length > 1 then warnings := "closingRateReview" :: warnings
+  let mut accepted := false
+  let mut transition? : Option Transition := none
+  let mut warnings := if shortRest then ["shortRest"] else []
+  let (rotation?, rotationFlags, plan) ← match p.rotation? with
+    | none => pure (none,[],[])
+    | some r => do
+      let (summary,flags,plan) ← checkRotation p r pieces
+      pure (some summary,flags,plan)
+  let mut windows : List AccountingWindow := []
+  let mut postings : List (Nat × Nat) := []
+  let mut historicalExcess : List (Nat × Nat) := []
+  let mut remaining := dates
+  let mut annual := p.priorOvertime
+  let mut lastYear := 0
+  let mut early := false
+  for last in p.periodEnds?.getD [] ++ [p.untilDate] do
+    let some first := remaining.head? | throw "invalidPeriodEnds"
+    let days := remaining.takeWhile (· ≤ last)
+    remaining := remaining.drop days.length
+    let final := last == p.untilDate
+    let complete := !final || closed
+    let ym := last/100
+    if lastYear != 0 && lastYear != ym/100 then annual := 0
+    lastYear := ym/100
+    let terms := p.months.filter (fun m => first/100 ≤ m.month && m.month ≤ ym)
+    let sectionNorms ← terms.mapM (balance p days)
+    let norm := sectionNorms.sum
+    let relief := (terms.map (reliefIn days)).sum
+    let planned? := p.rotation?.map fun _ =>
+      (totals (plan.filter (fun x => first ≤ x.date && x.date ≤ last))).actual
+    if let some r := p.rotation? then
+      let missed := plan.filter (fun x => first ≤ x.date && x.date ≤ last && r.absences.contains x.date)
+      if (totals missed).actual != relief then throw "rotationReliefMismatch"
+      if planned?.getD 0 > norm + relief && (!final || p.termination == 0) then
+        warnings := "rotationPlanExcess" :: warnings
+    let worked := pieces.filter (fun x => first ≤ x.date && x.date ≤ last)
+    -- Before July 2023 the monthly screen must not net a deficit after
+    -- a close against overtime already determined in this month.
+    for (m,n) in terms.zip sectionNorms do
+      if m.month < 202307 then
+        let minutes := (totals (worked.filter (fun x => x.date/100 == m.month))).actual
+        historicalExcess := (m.month, minutes - n) :: historicalExcess
+    let part := totals worked
+    let after := totals (worked.filter (fun x => x.date ≥ 20260608))
+    let post := after.special
+    let crosses := complete && first < 20260608 && last ≥ 20260608
+    let scenario ← if crosses then do
+        pure (some (← transitionFor p first last part norm after pieces (postedMinutes postings ym)))
+      else pure none
+    if crosses then transition? := scenario
+    let excluded := (scenario.map (·.excluded)).getD post
+    let repeated := ((p.shifts.filter (fun s => complete && first ≤ s.date && s.date ≤ last)).map
+      (fun s => s.rollbackMinutes?.getD 0)).sum
+    let extra := if complete then max repeated (overtimeMinutes part.actual norm excluded) else 0
+    if extra + annual > 7200 then throw "annualOvertimeLimit"
+    let mut premium := 0
+    for (month,n) in [(202402,repeated),(ym,extra-repeated)] do
+      if n == 0 then continue
+      premium := premium + (← premiumFor p pieces month (postedMinutes postings month) n)
+      postings := (month,n) :: postings
+    let disputed := scenario.any (fun a => a.old != a.atClose)
+    early := final && p.termination != 0 && p.termination < p.last && p.termination < 20230701
+    if disputed || early then
+      if let some a := p.overtimeApproval? then
+        if a.method?.isSome || a.basis?.isSome || a.snapshot?.isSome then
+          let some choice := scenario | throw "invalidTransitionApproval"
+          if a.method?.isNone || (a.basis?.getD "").trim.isEmpty || a.snapshot? != some choice.snapshot then
+            throw "invalidTransitionApproval"
+        let expected : OvertimeApproval := ⟨a.document.trim, first, last, part.actual,
+          norm, part.special-post, post, extra, premium, a.method?, a.basis?, a.snapshot?⟩
+        if a.document.isEmpty || a != expected then throw "invalidTransitionApproval"
+        accepted := true
+      else
+        warnings := (if early then "earlyTerminationReview" else "overtimeTransitionReview") :: warnings
+    if extra > 120 then warnings := "dailyOvertimeReview" :: warnings
+    if extra > 0 && terms.length > 1 then warnings := "closingRateReview" :: warnings
+    windows := {toTotals := part, first, through := last, planned?, relief, norm, excluded, premium,
+                priorOvertime := annual, overtime := if complete then some extra else none} :: windows
+    annual := annual + extra
+  if approval?.isSome && !accepted then throw "invalidTransitionApproval"
+  let extra := (postings.map Prod.snd).sum
+  let some current := windows.head? | throw "invalidPeriodEnds"
+  warnings := (rotationFlags ++ warnings).eraseDups
   let mut prev := p.opening
   let mut months := []
   for (terms, norm) in p.months.zip norms do
     if terms.month % 100 == 1 && terms.month != p.first / 100 then
       prev := ⟨0, 0, 0, 0⟩
     let part := totals (pieces.filter (fun x => x.date/100 == terms.month))
-    if terms.month < 202307 && part.actual > norm + 720 && !warnings.contains "monthlyOvertimeReview" then
+    if postedMinutes historicalExcess terms.month > 720 && !warnings.contains "monthlyOvertimeReview" then
       warnings := "monthlyOvertimeReview" :: warnings
-    let premiumMinutes := (if closed && terms.month == 202402 then repeated else 0) +
-      (if terms.month == p.untilDate / 100 then extra - repeated else 0)
+    let premiumMinutes := postedMinutes postings terms.month
     let m ← payMonth p terms prev part norm premiumMinutes
     -- Carry unused allowance only under the old Code.
     prev := carryOpening (rulesFor terms.month true) m.slip.closing
     months := m :: months
-  if let some saved := p.overtimeApproval? then
-    let premium := (months.map (·.overtimePremium)).sum
-    let expected : OvertimeApproval := ⟨saved.document.trim, p.first, p.untilDate, t.actual,
-        norms.sum, t.special - post, post, extra, premium, saved.method?, saved.basis?, saved.snapshot?⟩
-    if !(early || disputed) || saved.document.isEmpty || saved != expected then
-      throw "invalidTransitionApproval"
-  let mut rotation? := none
-  if let some r := p.rotation? then
-    let (summary,flags) ← checkRotation p r pieces norms.sum
-    rotation? := some summary
-    warnings := flags ++ warnings
   let exitAudit? := if p.termination == 0 then none else
-    let relief := (p.months.map (·.relief)).sum
-    some (Json.mkObj [("first",toJson p.first), ("through",toJson p.untilDate),
+    let relief := current.relief
+    let calendar := (dates.filter (· ≥ current.first)).map fun d => dayNorm d p.week p.hours
+    some (Json.mkObj [("first",toJson current.first), ("through",toJson p.untilDate),
       ("plannedEnd",toJson p.last), ("early",toJson early),
       ("requiresApproval",toJson (early && approval?.isNone)),
-      ("calendar",toJson (dates.map (fun d => dayNorm d p.week p.hours)).sum),
-      ("individual",toJson (norms.sum+relief)), ("relief",toJson relief),
+      ("calendar",toJson calendar.sum),
+      ("individual",toJson (current.norm+relief)), ("relief",toJson relief),
       ("document",toJson (p.individualNorm?.map (·.document))),
       ("outsideNorm",toJson (p.individualNorm?.map (fun n =>
         ((n.days.filter (fun x => x.1 > p.untilDate)).map Prod.snd).sum))),
-      ("norm",toJson norms.sum), ("actual",toJson t.actual),
-      ("excluded",toJson excluded), ("overtime",toJson extra),
-      ("premium",toJson (months.map (·.overtimePremium)).sum)])
+      ("norm",toJson current.norm), ("actual",toJson current.actual),
+      ("excluded",toJson current.excluded), ("overtime",toJson current.overtime),
+      ("premium",toJson current.premium)])
   let exitAudit? := exitAudit?.map fun audit =>
     match rotation? with
     | none => audit
-    | some r => (audit.setObjVal! "planned" (r.getObjValD "planned")).setObjVal!
+    | some r => (audit.setObjVal! "planned" (toJson current.planned?)).setObjVal!
         "outsidePlan" (r.getObjValD "outsidePlan")
   return { toTotals := t, norm := norms.sum, rotation?, closed, exitAudit?,
+           boundaryShifts? := boundaryShifts p pieces,
+           windows? := p.periodEnds?.map (fun _ => windows.reverse),
            overtime := if closed then some extra else none,
            warnings, approval?, transition?, months := months.reverse, pieces }
 
@@ -222,6 +302,8 @@ structure TimeSummary where
   approval? : Option String
   transition? : Option Transition
   months : List Json
+  windows? : Option (List AccountingWindow)
+  boundaryShifts? : Option (List BoundaryShift)
   deriving ToJson
 
 -- Preserve the time evidence through the final tax calculation, without
@@ -235,8 +317,14 @@ def monthEvidence (p : Period) (time : PeriodResult) (m : MonthResult) : Json :=
     ("overtimePremium",toJson m.overtimePremium), ("travel",toJson journey),
     ("overtime",toJson (if m.month == p.untilDate/100 then time.overtime else none)),
     ("warnings",toJson time.warnings)]
+  let ends := (time.windows?.getD []).filter (fun w => w.through / 100 == m.month)
+  let closed := ends.filterMap (·.overtime)
+  let evidence := if time.windows?.isNone then evidence else
+    (evidence.setObjVal! "windows" (toJson ends)).setObjVal! "overtime"
+      (if closed.isEmpty then Json.null else toJson closed.sum)
+  let transitionMonth := ((p.periodEnds?.getD [] ++ [p.untilDate]).find? (· ≥ 20260608)).getD 0 / 100
   match time.transition? with
-  | some t => if m.month == p.untilDate / 100 then
+  | some t => if m.month == transitionMonth then
       evidence.setObjVal! "transitionDecision" (Json.mkObj [
         ("method",toJson t.method), ("basis",toJson t.basis?),
         ("document",toJson t.approval), ("excluded",toJson t.excluded)])
@@ -290,7 +378,8 @@ def closeBenefits (c : Close) : Except String Json := do
     {item with slip := {item.slip with scheduled_minutes := m.norm, worked_minutes := m.actual}}
   let times := time.months.map fun m =>
     ((monthEvidence p time m).setObjVal! "gross" (toJson m.slip.gross)).setObjVal! "minutes" (toJson m.actual)
-  let summary : TimeSummary := ⟨time.closed, time.overtime, time.warnings ++ b.reviewFlags, time.approval?, time.transition?, times⟩
+  let summary : TimeSummary := ⟨time.closed, time.overtime, time.warnings ++ b.reviewFlags, time.approval?, time.transition?, times,
+    time.windows?, time.boundaryShifts?⟩
   let detail := match time.exitAudit? with
     | none => toJson summary
     | some audit => (toJson summary).setObjVal! "exitAudit" audit
