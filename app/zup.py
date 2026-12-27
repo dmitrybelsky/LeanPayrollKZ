@@ -100,6 +100,10 @@ def reconcile(rows, text, layout=None):
     if layout is not None:
         text = mapped_control(text, layout)
     external, fields = read_control(text)
+    return compare_rows(rows, external, fields, layout)
+
+
+def compare_rows(rows, external, fields, layout=None):
     if not rows:
         raise ValueError("emptyReconciliation")
     if layout is not None and (
@@ -121,7 +125,7 @@ def reconcile(rows, text, layout=None):
         for field in LABELS:
             if field not in fields:
                 continue
-            actual, control = lean[key].get(field), external[key][field]
+            actual, control = lean[key].get(field), external[key].get(field)
             if actual is not None and type(actual) is not int:
                 raise ValueError("invalidLeanAmount")
             if actual != control:
@@ -131,7 +135,7 @@ def reconcile(rows, text, layout=None):
                         field=field,
                         lean=actual,
                         zup=control,
-                        delta=None if actual is None else control - actual,
+                        delta=None if actual is None or control is None else control - actual,
                     )
                 )
     unchecked = [f for f in LABELS if f not in fields]

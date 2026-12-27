@@ -463,6 +463,7 @@ def taxes_page(result, data):
     regimes = {"company":"ТОО", "contract":"ГПХ", "single":"Единый платёж",
                "entrepreneur":"ИП", "agriculture":"Сельхозпроизводитель",
                "farm":"Крестьянское хозяйство", "simplified":"Упрощённая декларация",
+               "retail":"Розничный налог", "farmSpecial":"СНР для КФХ",
                "specialized":"Специализированная организация"}
     out = ["""<!doctype html><html lang="ru"><meta charset="utf-8">
 <title>Налоги и социальные платежи · LeanPayrollKZ</title>
@@ -506,6 +507,14 @@ p{color:#375568}small{font-weight:400}
         out.append(breakdown(m, amount))
         for staff in m.get("staff", []):
             out.append(staff_table(staff, amount, date_text))
+        if w := m.get("sector"):
+            title = {"hub":"Astana Hub", "park":"Парк инновационных технологий",
+                     "grant":"Оплата труда за счёт гранта"}[w["kind"]]
+            out.append(f'<p>{title} · {html.escape(w["document"])} · '
+                       f'{date_text(w["start"])} — {date_text(w["stop"])}</p>')
+        if rule := m.get("agroRule"):
+            basis = "уменьшение СН на 70% после СО" if rule == "700" else "ставка СН 1,8%"
+            out.append(f"<p>Ст. {rule} НК РК · {basis}</p>")
         if border := x.get("crossBorder"):
             status = "Нерезидент" if border["tax"] == "nonresident" else "Резидент"
             cover = {"permanent":"постоянное проживание", "temporary":"временное пребывание",

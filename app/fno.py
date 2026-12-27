@@ -161,7 +161,7 @@ def build_form(request, as_of, reg, rows, opening, events, *, exact_ep=False):
             continue
         warnings.update(r["warnings"])
         regime = m["regime"]
-        if regime != "company" or "services" in m or "crossBorder" in m or r.get("expenses"):
+        if regime != "company" or "sector" in m or "services" in m or "crossBorder" in m or r.get("expenses"):
             warnings.add("specialProfileReview")
         if p >= initial:
             add("200.00.003", p, r["oppv"])

@@ -34,7 +34,18 @@ structure HealthCertificate where
   document : String
   deriving FromJson, ToJson
 
+structure SectorWage where
+  priorityCosts? : Option Nat
+  totalCosts? : Option Nat
+  kind : String
+  start : Nat
+  stop : Nat
+  document : String
+  deriving FromJson, ToJson
+
 structure TaxMonth where
+  sector? : Option SectorWage
+  agroRelief? : Option Bool
   matrix? : Option Bool
   healthCertificate? : Option HealthCertificate
   contracts? : Option (List ContractShare)
@@ -323,6 +334,26 @@ private def claimRoom (m : TaxMonth) (r : Rules) (used : Credits)
   return ⟨if claim then limit - used.personal else 0, n*882*r.mrp - used.dependent,
           used.carry + family + plan + med + expenses, med, plan⟩
 
+private def exemptEmployer (m : TaxMonth) (r : Rules) : Except String Bool := do
+  let some w := m.sector? | return false
+  let hub := w.kind == "hub"
+  let park := w.kind == "park"
+  if park then
+    let some eligible := w.priorityCosts? | throw "sectorReview"
+    let some total := w.totalCosts? | throw "sectorReview"
+    if total == 0 || eligible > total || eligible < m.gross then throw "sectorReview"
+  else if w.priorityCosts?.isSome || w.totalCosts?.isSome then throw "sectorReview"
+  if m.regime != "company" || (!park && !hub && w.kind != "grant") || w.document.trim.isEmpty ||
+        !validDate w.start || !validDate w.stop || w.start/100 > m.month || (!park && w.start > m.month*100+1) ||
+        w.stop/100 < m.month || (w.stop/100 == m.month && validDate (w.stop+1)) ||
+        m.earnings?.isSome || m.expenses?.isSome || m.services?.isSome ||
+        m.familyClaim?.isSome || m.targetNet?.isSome || m.segments?.isSome ||
+        m.crossBorder?.any (fun x => !hub || x.tax != "resident" || x.treaty?.isSome) ||
+        (hub && (m.basic || m.healthCertificate?.isSome || m.otherHealthBase?.isSome)) then
+      throw "sectorReview"
+  if hub then return m.crossBorder?.any (·.citizenship != "KZ")
+  return r.legacy && (!park || 10*w.priorityCosts?.getD 0 ≥ 7*w.totalCosts?.getD 0)
+
 private def assessMonth (m : TaxMonth) (birth : Nat) (prev : Opening) (used : Credits)
     (extras : Earnings := {}) : Except String Assessment := do
   let r := rulesFor m.month true
@@ -336,13 +367,20 @@ private def assessMonth (m : TaxMonth) (birth : Nat) (prev : Opening) (used : Cr
   if m.paymentMonth?.isSome && (!["entrepreneur","farm"].contains m.regime ||
       paidIn < m.month || !validDate (paidIn*100+1)) then throw "invalidPaymentMonth"
   let paymentMRP := (rulesFor paidIn true).mrp
+  let hub := m.sector?.any (fun w => w.kind == "hub")
+  let sectorExclusion ← exemptEmployer m r
+  let legacyAgro := m.regime == "agriculture" && r.legacy
+  if m.agroRelief?.getD false != legacyAgro then throw "agricultureReview"
   let policy ← match m.regime with
     | "company" | "contract" | "single" => pure SocialTax.normal
     | "entrepreneur" => pure (SocialTax.fixed paymentMRP)
-    | "agriculture" => if r.legacy then throw "unsupportedProfile" else pure SocialTax.agricultural
+    | "agriculture" => pure (if r.legacy then SocialTax.normal else SocialTax.agricultural)
     | "farm" => if r.legacy then throw "unsupportedProfile" else pure (SocialTax.farm paymentMRP)
-    | "simplified" | "specialized" => if r.legacy then throw "unsupportedProfile" else pure SocialTax.exempt
+    | "specialized" | "farmSpecial" => pure SocialTax.exempt
+    | "retail" => if r.legacy then pure SocialTax.exempt else throw "unsupportedProfile"
+    | "simplified" => if r.legacy then throw "unsupportedProfile" else pure SocialTax.exempt
     | _ => throw "unsupportedProfile"
+  let policy := if sectorExclusion then SocialTax.exempt else policy
   if m.expenses?.isSome && (m.regime != "company" || m.crossBorder?.any (·.treaty?.isSome)) then
     throw "expenseReview"
   let expenses ← expenseLines m.month r.mrp (m.expenses?.getD [])
@@ -388,16 +426,27 @@ private def assessMonth (m : TaxMonth) (birth : Nat) (prev : Opening) (used : Cr
   let room := claims.personal + claims.dependent + claims.other
   if nonresident && (m.basic || room != 0 || used != {} || m.personal?.getD false ||
       m.dependants?.isSome) then throw "nonresidentDeduction"
+  if hub && room != 0 then throw "sectorReview"
+  let c := if hub then {c with health := false} else c
   let prior := if nonresident then (⟨0,0,0,0⟩ : Opening) else prev
   let (s, applied) ← assessIncome r prior (periodLabel m.month) birth 0 0 gross m.basic
     m.employmentChange c contract room policy objects extras.exempt extras.healthOnly (totals.sn - totals.ipn)
   let s ← if nonresident then foreignSlip r prev s contract (treaty.any (·.exempt)) else pure s
+  -- Full-month qualifying employment adds nothing to taxable YTD.
+  let s := if hub then
+      {s with ipn := 0, net := s.net + s.ipn, basic_deduction := 0, taxable := 0, closing := prev}
+    else s
+  -- NK 700(3): first deduct social contributions, then reduce the balance.
+  let s := if legacyAgro then
+      let due := roundRatio (3*s.sn) 10
+      {s with sn := due, gross_plus_employer := s.gross_plus_employer - s.sn + due}
+    else s
   let personal := min applied claims.personal
   let dependent := min (applied - personal) claims.dependent
   let credits : Credits := ⟨used.personal + personal, used.dependent + dependent,
     used.medical + claims.medical + extras.medicalRelief, used.preliminary + claims.preliminary,
     claims.other - (applied - personal - dependent)⟩
-  let reduction := if nonresident || contract then 0
+  let reduction := if nonresident || contract || hub then 0
     else gross - s.opv - s.vosms - s.basic_deduction - applied - s.taxable
   let fee := if reclassified then none else m.services?
   let (s, services) ← match fee with
@@ -480,9 +529,15 @@ private def paymentMatrix (m : TaxMonth) (birth : Nat) (a : Assessment) (extras 
       | none => pure localProfile
       | some x => foreignCoverage x localProfile
     lines := lines.map (coveredLine coverage birth)
+  if m.sector?.any (·.kind == "hub") then
+    let foreignWorker := m.crossBorder?.any (·.citizenship != "KZ")
+    lines := lines.map (fun l => {l with rule := "hub", bases := {l.bases with
+      ipn := 0, vosms := 0, oosms := 0, sn := if foreignWorker then 0 else l.bases.sn}})
+  else if m.sector?.any (·.kind == "grant") && m.month < 202601 then
+    lines := lines.map (fun l => {l with bases := {l.bases with sn := 0},rule := "grant"})
   if a.treaty?.any (·.exempt) then
     lines := lines.map (fun l => {l with bases := {l.bases with ipn := 0},rule := "treaty"})
-  if ["entrepreneur","farm","single","specialized","simplified"].contains m.regime then
+  if ["entrepreneur","farm","single","specialized","simplified","retail","farmSpecial"].contains m.regime then
     lines := lines.map (fun l => {l with bases := {l.bases with sn := 0},rule := m.regime})
   if (lines.map (·.amount)).sum != a.slip.gross then throw "matrixMismatch"
   matrixResult m.month lines.reverse
@@ -552,6 +607,9 @@ def assessTaxes (q : TaxLedger) (advances : List Nat := []) : Except String Json
     let m := {m with gross := m.gross + topUp}
     let a ← assessMonth m q.birthYear prev used extras
     let mut detail := toJson a
+    if let some w := m.sector? then detail := detail.setObjVal! "sector" (toJson w)
+    if m.regime == "agriculture" then
+      detail := detail.setObjVal! "agroRule" (toJson (if m.month < 202601 then "700" else "557"))
     if m.matrix?.getD false then
       detail := detail.setObjVal! "matrix" (← paymentMatrix m q.birthYear a extras topUp)
     if m.familyClaim?.isSome then detail := detail.setObjVal! "familyClaim" familyResult

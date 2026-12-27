@@ -71,7 +71,7 @@ private def serialDay (d : Nat) :=
 private def present (spans : List (Nat × Nat)) (lo hi : Nat) : Nat :=
   spans.foldl (fun n p => n + (min p.2 hi - max p.1 lo)) 0
 
-private def presence (ym : Nat) (z : Treaty) : Except String Nat := do
+private def presence (ym : Nat) (z : Treaty) (contract : Bool) : Except String Nat := do
   let y := ym/100
   let mut spans := []
   let mut last := 0
@@ -82,22 +82,28 @@ private def presence (ym : Nat) (z : Treaty) : Except String Nat := do
   if !z.stays.any (fun p => p.1 ≤ z.workDay && z.workDay ≤ p.2) then throw "invalidStay"
   if z.country == "CN" then
     return present spans (serialDay (y*10000+101)) (serialDay ((y+1)*10000+101))
+  -- Some conventions test every window starting or ending in the tax
+  -- year, even if that window does not intersect this particular payslip.
+  let wholeYear := ["BY","KG","IN","DE","TJ","GE","AM"].contains z.country ||
+    (z.country == "AZ" && !contract)
+  let first := if wholeYear then y*100+1 else ym
+  let lastMonth := if wholeYear then y*100+12 else ym
   let mut best := 0
   for year in [y-1,y] do
     for m in List.range 12 do
       let start := year*10000 + (m+1)*100
-      if start/100 ≥ ym-100 && start/100 ≤ ym then
+      if start/100 ≥ first-100 && start/100 ≤ lastMonth then
         for day in List.range ((lengths year)[m]?.getD 0) do
           let lo := start+day+1
           let hi := lo+10000
-          if hi > ym*100+1 then
+          if hi > first*100+1 then
             best := max best (present spans (serialDay lo) (serialDay hi))
   return best
 
 def treatyDecision (x : CrossBorder) (ym : Nat) (contract : Bool) :
     Except String (Option TreatyResult) := do
   let some z := x.treaty? | return none
-  if x.tax != "nonresident" || !["RU","CN","UZ"].contains z.country || !z.complete ||
+  if x.tax != "nonresident" || !["RU","CN","UZ","AM","BY","KG","IN","TR","DE","GB","TJ","GE","AZ"].contains z.country || !z.complete ||
       z.review.trim.isEmpty || z.certificate.trim.isEmpty || z.related || z.projectPE ||
       !validDate z.workDay || z.workDay/100 != ym then throw "treatyReview"
   if !civil z.validFrom || !civil z.validThrough || !civil z.received ||
@@ -111,11 +117,15 @@ def treatyDecision (x : CrossBorder) (ym : Nat) (contract : Bool) :
     let some fifth := prior.reverse[4]? | throw "auditReview"
     deadline := min deadline fifth
   if z.received > deadline then throw "certificateDeadline"
-  let days ← presence ym z
+  -- AM Art. 14 is employment. BY protocol Art. 8 has an atypical
+  -- "not exceeding" source test, so do not infer relief for services.
+  if contract && ["AM","BY"].contains z.country then throw "independentReview"
+  let days ← presence ym z contract
   let exempt := if contract then
-      !z.fixedBase && (z.country == "RU" || (if z.country == "CN" then days < 183 else days ≤ 183))
+      !z.fixedBase && (["RU","KG","TR"].contains z.country ||
+        (if ["CN","IN"].contains z.country then days < 183 else days ≤ 183))
     else !z.localEmployer && !z.localCost && days ≤ 183
-  return some ⟨z.country, if contract then 14 else 15, days, exempt, deadline, z.received > z.paidOn⟩
+  return some ⟨z.country, if contract || z.country == "AM" then 14 else 15, days, exempt, deadline, z.received > z.paidOn⟩
 
 -- Domestic withholding before treaty relief, separately from insurance.
 def foreignSlip (r : Rules) (prev : Opening) (s : Slip) (contract exempt : Bool) :

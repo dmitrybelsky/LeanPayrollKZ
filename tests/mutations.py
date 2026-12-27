@@ -128,6 +128,8 @@ def main():
              lambda r: r["months"][1]["scale"]["upper"], 323750000, 0),
             ("review-student", 'fundFlag choice first last c', 'fundFlag choice last first c',
              lambda r: r["months"][0]["slip"]["vosms"], 0, 600000),
+            ("agriculture", "roundRatio (3*s.sn) 10", "roundRatio (7*s.sn) 10",
+             lambda r: r["months"][0]["slip"]["sn"], 466200, 1087800),
             ("ext-cn", "then days < 183", "then days ≤ 183",
              lambda r: r["months"][0]["slip"]["ipn"], 6000000, 0),
             ("ext-mixed", "x.fee - opv - vosms - so", "x.fee - opv - vosms",
