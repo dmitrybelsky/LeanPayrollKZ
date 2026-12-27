@@ -1,0 +1,157 @@
+{
+  "organization": "ORG",
+  "month": 6,
+  "year": 2026,
+  "expected": [
+    [
+      "A",
+      "C"
+    ]
+  ],
+  "rows": [
+    {
+      "person": "A",
+      "contract": "C",
+      "rates": [
+        {
+          "from": 20230101,
+          "hour": 200000,
+          "order": "H"
+        }
+      ],
+      "from": 20230101,
+      "to": 20271231,
+      "plan": [
+        {
+          "id": "S1",
+          "date": 20260601,
+          "start": 540,
+          "end": 1020
+        },
+        {
+          "id": "S2",
+          "date": 20260602,
+          "start": 540,
+          "end": 1020
+        },
+        {
+          "id": "S3",
+          "date": 20260603,
+          "start": 540,
+          "end": 1020
+        },
+        {
+          "id": "S4",
+          "date": 20260604,
+          "start": 540,
+          "end": 1020
+        },
+        {
+          "id": "S5",
+          "date": 20260605,
+          "start": 540,
+          "end": 1020
+        }
+      ],
+      "actual": [
+        {
+          "id": "S1",
+          "date": 20260601,
+          "start": 540,
+          "end": 1020
+        },
+        {
+          "id": "S2",
+          "date": 20260602,
+          "start": 540,
+          "end": 1020
+        },
+        {
+          "id": "S3",
+          "date": 20260603,
+          "start": 540,
+          "end": 1020
+        },
+        {
+          "id": "S4",
+          "date": 20260604,
+          "start": 540,
+          "end": 1020
+        },
+        {
+          "id": "S5",
+          "date": 20260605,
+          "start": 540,
+          "end": 1020
+        }
+      ],
+      "schedule": "roster",
+      "offDays": [],
+      "awards": [
+        {
+          "id": "A1",
+          "order": "A",
+          "rule": "SUB",
+          "from": 20260601,
+          "to": 20260603
+        },
+        {
+          "id": "R",
+          "kind": "reserve",
+          "order": "B",
+          "bp": 300,
+          "average": false
+        }
+      ]
+    }
+  ],
+  "workflow": {
+    "version": 1,
+    "stages": [
+      "manager",
+      "hr"
+    ],
+    "decisions": [
+      {
+        "actor": "manager",
+        "date": 20260701
+      },
+      {
+        "actor": "hr",
+        "date": 20260702
+      }
+    ],
+    "deadline": 20260703
+  },
+  "taxpayers": [
+    {
+      "id": "A",
+      "birthYear": 1990,
+      "opening": {
+        "tax": 0,
+        "taxable": 0,
+        "basic": 0,
+        "unused": 0
+      },
+      "applications": [
+        {
+          "id": "D",
+          "kind": "basic",
+          "start": 20260101,
+          "agent": "ORG"
+        }
+      ]
+    }
+  ],
+  "catalog": [
+    {
+      "id": "R1",
+      "rule": "SUB",
+      "kind": "substitution",
+      "from": 20260101,
+      "to": 20261231,
+      "bp": 1000,
+      "average": true
+    }
+  ]
+}

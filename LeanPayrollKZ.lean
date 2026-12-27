@@ -827,4 +827,32 @@ def controlNorms (q : ControlNorms) : Except String Json := do
     ("overtimePay", toJson (premium q.overtime)), ("nightPay", toJson (premium q.night)),
     ("specialPay", toJson (premium q.special))]
 
+/-- Resident dividends after documented statutory exclusions, separate from wages.
+    This is an annual liability comparison, not an instruction to withhold. -/
+structure PayBasis where
+  mode : String
+  month : Nat
+  priorTaxable : Nat
+  taxableDividend : Nat
+  deriving FromJson, ToJson
+
+def dividendNumerator (legacy : Bool) (mrp taxable : Nat) : Nat :=
+  if legacy then 10 * taxable
+  else 5 * taxable + 10 * (taxable - 230000 * mrp)
+
+theorem dividend_brackets (mrp taxable : Nat) :
+    dividendNumerator false mrp taxable =
+      5 * min taxable (230000 * mrp) + 15 * (taxable - 230000 * mrp) := by
+  unfold dividendNumerator
+  simp only [Bool.false_eq_true, ↓reduceIte]
+  omega
+
+def payBasis (q : PayBasis) : Except String Json := do
+  if !validDate (q.month * 100 + 1) then throw "invalidPayBasis"
+  let rules := rulesFor q.month true
+  let liability := fun n => roundRatio (dividendNumerator rules.legacy rules.mrp n) 100
+  let delta := liability (q.priorTaxable + q.taxableDividend) - liability q.priorTaxable
+  return Json.mkObj [("version", toJson rules.version), ("mrp", toJson rules.mrp),
+    ("annualIPNDelta", toJson delta)]
+
 end Payroll
