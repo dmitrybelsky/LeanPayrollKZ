@@ -219,3 +219,29 @@ class HiringMonth(unittest.TestCase):
         a, b = compute(p)["months"]
         self.assertEqual([a["slip"]["gross"], b["slip"]["gross"]], [3400000, 2000000])
         self.assertIsNone(b["trip"].get("before"))
+
+    def test_hourly_close_and_organization_require_the_same_evidence(self):
+        import json
+        from test_disputes import summed
+        from test_register import invoke, person
+
+        p = june()
+        p["firstTrip"]["basis"] = "hour"
+        p["shifts"].extend([shift(20260604), shift(20260605)])
+        b = summed(202605, {"average": {"id": "A", "date": 20260604}})
+        b.update(hired=202606, history=[], salary=35200000)
+        r = compute(dict(mode="close", period=p, benefits=b, advances=[]))
+        self.assertEqual(r["events"][0]["average"]["rate"], 225000)
+        self.assertEqual(r["settlements"][0]["slip"]["gross"], 8600000)
+
+        emp = person("A", 0)
+        emp["ledger"]["source"] = p
+        m = emp["ledger"]["months"][0]
+        del m["gross"]
+        m.update(month=202606, employmentChange=True)
+        org = dict(organization="KZ", employees=[emp])
+        self.assertEqual(json.loads(invoke(org, None).stdout)["status"], "calculated")
+        del p["firstTrip"]["before"]["gross"]
+        review = json.loads(invoke(org, None).stdout)
+        self.assertEqual(review["status"], "review")
+        self.assertIn("tripAccrualReview", review["rows"][0]["warnings"])

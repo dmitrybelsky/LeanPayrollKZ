@@ -90,6 +90,8 @@ def main():
             print(f"Detected {old} -> {new} ({key})")
 
         for example, old, new, select, expected, wrong in [
+            ("methodology/hiring-trip-confirmed", "x.regularExtra + x.excluded", "x.excluded",
+             lambda r: r["settlements"][0]["slip"]["gross"], 8600000, 8000000),
             ("inventory", "let applied := min p.opening p.used", "let applied := p.used",
              lambda r: r["items"][0]["applied"], 5000000, 6000000),
             ("career", "t.salary*t.loadBP*actual.length", "t.salary*10000*actual.length",
@@ -98,7 +100,9 @@ def main():
              lambda r: r["events"][0]["career"]["excluded"][0][0], "once", "half"),
             ("leave-chain", "applied := (step.parent,booked) :: applied",
              "applied := (original.id,booked) :: applied",
-             lambda r: r["jobs"][1]["book"]["deferred"], 2, 8),
+             # The order conservation check rejects the wrong parent before a book is issued.
+             lambda r: r["error"] if "error" in r else r["jobs"][1]["book"]["deferred"],
+             2, "invalidLeaveChain"),
             ("leave-recovery", "let amount := if m.month == c.date/100 then c.balance else 0",
              "let amount := c.balance", lambda r: r.get("error", "ok"), "ok", "invalidLeaveDebt"),
             ("leave-transfer", "let blocked := interval.filter fun d => !recall.any (·.date ≤ d) && !moved.contains d",
