@@ -141,7 +141,7 @@ def payroll(org, previous=None):
                 "warnings": item["warnings"],
             }
             row.update({k: slip[k] if k in slip else item[k] for k in MONEY})
-            for field in ("sector", "agroRule", "treaty", "contracts", "services", "serviceTiming", "windowAudit", "single", "scale", "expenses", "qualification",
+            for field in ("sector", "sectorAudit", "agroRule", "treaty", "contracts", "services", "serviceTiming", "windowAudit", "foreignAudit", "single", "scale", "expenses", "qualification",
                           "earnings", "collection", "topUp", "payMix", "leaveBook", "matrix", "staff"):
                 if field in item or field in month:
                     row[field] = item.get(field, month.get(field))

@@ -113,7 +113,7 @@ def detail_accrual(persons, target, r, year):
             persons[form, name, "2"][col] += other
 
 
-def build_form(request, as_of, reg, rows, opening, events):
+def build_form(request, as_of, reg, rows, opening, events, versions=()):
     year, q, months, last = span(request, as_of)
     end = day(last)
     initial = months[0]
@@ -148,7 +148,7 @@ def build_form(request, as_of, reg, rows, opening, events):
             return p >= initial
         return (annual or year < 2025) and p >= start
 
-    parts = allocated(rows, [e for e in events if e["date"] <= last], opening, reg)
+    parts = allocated(rows, [e for e in events if e["date"] <= last], opening, reg, versions)
     warnings = set()
     service_payments = []
     split_people = set()
@@ -191,7 +191,13 @@ def build_form(request, as_of, reg, rows, opening, events):
                 add("200.00.015" if year >= 2026 else "200.00.014", p, r["single"]["due"])
             else:
                 sn = {"agriculture": "006", "entrepreneur": "007", "farm": "007"}.get(regime, "005")
-                add("200.00." + sn, p, r["sn"])
+                if m.get("sector", {}).get("kind") == "agriculture":
+                    split = r["sectorAudit"]
+                    require(split["ordinaryTax"] + split["specialTax"] == r["sn"], "sectorMismatch")
+                    add("200.00.005", p, split["ordinaryTax"])
+                    add("200.00.006", p, split["specialTax"])
+                else:
+                    add("200.00." + sn, p, r["sn"])
                 add("200.00.008", p, total_so(r))
                 for code, field in [
                     ("200.01.001", "gross"),
@@ -253,9 +259,9 @@ def build_form(request, as_of, reg, rows, opening, events):
         if target[0] == "200.06" or not in_detail(target, key[1]):
             continue
         if key in parts and len(parts[key]) == 2:
-            col = "R" if year < 2026 else "P"
+            col = {"200.02": ("AA", "W"), "200.05": ("R", "P")}[target[0]][year >= 2026]
             for category, kind in (("1", "wage"), ("2", "contract")):
-                persons[(*target[:2], category)][col] += parts[key][kind]["amount"]
+                persons[(*target[:2], category)][col] += max(0, parts[key][kind]["amount"])
             continue
         if key in unallocated or (key in facts and "services" in facts[key][0]):
             continue

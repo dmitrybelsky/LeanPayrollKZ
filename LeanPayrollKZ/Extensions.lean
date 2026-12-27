@@ -128,11 +128,12 @@ def treatyDecision (x : CrossBorder) (ym : Nat) (contract : Bool) :
   return some ⟨z.country, if contract || z.country == "AM" then 14 else 15, days, exempt, deadline, z.received > z.paidOn⟩
 
 -- Domestic withholding before treaty relief, separately from insurance.
-def foreignSlip (r : Rules) (prev : Opening) (s : Slip) (contract exempt : Bool) :
+def foreignSlip (r : Rules) (prev : Opening) (s : Slip) (contract exempt : Bool) (hubBase := 0) :
     Except String Slip := do
   if prev.unused + prev.basic != 0 || (r.priorMonths == 0 && prev.taxable + prev.tax != 0) then
     throw "invalidOpening"
-  let taxable := if exempt then 0 else s.gross
+  -- Art. 692(1) refers to Art. 738(4). Only qualifying wages leave the gross base.
+  let taxable := if exempt then 0 else s.gross - hubBase
   let ytd := prev.taxable + taxable
   let tax ← if contract then do
       if 5*prev.tax > prev.taxable + 2*r.priorMonths ||
@@ -177,6 +178,7 @@ structure SocialRounding where
   deriving FromJson, ToJson
 
 structure Services where
+  treaty? : Option Treaty
   socialRounding? : Option SocialRounding
   facts? : Option ContractFacts
   fee : Nat
@@ -194,13 +196,14 @@ def qualify (ym : Nat) (x : Services) : Except String String := do
     return "legacyReview"
   if !validDate f.signedOn || f.signedOn/100 > ym then throw "invalidSigningDate"
   if f.jobFunction || f.personalSubordination || f.wage then
-    if !x.independent && x.socialLimit?.isNone && x.socialRounding?.isNone then return "employment"
+    if !x.independent && x.socialLimit?.isNone && x.socialRounding?.isNone && x.treaty?.isNone then return "employment"
     if f.signedOn ≥ 20260608 then throw "employmentRequired"
     throw "contractReview"
   if !x.independent then throw "contractReview"
   return "independent"
 
 structure ServicePart where
+  treaty? : Option TreatyResult
   fee : Nat
   opv : Nat
   vosms : Nat
@@ -226,7 +229,8 @@ structure ServicePart where
 
 -- Apply monthly caps once to payroll and fees. Only the service portion
 -- of social insurance is withheld from the worker.
-def addServices (r : Rules) (s : Slip) (c : Coverage) (x : Services) :
+def addServices (r : Rules) (s : Slip) (c : Coverage) (x : Services)
+    (nonresident := false) (treaty : Option TreatyResult := none) :
     Except String (Slip × ServicePart) := do
   if !x.independent || x.review.trim.isEmpty || x.fee == 0 ||
       x.socialLimit?.any (fun z => !["shared","separate"].contains z) then throw "contractReview"
@@ -260,21 +264,25 @@ def addServices (r : Rules) (s : Slip) (c : Coverage) (x : Services) :
             else if rounding == "combined" then once - s.so else shared
   if opv + vosms + so > x.fee then throw "insufficientContractIncome"
   let income := x.fee - opv - vosms - so
-  let basic := if r.year < 2025 then 0 else min income s.closing.unused
-  let taxable := income - basic
+  -- Independent nonresident services have their own gross withholding.
+  -- Only employment feeds the progressive opening, even for the same agent.
+  let basic := if nonresident || r.year < 2025 then 0 else min income s.closing.unused
+  let taxable := if treaty.any (·.exempt) then 0 else if nonresident then x.fee else income - basic
   let ytd := s.closing.taxable + taxable
   -- Round the combined monthly liability once to preserve validTaxOpening.
   let tax := if r.legacy then s.closing.tax - roundRatio s.taxable 10 +
                               roundRatio (s.taxable + taxable) 10
              else roundRatio (annualNumerator ytd r.mrp) 100
-  let ipn := tax - s.closing.tax
-  let closing : Opening := ⟨ytd,tax,s.closing.basic+basic,s.closing.unused-basic⟩
+  let ipn := if nonresident then roundRatio taxable 5 else tax - s.closing.tax
+  if ipn > income then throw "insufficientContractIncome"
+  let closing : Opening := if nonresident then s.closing else
+    ⟨ytd,tax,s.closing.basic+basic,s.closing.unused-basic⟩
   let slip := {s with
     gross := total, opv := p, vosms := v, closing,
     basic_deduction := s.basic_deduction + basic, taxable := s.taxable + taxable,
     ipn := s.ipn + ipn, net := s.net + income - ipn,
     gross_plus_employer := s.gross_plus_employer + x.fee}
-  return (slip, ⟨x.fee,opv,vosms,so,wageBase,feeBase,ceiling,gap,method,sharedBase,soBase,
+  return (slip, ⟨treaty,x.fee,opv,vosms,so,wageBase,feeBase,ceiling,gap,method,sharedBase,soBase,
     s.so+shared,s.so+separate,once,s.so+so,rounding,shared,separate,basic,taxable,ipn⟩)
 
 structure Expense where

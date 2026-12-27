@@ -1,5 +1,6 @@
 """Keep the dated bank evidence separate from management decisions about FNO."""
 
+from collections import defaultdict
 from cash import PARTS, day, require
 from zup import identifier
 
@@ -134,7 +135,15 @@ def ceilings(row, regime):
     return {"wage": {k: total[k] - fee[k] for k in VECTOR}, "contract": fee}
 
 
-def allocated(rows, events, opening, reg):
+def allocated(rows, events, opening, reg, versions=()):
+    # Certificate corrections can reduce a withholding after its bank posting.
+    # Keep the historical limit per income type and never borrow from wages.
+    revisions = defaultdict(list)
+    for v in versions:
+        if "routes" in v:
+            for c in v["changes"]:
+                if c["before"]["gross"] == c["after"]["gross"]:
+                    revisions[v["person"], c["period"]].append((v["date"], c))
     keys = {(e["person"], e["period"]) for e in events if "incomeType" in e}
     lots = {}
     for row in opening:
@@ -173,6 +182,11 @@ def allocated(rows, events, opening, reg):
         key = row["person"], row["period"]
         if key in keys:
             lots[key] = ceilings(row, regimes[key])
+    initial = {
+        k: {kind: part.copy() for kind, part in group.items()}
+        for k, group in lots.items()
+        if k in revisions
+    }
     for e in events:
         key = e.get("person"), e.get("period")
         if key not in keys or e["kind"] not in ("payment", "return"):
@@ -183,7 +197,20 @@ def allocated(rows, events, opening, reg):
         sign = 1 if e["kind"] == "payment" else -1
         for k in VECTOR:
             part[k] -= sign * e[k]
-            require(part[k] >= 0, "splitExceedsAccrual")
+            if key in initial and k in ("amount", "ipn"):
+                history = revisions[key]
+                source = next(
+                    (c["before"] for d, c in history if d > e["date"]),
+                    history[-1][1]["after"],
+                )
+                kind = e["incomeType"]
+                original = ceilings(source, regimes[key]).get(kind, {})
+                paid = initial[key][kind][k] - part[k]
+                # A return can partially unwind excess already held.
+                if sign > 0 and e[k]:
+                    require(paid <= original.get(k, 0), "splitExceedsAccrual")
+            else:
+                require(part[k] >= 0, "splitExceedsAccrual")
     return lots
 
 

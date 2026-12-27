@@ -103,7 +103,7 @@ def assessIncome (r : Rules) (prev : Opening) (period : String) (birthYear sched
     (additional : Nat := 0) (policy : SocialTax := .normal)
     (bases : Option EligiblePay := none)
     (adjustedOut healthOnly snOnly : Nat := 0)
-    (opvForSO employerHealth : Option Nat := none) : Except String (Slip × Nat) := do
+    (opvForSO employerHealth : Option Nat := none) (excludedNet : Nat := 0) : Except String (Slip × Nat) := do
   if (r.rounded && !r.legacy && prev.unused > r.allowance) || prev.basic + prev.unused > r.priorMonths * r.allowance ||
       (r.priorMonths == 0 && (prev.taxable != 0 || prev.tax != 0)) ||
       !validTaxOpening r prev then throw "invalidOpening"
@@ -122,7 +122,7 @@ def assessIncome (r : Rules) (prev : Opening) (period : String) (birthYear sched
            else payment r (base * soRate) 1000 .social
   let retained := if contract then so else 0
   if contract && opv + vosms + retained > gross then throw "insufficientContractIncome"
-  let income := gross - opv - vosms - retained
+  let income := gross - opv - vosms - retained - excludedNet
   let available := min (12*r.allowance - prev.basic)
     (prev.unused + if useBasic then r.allowance else 0)
   -- Under Art. 439(2) the social deduction for a service contract

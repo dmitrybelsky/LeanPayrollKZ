@@ -1,0 +1,143 @@
+{
+  "mode": "taxes",
+  "birthYear": 1990,
+  "months": [
+    {
+      "month": 202512,
+      "gross": 30000000,
+      "regime": "company",
+      "status": "ordinary",
+      "basic": false,
+      "employmentChange": false,
+      "matrix": true,
+      "sector": {
+        "kind": "grant",
+        "start": 20251216,
+        "stop": 20251228,
+        "document": "D",
+        "parts": [
+          {
+            "id": "W",
+            "start": 20251201,
+            "stop": 20251215,
+            "kind": "ordinary",
+            "amount": 20000000,
+            "document": "T"
+          },
+          {
+            "id": "S",
+            "start": 20251216,
+            "stop": 20251228,
+            "kind": "grant",
+            "amount": 10000000,
+            "document": "P"
+          }
+        ]
+      }
+    },
+    {
+      "month": 202601,
+      "gross": 30000000,
+      "regime": "company",
+      "status": "ordinary",
+      "basic": false,
+      "employmentChange": false,
+      "matrix": true,
+      "sector": {
+        "kind": "agriculture",
+        "start": 20260116,
+        "stop": 20260128,
+        "document": "D",
+        "parts": [
+          {
+            "id": "W",
+            "start": 20260101,
+            "stop": 20260115,
+            "kind": "ordinary",
+            "amount": 20000000,
+            "document": "T"
+          },
+          {
+            "id": "S",
+            "start": 20260116,
+            "stop": 20260128,
+            "kind": "agriculture",
+            "amount": 10000000,
+            "document": "P"
+          }
+        ]
+      }
+    },
+    {
+      "month": 202602,
+      "gross": 30000000,
+      "regime": "company",
+      "status": "ordinary",
+      "basic": false,
+      "employmentChange": false,
+      "matrix": true,
+      "sector": {
+        "kind": "hub",
+        "start": 20260216,
+        "stop": 20260228,
+        "document": "D",
+        "parts": [
+          {
+            "id": "W",
+            "start": 20260201,
+            "stop": 20260215,
+            "kind": "ordinary",
+            "amount": 20000000,
+            "document": "T",
+            "items": [
+              "D"
+            ]
+          },
+          {
+            "id": "S",
+            "start": 20260216,
+            "stop": 20260228,
+            "kind": "hub",
+            "amount": 10000000,
+            "document": "P",
+            "items": [
+              "B",
+              "R"
+            ]
+          }
+        ]
+      },
+      "earnings": [
+        {
+          "id": "B",
+          "kind": "bonus",
+          "document": "ref-B",
+          "amount": 5000000
+        }
+      ],
+      "expenses": [
+        {
+          "id": "R",
+          "kind": "fare",
+          "amount": 3500000,
+          "date": 20260221,
+          "evidence": "ticket"
+        },
+        {
+          "id": "D",
+          "kind": "domestic",
+          "date": 20260204,
+          "firstDay": 20260204,
+          "amount": 3000000,
+          "evidence": "trip"
+        }
+      ]
+    }
+  ],
+  "opening": {
+    "tax": 0,
+    "taxable": 0,
+    "basic": 0,
+    "unused": 0
+  }
+}

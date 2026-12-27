@@ -177,6 +177,14 @@ strong{display:inline-block;background:#dcf2ed;padding:12px}aside{background:#ff
                 for c in v["changes"]
             ],
         )
+    visits = [
+        [v["id"], v["person"], v["presence"]["country"], y["year"],
+         y["fromDays"], y["toDays"], "да" if y["thresholdReached"] else "нет"]
+        for v in report["versions"] for y in v.get("presence", {}).get("years", [])
+    ]
+    if visits:
+        block("Дни пребывания по внутреннему критерию РК",
+              ["Документ", "Лицо", "Страна соглашения", "Год", "Было", "Стало", "183 дня и более"], visits)
     if report.get("taxReplay"):
         block("Изменение налогов и начислений",
               ["Документ", "Лицо", "Записано", "Начислено за", "Доход", "ИПН", "ОПВ",
@@ -217,6 +225,7 @@ strong{display:inline-block;background:#dcf2ed;padding:12px}aside{background:#ff
                     "Форма",
                     "Даты признания",
                     "Освобождение по СИДН",
+                    "Отдельное соглашение по ГПХ",
                 ],
                 [
                     [
@@ -229,6 +238,7 @@ strong{display:inline-block;background:#dcf2ed;padding:12px}aside{background:#ff
                         a["form"],
                         ", ".join(map(str, a["recognized"])),
                         a.get("treaty", {}).get("exempt", ""),
+                        a.get("serviceTreaty", {}).get("exempt", ""),
                     ]
                     for a in f["residenceAudit"]
                 ],

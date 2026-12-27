@@ -3,6 +3,7 @@
 from collections import defaultdict
 from cash import day, period, require
 from replay import invoke
+from recognition import ceilings
 from zup import identifier, total_so
 
 CASH = ("ipn", "opv", "vosms", "oosms", "opvr", "oppv")
@@ -40,16 +41,32 @@ def restate_single_payments(events, versions):
     for e in events:
         if e["kind"] in ("payment", "return"):
             counts[e["person"], e["period"]] += 1
+    by_type = defaultdict(int)
+    for e in events:
+        if e["kind"] in ("payment", "return"):
+            by_type[e["person"],e["period"],e.get("incomeType")] += 1
     projected, log = [], []
     for e in events:
         key = e.get("person"), e.get("period")
-        if e["kind"] == "payment" and counts[key] == 1 and key in revisions:
+        kind = e.get("incomeType")
+        separate = kind in ("wage", "contract") and by_type[key + (kind,)] == 1
+        if e["kind"] == "payment" and (counts[key] == 1 or separate) and key in revisions:
             updates = [
                 (date, doc, c) for date, doc, c in revisions[key] if date > e["date"]
             ]
             if updates:
                 before, after = updates[0][2]["before"], updates[-1][2]["after"]
-                if (
+                if separate and "services" in before and "services" in after:
+                    original = ceilings(before, "company")[kind]
+                    revised = ceilings(after, "company")[kind]
+                    if (original["ipn"] != revised["ipn"]
+                            and all(e.get(k) == value for k, value in original.items())
+                            and all(original[k] == revised[k] for k in ("paidIncome", "opv"))):
+                        log.append(dict(payment=e["id"], corrections=[doc for _,doc,_ in updates],
+                                        original=original["paidIncome"], revised=revised["paidIncome"],
+                                        originalIPN=original["ipn"], revisedIPN=revised["ipn"]))
+                        e = dict(e, ipn=revised["ipn"])
+                elif counts[key] == 1 and (
                     e.get("paidIncome") == before["gross"]
                     and e["amount"] == before["net"]
                     and e["ipn"] == before["ipn"]

@@ -22,6 +22,8 @@ from residence import (
     route_deltas,
     check_dates,
     reclassify,
+    revise_presence,
+    change_treaty,
     changes as route_changes,
 )
 from form_control import additional, cells, compare, reconcile, template
@@ -121,10 +123,17 @@ def revised(reg, corrections, leaves):
         emp = next((x for x in reg["employees"] if x["person"] == name), None)
         require(emp is not None, "unknownEmployee")
         routes = []
-        if set(event) == base | {"residence"}:
-            old_months = deepcopy(emp["ledger"]["months"])
-            reclassify(emp["ledger"]["months"], event)
-            routes = route_changes(old_months, emp["ledger"]["months"])
+        presence = None
+        if any(set(event) == base | {k} for k in ("presence","treatyChange","residence")):
+            months = emp["ledger"]["months"]
+            old_months = deepcopy(months)
+            if "presence" in event:
+                presence = revise_presence(months, event)
+            elif "treatyChange" in event:
+                change_treaty(months, event)
+            else:
+                reclassify(months, event)
+            routes = route_changes(old_months, months)
             require(routes, "emptyCorrection")
         elif set(event) - {"supersedes"} == base | {"leaveId", "leave"}:
             key = name, identifier(event["leaveId"])
@@ -186,16 +195,16 @@ def revised(reg, corrections, leaves):
             routes = route_changes(previous["months"], emp["ledger"]["months"])
             for a, b in zip(previous["months"], emp["ledger"]["months"], strict=True):
                 require(a == b or b["month"] <= event["date"] // 100, "futureCorrection")
-                if a.get("residenceChange") != b.get("residenceChange") or a.get(
-                    "crossBorder"
-                ) != b.get("crossBorder"):
+                if a != b:
                     check_month(b, event["date"])
         routed = {x["period"] for x in routes}
         changes = []
         for before, after in zip(old, changed):
             if before["period"] not in routed and (
                 before == after
-                or (routes and dict(before, warnings=[]) == dict(after, warnings=[]))
+                # The alternative status-only threshold cannot reopen a filed quarter.
+                or (routes and dict(before, warnings=[], foreignAudit=None)
+                    == dict(after, warnings=[], foreignAudit=None))
             ):
                 continue
             delta = {k: after[k] - before[k] for k in MONEY}
@@ -228,6 +237,8 @@ def revised(reg, corrections, leaves):
                 quarters=sorted({quarter(x["period"]) for x in changes}),
             )
         )
+        if presence:
+            versions[-1]["presence"] = presence
         if routes:
             versions[-1]["routes"] = routes
         if "leaveId" in event:
@@ -335,16 +346,19 @@ def settle(data):
         asOf=data["asOf"],
         organization=reg["organization"],
     )
-    treaty_payments(reg, events, r["warnings"])
+    if any("presence" in v for v in versions):
+        r["warnings"].append("residenceDaysReview")
     projected, prior_events = projection(r, evidence)
+    treaty_payments(reg, r["journal"], r["warnings"])
     r["incomeBalances"] = income_balances(
-        allocated(rows, r["journal"], data["opening"], reg)
+        allocated(rows, r["journal"], data["opening"], reg, versions)
     )
     require(isinstance(data.get("forms", []), list), "invalidForms")
     if any("leaveId" in c for c in corrections):
         r["warnings"].append("taxPeriodReview")
     if "funds" in data:
-        f = fund_report(data["funds"], reg, rows, events, data["asOf"], seen, versions)
+        dated = [dict(e, **evidence.get(e["id"], {})) for e in events]
+        f = fund_report(data["funds"], reg, rows, dated, data["asOf"], seen, versions)
         r["funds"] = f
         sync_ipn(r)
         if f["restatements"]:
@@ -359,7 +373,7 @@ def settle(data):
             r["warnings"].append("fundArrears")
     reconcile_remittances(r)
     r["forms"] = [
-        build_form(f, data["asOf"], reg, rows, data["opening"], projected)
+        build_form(f, data["asOf"], reg, rows, data["opening"], projected, versions)
         for f in data.get("forms", [])
     ]
     require(len(set(f["quarter"] for f in r["forms"])) == len(r["forms"]), "duplicateQuarter")
@@ -385,6 +399,7 @@ def settle(data):
                 original,
                 data["opening"],
                 prior_events,
+                versions,
             )
             r["adjustments"].extend(
                 compare(*route_deltas(cells(f), cells(prior), versions))

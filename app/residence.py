@@ -1,6 +1,8 @@
 """Evidence for the payroll month, independent of the reporting and cash dates."""
 
 from collections import defaultdict
+from copy import deepcopy
+from datetime import date, timedelta
 from cash import day, require
 
 
@@ -24,9 +26,9 @@ def check_month(m, cutoff):
     change = m.get("residenceChange")
     if change:
         require(change["confirmedOn"] <= cutoff, "futureResidenceEvidence")
-    treaty = m.get("crossBorder", {}).get("treaty")
-    if treaty:
-        require(treaty["received"] <= cutoff, "futureTreatyEvidence")
+    for key in ("crossBorder", "services"):
+        if treaty := m.get(key, {}).get("treaty"):
+            require(treaty["received"] <= cutoff, "futureTreatyEvidence")
 
 
 def check_dates(reg, cutoff):
@@ -39,14 +41,51 @@ def treaty_payments(reg, events, warnings):
     actual = defaultdict(list)
     for e in events:
         if e["kind"] == "payment":
-            actual[e["person"], e["period"]].append(e["date"])
+            actual[e["person"], e["period"]].append(e)
     for emp in reg["employees"]:
         for m in emp["ledger"]["months"]:
-            treaty = m.get("crossBorder", {}).get("treaty")
-            if treaty and actual[emp["person"], day(m["month"] * 100 + 1)] != [
-                treaty["paidOn"]
-            ]:
-                warnings.append("treatyPaymentReview")
+            payments = actual[emp["person"], day(m["month"] * 100 + 1)]
+            for key, kind in (("crossBorder", "wage"), ("services", "contract")):
+                if treaty := m.get(key, {}).get("treaty"):
+                    dates = [
+                        e["date"]
+                        for e in payments
+                        if "services" not in m or e.get("incomeType") == kind
+                    ]
+                    if dates != [treaty["paidOn"]]:
+                        warnings.append("treatyPaymentReview")
+
+
+def change_treaty(months, event):
+    x = event["treatyChange"]
+    require(
+        isinstance(x, dict)
+        and set(x) == {"month", "incomeType", "previous", "treaty"}
+        and x["incomeType"] in ("wage", "contract")
+        and type(x["month"]) is int
+        and x["month"] <= event["date"] // 100,
+        "invalidTreatyChange",
+    )
+    m = next((m for m in months if m["month"] == x["month"]), None)
+    require(m and profile(m)["tax"] == "nonresident", "invalidTreatyChange")
+    service = x["incomeType"] == "contract"
+    require(
+        (service and (m["regime"] == "contract" or "services" in m))
+        or (not service and m["regime"] == "company"),
+        "invalidTreatyChange",
+    )
+    target = m["services"] if service and "services" in m else m["crossBorder"]
+    require(target.get("treaty") == x["previous"], "staleTreaty")
+    z = x["treaty"]
+    if z is None:
+        target.pop("treaty", None)
+    else:
+        require(
+            isinstance(z, dict) and type(z.get("received")) is int,
+            "invalidTreatyChange",
+        )
+        target["treaty"] = z
+    check_month(m, event["date"])
 
 
 def audit_routes(facts, opening, routes, events, start, end, year, in_detail, warnings):
@@ -83,21 +122,92 @@ def audit_routes(facts, opening, routes, events, start, end, year, in_detail, wa
             confirmedOn=change.get("confirmedOn"),
             recognized=[date for date in paid[key] if in_detail(target, day(date))],
         )
-        if account.get("treaty"):
-            t = account["treaty"]
-            proof = m["crossBorder"]["treaty"]
-            item["treaty"] = {
-                k: t[k] for k in ("country", "article", "exempt", "days", "deadline")
-            }
-            item["treaty"].update(
-                {k: proof[k] for k in ("workDay", "received", "paidOn")}
-            )
+        for label, source, decision in (
+            ("treaty", "crossBorder", account),
+            ("serviceTreaty", "services", account.get("services", {})),
+        ):
+            if t := decision.get("treaty"):
+                proof = m[source]["treaty"]
+                item[label] = {
+                    k: t[k]
+                    for k in ("country", "article", "exempt", "days", "deadline")
+                }
+                item[label].update(
+                    {k: proof[k] for k in ("workDay", "received", "paidOn")}
+                )
         if account.get("originStatus") or (int(period[:4]) != year and paid[key]):
             item["originForm"] = annex(item, int(period[:4]))
             if item["originForm"] != target[0]:
                 warnings.add("crossYearRoutingReview")
         result.append(item)
     return result
+
+
+def residence_days(stays, year, cutoff):
+    """Domestic test. Count both endpoints, using windows ending in the tax year."""
+
+    def parse(v):
+        require(type(v) is int and 20220101 <= v <= cutoff, "invalidPresenceDate")
+        return date(v // 10000, v // 100 % 100, v % 100)
+
+    require(isinstance(stays, list), "invalidPresence")
+    spans = []
+    for pair in stays:
+        require(isinstance(pair, list) and len(pair) == 2, "invalidPresence")
+        lo, hi = map(parse, pair)
+        require(lo <= hi and (not spans or spans[-1][1] < lo), "invalidPresence")
+        spans.append((lo, hi))
+    # Inside a stay a day gained can at most replace one lost day.
+    # Outside a stay the count can only fall.
+    first = date(year, 1, 1)
+    last = min(date(year, 12, 31), parse(cutoff))
+    require(first <= last, "futureCorrection")
+    best = 0
+    for end in [first] + [min(hi, last) for _, hi in spans if hi >= first]:
+        try:
+            prior = end.replace(year=end.year - 1)
+        except ValueError:  # 29 February
+            prior = date(end.year - 1, 2, 28)
+        begin = prior + timedelta(days=1)
+        best = max(
+            best,
+            sum(max(0, (min(hi, end) - max(lo, begin)).days + 1) for lo, hi in spans),
+        )
+    return best
+
+
+def revise_presence(months, event):
+    proof = event["presence"]
+    require(
+        isinstance(proof, dict) and set(proof) == {"country", "previous", "stays"},
+        "invalidPresence",
+    )
+    targets = [
+        (m, z)
+        for m in months
+        for key in ("crossBorder", "services")
+        if (z := m.get(key, {}).get("treaty")) and z["country"] == proof["country"]
+    ]
+    require(
+        targets and all(z["stays"] == proof["previous"] for _, z in targets),
+        "stalePresence",
+    )
+    years = sorted({m["month"] // 100 for m, _ in targets})
+    info = []
+    for year in years:
+        before, after = (
+            residence_days(proof[k], year, event["date"]) for k in ("previous", "stays")
+        )
+        info.append(
+            dict(
+                year=year, fromDays=before, toDays=after, thresholdReached=after >= 183
+            )
+        )
+    for m, z in targets:
+        require(m["month"] <= event["date"] // 100, "futureCorrection")
+        check_month(m, event["date"])
+        z["stays"] = proof["stays"]
+    return dict(country=proof["country"], years=info)
 
 
 def reclassify(months, event):
@@ -129,10 +239,13 @@ def reclassify(months, event):
         )
     for m in selected:
         require(
-            profile(m)["tax"] == change["previous"] and m["regime"] == "company",
+            profile(m)["tax"] == change["previous"]
+            and m["regime"] in ("company", "contract"),
             "staleResidence",
         )
-        m["crossBorder"] = border
+        if border.get("tax") == "resident":
+            m.get("services", {}).pop("treaty", None)
+        m["crossBorder"] = deepcopy(border)
     # Both edges may gain or lose a transition, including a return to the old status.
     for a, b in zip(months, months[1:]):
         if not (first <= b["month"] <= last or a["month"] == last):
@@ -152,7 +265,9 @@ def reclassify(months, event):
 def changes(old, new):
     result = []
     for a, b in zip(old, new, strict=True):
-        if a.get("crossBorder") == b.get("crossBorder"):
+        if a.get("crossBorder") == b.get("crossBorder") and a.get("services", {}).get(
+            "treaty"
+        ) == b.get("services", {}).get("treaty"):
             continue
         y = a["month"] // 100
         result.append(

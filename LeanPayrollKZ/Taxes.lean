@@ -35,7 +35,18 @@ structure HealthCertificate where
   document : String
   deriving FromJson, ToJson
 
+structure SectorPart where
+  items? : Option (List String)
+  id : String
+  start : Nat
+  stop : Nat
+  amount : Nat
+  kind : String
+  document : String
+  deriving FromJson, ToJson
+
 structure SectorWage where
+  parts? : Option (List SectorPart)
   priorityCosts? : Option Nat
   totalCosts? : Option Nat
   kind : String
@@ -159,6 +170,7 @@ structure Assessment where
   eligible? : Option EligiblePay := none
   reduction : Nat := 0
   qualification? : Option String := none
+  sectorAudit? : Option Json := none
   deriving ToJson
 
 -- These are verified full-month statuses. Pension for service by itself
@@ -347,7 +359,7 @@ private def singleAssessment (m : TaxMonth) (r : Rules) (prev : Opening) (used :
   let due := held + cost - oppv
   let slip : Slip := ⟨periodLabel m.month,r.version,0,0,m.gross,opv,vosms,0,m.gross,
     ipn,m.gross - (held : Int),opvr,oosms,so,0,m.gross+cost,prev⟩
-  return ⟨m.month,slip,oppv,cost,held,0,0,used,some ⟨total,due,total - eligible.sum,eligible.sum - due⟩, none, none, [], none, 0, none⟩
+  return ⟨m.month,slip,oppv,cost,held,0,0,used,some ⟨total,due,total - eligible.sum,eligible.sum - due⟩, none, none, [], none, 0, none, none⟩
 
 structure ClaimRoom where
   personal : Nat
@@ -391,6 +403,107 @@ private def claimRoom (m : TaxMonth) (r : Rules) (used : Credits)
   return ⟨if claim then limit - used.personal else 0, n*882*r.mrp - used.dependent,
           used.carry + family + plan + med + expenses, med, plan⟩
 
+-- A source reference can overlap another one in time, but its money
+-- enters exactly once. Dates verify entitlement, not the share of payroll.
+structure SectorSplit where
+  kind : String
+  ordinary : Nat
+  special : Nat
+  normalBases : Objects
+  specialBases : Objects
+  parkRelief : Bool
+  lines : List Classified
+
+private def sectorSplit (m : TaxMonth) (extras : Earnings) (expenses : List ExpensePart)
+    (w : SectorWage) (parts : List SectorPart) :
+    Except String SectorSplit := do
+  let park := w.kind == "park"
+  if m.regime != "company" || !["grant","park","agriculture","hub"].contains w.kind || w.document.trim.isEmpty ||
+      !validDate w.start || !validDate w.stop || w.start > w.stop ||
+      w.priorityCosts?.isSome != park || w.totalCosts?.isSome != park ||
+      m.crossBorder?.any (fun x => w.kind != "hub" || (m.month < 202601 && x.tax != "resident") || x.treaty?.isSome) ||
+      m.services?.isSome || m.familyClaim?.isSome || m.targetNet?.isSome ||
+      m.segments?.isSome || m.contracts?.isSome || m.hazardous?.isSome ||
+      extras.lines.any (·.kind == "hubCitizen") || m.collection?.isSome then throw "sectorReview"
+  let foreignHub := w.kind == "hub" && m.crossBorder?.any (·.citizenship != "KZ")
+  let mut items := extras.lines.map fun x => classify m.month x.id x.kind x.amount x.exempt
+  for (x,e) in (m.expenses?.getD []).zip expenses do
+    items := classify m.month x.id x.kind x.amount e.exempt :: items
+  let mut normalLines := []
+  let mut specialLines := []
+  let mut special := 0
+  let mut ordinary := 0
+  let mut lines := []
+  let mut seen := Std.HashSet.emptyWithCapacity (α := String)
+  for p in parts do
+    if p.id.trim.isEmpty || p.id != p.id.trim || seen.contains p.id || p.amount == 0 ||
+        p.document.trim.isEmpty || !validDate p.start || !validDate p.stop || p.start > p.stop ||
+        p.start/100 != m.month || p.stop/100 != m.month ||
+        (p.kind != "ordinary" && p.kind != w.kind) then throw "invalidSectorPart"
+    seen := seen.insert p.id
+    let eligible := p.kind == w.kind
+    if eligible then
+      -- Old park rule starts on the first of the agreement month.
+      let first := if park && m.month < 202601 then w.start/100*100+1 else w.start
+      if p.start < first || p.stop > w.stop then throw "sectorDates"
+      special := special + p.amount
+    else ordinary := ordinary + p.amount
+    let mut chunk := [classify m.month p.id "salary" p.amount 0]
+    for id in p.items?.getD [] do
+      let some line := items.find? (·.id == id) | throw "sectorItem"
+      if seen.contains id then throw "sectorItem"
+      seen := seen.insert id
+      let dated := (m.expenses?.getD []).any (fun x => x.id == id && (x.date < p.start || x.date > p.stop)) ||
+        (m.earnings?.getD []).any (fun x => x.id == id && x.date?.any (fun d => d < p.start || d > p.stop))
+      if dated then throw "sectorDates"
+      chunk := line :: chunk
+      if eligible then special := special + line.bases.ipn
+      else ordinary := ordinary + line.bases.ipn
+    for line in chunk.reverse do
+      let bases := if eligible && w.kind == "grant" && m.month < 202601 then
+        {line.bases with sn := 0}
+        else if eligible && w.kind == "hub" then
+          {line.bases with ipn := 0, vosms := 0, oosms := 0, sn := if foreignHub then 0 else line.bases.sn}
+        else line.bases
+      let record := {line with rule := if line.rule == "ordinary" then p.kind else line.rule, bases}
+      if eligible then specialLines := record :: specialLines else normalLines := record :: normalLines
+      lines := record :: lines
+  if lines.length != parts.length + items.length then throw "sectorItem"
+  if special == 0 || ordinary + special != m.gross + (expenses.map (·.taxable)).sum then
+    throw "sectorMismatch"
+  let priority := w.priorityCosts?.getD 0
+  let costs := w.totalCosts?.getD 0
+  if park && (priority < special || costs < priority || costs < ordinary + special) then throw "sectorReview"
+  return ⟨w.kind,ordinary,special,sumObjects normalLines,sumObjects specialLines,
+    park && m.month < 202601 && 10*priority ≥ 7*costs,lines.reverse⟩
+
+private def sectorTax (m : TaxMonth) (r : Rules) (p : SectorSplit) (s : Slip) :
+    Except String (Slip × Json) := do
+  let [opv,opvSpecial] ← shareMoney s.opv [p.normalBases.opv,p.specialBases.opv] | throw "sectorMismatch"
+  let [health,healthSpecial] ← shareMoney s.vosms [p.normalBases.vosms,p.specialBases.vosms] | throw "sectorMismatch"
+  let regular := p.normalBases.sn - opv - health
+  let reduced := p.specialBases.sn - opvSpecial - healthSpecial
+  let base := snBase (regular+reduced) r.mrp (!r.legacy && m.employmentChange)
+  let [normal,eligible] ← shareMoney base [regular,reduced] | throw "sectorMismatch"
+  let due := roundRatio (base * (if r.year < 2025 then 95 else 110)) 1000 - s.so
+  let [first,second] ← shareMoney due [normal,eligible] | throw "sectorMismatch"
+  let tax := if r.legacy then
+               if p.parkRelief then first
+               else if p.kind == "agriculture" then first + roundRatio (3*second) 10
+               else due
+             else if p.kind == "agriculture" then roundRatio (normal*60+eligible*18) 1000
+             else roundRatio (base*6) 100
+  -- Preserve the rounded monthly liability when projecting the two FNO cells.
+  let specialTax ← if r.legacy then pure (tax-first) else do
+    let weights := [normal*60,eligible*(if p.kind == "agriculture" then 18 else 60)]
+    let [_,part] ← shareMoney tax weights | throw "sectorMismatch"
+    pure part
+  let audit := Json.mkObj [("ordinaryTax",toJson (tax-specialTax)),("specialTax",toJson specialTax),
+    ("parkRelief",toJson p.parkRelief), ("ordinaryBase",toJson normal),("specialBase",toJson eligible),
+    ("opvSpecial",toJson opvSpecial),("vosmsSpecial",toJson healthSpecial),
+    ("ordinary",toJson p.ordinary),("special",toJson p.special),("socialTax",toJson tax)]
+  return ({s with sn := tax, gross_plus_employer := s.gross_plus_employer - s.sn + tax}, audit)
+
 private def exemptEmployer (m : TaxMonth) (r : Rules) : Except String Bool := do
   let some w := m.sector? | return false
   let hub := w.kind == "hub"
@@ -405,7 +518,7 @@ private def exemptEmployer (m : TaxMonth) (r : Rules) : Except String Bool := do
         w.stop/100 < m.month || (w.stop/100 == m.month && validDate (w.stop+1)) ||
         m.earnings?.isSome || m.expenses?.isSome || m.services?.isSome ||
         m.familyClaim?.isSome || m.targetNet?.isSome || m.segments?.isSome ||
-        m.crossBorder?.any (fun x => !hub || x.tax != "resident" || x.treaty?.isSome) ||
+        m.crossBorder?.any (fun x => !hub || (m.month < 202601 && x.tax != "resident") || x.treaty?.isSome) ||
         (hub && (m.basic || m.healthCertificate?.isSome || m.otherHealthBase?.isSome)) then
       throw "sectorReview"
   if hub then return m.crossBorder?.any (·.citizenship != "KZ")
@@ -424,10 +537,15 @@ private def assessMonth (m : TaxMonth) (birth : Nat) (prev : Opening) (used : Cr
   if m.paymentMonth?.isSome && (!["entrepreneur","farm"].contains m.regime ||
       paidIn < m.month || !validDate (paidIn*100+1)) then throw "invalidPaymentMonth"
   let paymentMRP := (rulesFor paidIn true).mrp
-  let hub := m.sector?.any (fun w => w.kind == "hub")
-  let sectorExclusion ← exemptEmployer m r
+  let hub := m.sector?.any (fun w => w.kind == "hub" && w.parts?.isNone)
+  let expenses ← expenseLines m.month r.mrp (m.expenses?.getD [])
+  let splitSector ← match m.sector? with
+    | some w => w.parts?.mapM (sectorSplit m extras expenses w)
+    | none => pure none
+  let sectorExclusion ← if splitSector.isSome then pure false else exemptEmployer m r
   let legacyAgro := m.regime == "agriculture" && r.legacy
-  if m.agroRelief?.getD false != legacyAgro then throw "agricultureReview"
+  let splitAgro := r.legacy && splitSector.any (·.kind == "agriculture")
+  if m.agroRelief?.getD false != (legacyAgro || splitAgro) then throw "agricultureReview"
   let policy ← match m.regime with
     | "company" | "contract" | "single" => pure SocialTax.normal
     | "entrepreneur" => pure (SocialTax.fixed paymentMRP)
@@ -440,7 +558,6 @@ private def assessMonth (m : TaxMonth) (birth : Nat) (prev : Opening) (used : Cr
   let policy := if sectorExclusion then SocialTax.exempt else policy
   if m.expenses?.isSome && (m.regime != "company" || m.crossBorder?.any (·.treaty?.isSome)) then
     throw "expenseReview"
-  let expenses ← expenseLines m.month r.mrp (m.expenses?.getD [])
   let special := (m.expenses?.getD []).filter (·.kind == "occupationalBenefit")
   if let some x := special.head? then
     if special.length != 1 || !x.direct?.getD false || r.year < 2024 || birth+55 > r.year ||
@@ -488,7 +605,7 @@ private def assessMonth (m : TaxMonth) (birth : Nat) (prev : Opening) (used : Cr
   if harmful > 0 && (m.evidence?.getD "").trim.isEmpty then throw "missingEvidence"
   let oppv ← if !c.professional then pure 0 else payment r (harmful * 5) 100
   let claims ← claimRoom m r used extras.medicalRelief
-  if m.services?.isSome && (m.regime != "company" || m.crossBorder?.isSome || m.personal?.isSome ||
+  if m.services?.isSome && (m.regime != "company" || m.personal?.isSome ||
       m.dependants?.isSome || m.family?.isSome || claims.other != 0) then throw "contractReview"
   if m.regime == "single" then return ← singleAssessment m r prev used oppv birth c
   let room := claims.personal + claims.dependent + claims.other
@@ -496,10 +613,18 @@ private def assessMonth (m : TaxMonth) (birth : Nat) (prev : Opening) (used : Cr
       m.dependants?.isSome) then throw "nonresidentDeduction"
   if hub && room != 0 then throw "sectorReview"
   let c := if hub then {c with health := false} else c
+  let hubBase := if let some p := splitSector then (if p.kind == "hub" then p.special else 0) else 0
+  let objects := if hubBase == 0 then objects else
+    let b := objects.getD ⟨gross,gross,gross,gross⟩
+    some {b with health := (splitSector.map (·.normalBases.vosms)).getD b.health}
+  let excludedNet ← if hubBase == 0 then pure 0 else do
+    let opv ← if c.pension then pensionDue r gross else pure 0
+    let [_,part] ← shareMoney opv [gross-hubBase,hubBase] | throw "sectorMismatch"
+    pure (hubBase-part)
   let prior := if nonresident then (⟨0,0,0,0⟩ : Opening) else prev
   let (s, applied) ← assessIncome r prior (periodLabel m.month) birth 0 0 gross m.basic
-    m.employmentChange c contract room policy objects extras.exempt extras.healthOnly (totals.sn - totals.ipn) matched employerHealth
-  let s ← if nonresident then foreignSlip r prev s contract (treaty.any (·.exempt)) else pure s
+    m.employmentChange c contract room policy objects extras.exempt extras.healthOnly (totals.sn - totals.ipn) matched employerHealth excludedNet
+  let s ← if nonresident then foreignSlip r prev s contract (treaty.any (·.exempt)) hubBase else pure s
   -- Full-month qualifying employment adds nothing to taxable YTD.
   let s := if hub then
       {s with ipn := 0, net := s.net + s.ipn, basic_deduction := 0, taxable := 0, closing := prev}
@@ -509,24 +634,33 @@ private def assessMonth (m : TaxMonth) (birth : Nat) (prev : Opening) (used : Cr
       let due := roundRatio (3*s.sn) 10
       {s with sn := due, gross_plus_employer := s.gross_plus_employer - s.sn + due}
     else s
+  let (s, sectorAudit) ← match splitSector with
+    | none => pure (s, none)
+    | some parts => do
+      let (slip, audit) ← sectorTax m r parts s
+      pure (slip, some audit)
   let personal := min applied claims.personal
   let dependent := min (applied - personal) claims.dependent
   let credits : Credits := ⟨used.personal + personal, used.dependent + dependent,
     used.medical + claims.medical + extras.medicalRelief, used.preliminary + claims.preliminary,
     claims.other - (applied - personal - dependent)⟩
   let reduction := if nonresident || contract || hub then 0
-    else gross - s.opv - s.vosms - s.basic_deduction - applied - s.taxable
+    else gross - excludedNet - s.opv - s.vosms - s.basic_deduction - applied - s.taxable
   let fee := if reclassified then none else m.services?
   let (s, services) ← match fee with
     | none => pure (s,none)
     | some x => do
-      let (combined, part) ← addServices r s c x
+      let serviceTreaty ← match x.treaty?, m.crossBorder? with
+        | none, _ => pure none
+        | some z, some border => treatyDecision {border with treaty? := some z} m.month true
+        | _, _ => throw "treatyReview"
+      let (combined, part) ← addServices r s c x nonresident serviceTreaty
       pure (combined, some part)
   let exempt := (expenses.map (·.exempt)).sum + extras.exempt
   let s := {s with gross := s.gross + exempt, net := s.net + exempt}
   let cost := s.gross_plus_employer + oppv + exempt
   return ⟨m.month, {s with gross_plus_employer := cost}, oppv, cost - s.gross, (s.gross : Int) - s.net,
-          personal, applied, credits, none, treaty, services, expenses, bases, reduction, qualification⟩
+          personal, applied, credits, none, treaty, services, expenses, bases, reduction, qualification, sectorAudit⟩
 
 -- Inside a tax band a rise of at least 200 tiyn cannot reduce take-home:
 -- OPV grows by ≤ 10% + 1 tiyn, VOSMS by ≤ 2% + 100 tiyn, and IPN
@@ -581,6 +715,9 @@ private def paymentMatrix (m : TaxMonth) (birth : Nat) (a : Assessment) (extras 
     lines := classify m.month x.id x.kind x.amount x.exempt :: lines
   for (e,l) in (m.expenses?.getD []).zip a.expenses do
     lines := classify m.month e.id e.kind e.amount l.exempt :: lines
+  if let some w := m.sector? then
+    if let some parts := w.parts? then
+      lines := (← sectorSplit m extras a.expenses w parts).lines.reverse
   if topUp > 0 then lines := classify m.month "@net" "topUp" topUp 0 :: lines
   if let some f := m.familyClaim? then
     let some terms := f.supplement? | throw "invalidSupplement"
@@ -597,14 +734,18 @@ private def paymentMatrix (m : TaxMonth) (birth : Nat) (a : Assessment) (extras 
       | none => pure localProfile
       | some x => foreignCoverage x localProfile
     lines := lines.map (coveredLine coverage birth)
-  if m.sector?.any (·.kind == "hub") then
+  if a.sectorAudit?.isNone && m.sector?.any (·.kind == "hub") then
     let foreignWorker := m.crossBorder?.any (·.citizenship != "KZ")
     lines := lines.map (fun l => {l with rule := "hub", bases := {l.bases with
       ipn := 0, vosms := 0, oosms := 0, sn := if foreignWorker then 0 else l.bases.sn}})
-  else if m.sector?.any (·.kind == "grant") && m.month < 202601 then
+  else if a.sectorAudit?.isNone && m.sector?.any (·.kind == "grant") && m.month < 202601 then
     lines := lines.map (fun l => {l with bases := {l.bases with sn := 0},rule := "grant"})
-  if a.treaty?.any (·.exempt) then
-    lines := lines.map (fun l => {l with bases := {l.bases with ipn := 0},rule := "treaty"})
+  let feeRelief := (a.services?.bind (·.treaty?)).any (·.exempt)
+  if a.treaty?.any (·.exempt) || feeRelief then
+    lines := lines.map fun l =>
+      let relief := if l.kind == "services" && a.services?.isSome then feeRelief
+                    else a.treaty?.any (·.exempt)
+      if relief then {l with bases := {l.bases with ipn := 0},rule := "treaty"} else l
   if ["entrepreneur","farm","single","specialized","simplified","retail","farmSpecial"].contains m.regime then
     lines := lines.map (fun l => {l with bases := {l.bases with sn := 0},rule := m.regime})
   if (lines.map (·.amount)).sum != a.slip.gross then throw "matrixMismatch"
@@ -622,6 +763,8 @@ def assessTaxes (q : TaxLedger) (advances : List Nat := []) : Except String Json
   let mut receipts := Std.HashSet.emptyWithCapacity (α := String)
   let mut presenceRecord : Option (String × List (Nat × Nat)) := none
   let mut lastTax := first.crossBorder?.map (·.tax) |>.getD "resident"
+  -- An opening from outside this ledger does not identify the prior status mix.
+  let mut nrPrior : Option Nat := if o.taxable == 0 then some 0 else none
   let mut changedYear := false
   let mut expected := 0
   let mut prev := q.opening
@@ -653,7 +796,8 @@ def assessTaxes (q : TaxLedger) (advances : List Nat := []) : Except String Json
       used := {}
       aid := {}
       presenceRecord := none
-    if let some z := m.crossBorder?.bind (·.treaty?) then
+      nrPrior := some 0
+    for z in [m.crossBorder?.bind (·.treaty?), m.services?.bind (·.treaty?)].filterMap id do
       let record := (z.country,z.stays)
       if presenceRecord.any (· != record) then throw "inconsistentTreatyHistory"
       presenceRecord := some record
@@ -697,7 +841,7 @@ def assessTaxes (q : TaxLedger) (advances : List Nat := []) : Except String Json
     if let some w := m.sector? then detail := detail.setObjVal! "sector" (toJson w)
     if m.regime == "agriculture" then
       detail := detail.setObjVal! "agroRule" (toJson (if m.month < 202601 then "700" else "557"))
-    if m.matrix?.getD false then
+    if m.matrix?.getD false || a.sectorAudit?.isSome then
       detail := detail.setObjVal! "matrix" (← paymentMatrix m q.birthYear a extras topUp)
     if m.familyClaim?.isSome then detail := detail.setObjVal! "familyClaim" familyResult
     if m.targetNet?.isSome then detail := detail.setObjVal! "topUp" (toJson topUp)
@@ -732,6 +876,7 @@ def assessTaxes (q : TaxLedger) (advances : List Nat := []) : Except String Json
         ("vosmsTrigger", toJson "payment")]
       detail := detail.setObjVal! "serviceTiming" timing
       if m.serviceAct?.isNone then warnings := "serviceActReview" :: warnings
+    if a.sectorAudit?.isSome then warnings := "sectorSplitReview" :: warnings
     if changedYear then warnings := "residenceScaleReview" :: warnings
     if m.healthCertificate?.isSome then warnings := "agentCertificateReview" :: warnings
     if m.familyClaim?.isSome then warnings := "familyAwardReview" :: warnings
@@ -760,13 +905,28 @@ def assessTaxes (q : TaxLedger) (advances : List Nat := []) : Except String Json
       warnings := "socialRoundingReview" :: warnings
     if rules.year == 2025 && a.services?.any (fun x => x.separateBase != x.sharedBase) then
       warnings := "mixedLimitReview" :: warnings
-    if a.treaty?.any (fun r => r.late && r.exempt) then
+    if [a.treaty?, a.services?.bind (·.treaty?)].any (·.any (fun r => r.late && r.exempt)) then
       warnings := "lateCertificateReview" :: warnings
-    if profile == "nonresident" && !rules.legacy && m.regime == "company" then
-      let scale := scaleComparison rules prev a.slip
-      detail := detail.setObjVal! "scale" (toJson scale)
-      if scale.upper > 0 || scale.delta != 0 then
-        warnings := "nonresidentScaleReview" :: warnings
+    if profile == "nonresident" then
+      let feeBase := if m.regime == "contract" then a.slip.taxable else
+        (a.services?.map (·.taxable)).getD 0
+      let feeTax := if m.regime == "contract" then a.slip.ipn else
+        ((a.services?.map (·.ipn)).getD 0 : Nat)
+      let wage := {a.slip with taxable := a.slip.taxable-feeBase, ipn := a.slip.ipn-feeTax}
+      let alternate := nrPrior.map fun prior =>
+        if rules.legacy then roundRatio wage.taxable 10 else
+          roundRatio (annualNumerator (prior+wage.taxable) rules.mrp) 100 -
+          roundRatio (annualNumerator prior rules.mrp) 100
+      detail := detail.setObjVal! "foreignAudit" (Json.mkObj [
+        ("calendarYear",toJson rules.year),("wageBase",toJson wage.taxable),
+        ("wageTax",toJson wage.ipn),("serviceBase",toJson feeBase),("serviceTax",toJson feeTax),
+        ("nonresidentOnlyPrior",toJson nrPrior),("nonresidentOnlyTax",toJson alternate)])
+      nrPrior := nrPrior.map (· + wage.taxable)
+      if !rules.legacy && m.regime == "company" then
+        let scale := scaleComparison rules prev wage
+        detail := detail.setObjVal! "scale" (toJson scale)
+        if scale.upper > 0 || scale.delta != 0 then
+          warnings := "nonresidentScaleReview" :: warnings
     if m.hazardous?.getD 0 > 50*rules.mzp && a.oppv > 0 then
       warnings := "professionalCapReview" :: warnings
     if let some ep := a.single? then

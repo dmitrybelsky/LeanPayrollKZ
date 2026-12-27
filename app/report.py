@@ -433,11 +433,25 @@ def window_comparison(audit):
 
 def decision_notes(m, x):
     out = []
+    if tax := m.get("foreignAudit"):
+        out.append(f'<h3>Нерезидент · календарный год {tax["calendarYear"]}</h3>'
+                   f'<p>ИПН с зарплаты {amount(tax["wageTax"])} ₸ с базы {amount(tax["wageBase"])} ₸. '
+                   f'ИПН с услуг {amount(tax["serviceTax"])} ₸ с базы {amount(tax["serviceBase"])} ₸.</p>')
+        if (alt := tax.get("nonresidentOnlyTax")) is not None and alt != tax["wageTax"]:
+            out.append(f'<p>Если учитывать только периоды нерезидентства, ИПН с зарплаты '
+                       f'составил бы {amount(alt)} ₸. Проверьте период действия статуса.</p>')
+    if decision := m.get("services", {}).get("treaty"):
+        note = "Освобождение по услугам" if decision["exempt"] else "ИПН по НК РК"
+        proof = x["services"]["treaty"]
+        out.append(f'<p>ГПХ · ст. {decision["article"]} · {decision["country"]}. '
+                   f'Дней пребывания {decision["days"]}. {note}. '
+                   f'Сертификат {html.escape(proof["certificate"])} от {date_text(proof["received"])}. '
+                   f'Срок представления {date_text(decision["deadline"])}.</p>')
     if scale := m.get("scale"):
         out.append(f'<h3>ИПН нерезидента</h3><p>Порог {amount(scale["threshold"])} ₸. '
                    f'До месяца учтено {amount(scale["prior"])} ₸. В этом месяце по 10% '
                    f'облагается {amount(scale["lower"])} ₸, по 15% — {amount(scale["upper"])} ₸.</p>'
-                   f'<p>Допущение расчёта · нарастающим итогом с января. ИПН за месяц '
+                   f'<p>Расчёт у одного агента нарастающим итогом с января. ИПН за месяц '
                    f'{amount(scale["annualIPN"])} ₸. Помесячно для сравнения '
                    f'{amount(scale["monthlyIPN"])} ₸. Разница {amount(scale["delta"])} ₸.</p>')
     if timing := m.get("serviceTiming"):
@@ -538,6 +552,7 @@ p{color:#375568}small{font-weight:400}
         notes = {"nonresidentScaleReview":"Проверьте применение шкалы свыше 8 500 МРП к нерезиденту.",
                  "lateCertificateReview":"Документ получен после выплаты. Сверьте фактическое удержание и порядок возврата.",
                  "socialRoundingReview":"Сверьте округление СО по двум источникам.",
+                 "sectorSplitReview":"Сверьте период права, источники выплат и распределение СН.",
                  "serviceActReview":"Подтвердите месяц подписания акта ГПХ.",
                  "contractFactsReview":"Проверьте признаки трудовых отношений по ст. 27 ТК.",
                  "mixedLimitReview":"Предел СО по двум договорам требует подтверждения.",
@@ -553,9 +568,21 @@ p{color:#375568}small{font-weight:400}
             out.append(staff_table(staff, amount, date_text))
         if w := m.get("sector"):
             title = {"hub":"Astana Hub", "park":"Парк инновационных технологий",
-                     "grant":"Оплата труда за счёт гранта"}[w["kind"]]
+                     "agriculture":"Сельхозпроизводство", "grant":"Оплата труда за счёт гранта"}[w["kind"]]
             out.append(f'<p>{title} · {html.escape(w["document"])} · '
                        f'{date_text(w["start"])} — {date_text(w["stop"])}</p>')
+            if audit := m.get("sectorAudit"):
+                out.append("<table><tr><th>Источник</th><th>Доход до льготы</th><th>База СН</th><th>СН</th></tr>")
+                for k,label in [("ordinary","Обычная деятельность"), ("special","Льготная часть")]:
+                    out.append(f'<tr><td>{label}</td><td>{amount(audit[k])}</td>'
+                               f'<td>{amount(audit[k+"Base"])}</td><td>{amount(audit[k+"Tax"])}</td></tr>')
+                out.append("</table>")
+                for part in w["parts"]:
+                    out.append(f'<p>{html.escape(part["id"])} · {html.escape(part["document"])} · '
+                               f'{date_text(part["start"])} — {date_text(part["stop"])} · '
+                               f'{amount(part["amount"])} ₸ · {html.escape(", ".join(part.get("items", [])))}</p>')
+                if w["kind"] in ("grant","park") and m["month"] >= 202601:
+                    out.append("<p>По данному основанию прежняя льгота СН с 2026 года не применяется.</p>")
         if rule := m.get("agroRule"):
             basis = "уменьшение СН на 70% после СО" if rule == "700" else "ставка СН 1,8%"
             out.append(f"<p>Ст. {rule} НК РК · {basis}</p>")
