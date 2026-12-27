@@ -13,7 +13,24 @@ import LeanPayrollKZ.Settlement
 namespace Payroll
 open Lean
 
+structure TripPay where
+  order : String
+  basis : String
+  first : Nat
+  last : Nat
+  byDate : List (Nat × Nat)
+  calendarDays : Nat
+  paidDays : Nat
+  minutes : Nat
+  fullDays : Nat
+  fullMinutes : Nat
+  dayRate : Nat
+  hourRate : Nat
+  basePay : Nat
+  deriving ToJson
+
 structure MonthResult extends Totals where
+  trip? : Option TripPay := none
   month : Nat
   norm : Nat
   fullNorm : Nat
@@ -99,8 +116,36 @@ def balance (p : Period) (dates : List Nat) (terms : MonthTerms) : Except String
   if relief > norm then throw "invalidRelief"
   return norm - relief
 
+-- Ordinary days on a confirmed order have a duration but no invented clock punches.
+private def credited (p : Period) (days : List Nat) (pieces : List Piece) : Totals :=
+  let t := totals pieces
+  match p.firstTrip? with
+  | some trip =>
+    if trip.basis != "day" then t else
+    let minutes := ((days.filter (· ≤ trip.last)).map fun d => dayNorm d p.week p.hours).sum
+    {t with actual := t.actual + minutes}
+  | none => t
+
+private def tripPay (p : Period) (terms : MonthTerms) (dates : List Nat) (pieces : List Piece) :
+    Except String (Option TripPay) := do
+  let some trip := p.firstTrip? | return none
+  let ds := dates.filter fun d => d / 100 == terms.month && d ≤ trip.last
+  let some first := ds.head? | return none
+  let daily ← salaryResult terms.month p.week p.hours terms.salary 10000 "day"
+  let hourly ← salaryResult terms.month p.week p.hours terms.salary 10000 "hour"
+  let work := ds.map fun d => if trip.basis == "day" then dayNorm d p.week p.hours
+    else (totals (pieces.filter (·.date == d))).actual
+  let paidDays := (work.filter (· > 0)).length
+  return some {
+    order := trip.order, basis := trip.basis, first, last := ds.getLast?.getD first,
+    byDate := ds.zip work, calendarDays := ds.length, paidDays, minutes := work.sum,
+    fullDays := monthWorkDays terms.month p.week p.hours,
+    fullMinutes := monthNorm terms.month p.week p.hours,
+    dayRate := daily.rate, hourRate := hourly.rate,
+    basePay := if trip.basis == "day" then paidFor daily paidDays else paidFor hourly work.sum}
+
 def payMonth (p : Period) (terms : MonthTerms) (prev : Opening) (t : Totals)
-    (norm overtime : Nat) : Except String MonthResult := do
+    (norm overtime : Nat) (trip? : Option TripPay) (pieces : List Piece) : Except String MonthResult := do
   let r := rulesFor terms.month true
   if terms.version != r.version then throw "wrongVersion"
   if p.profile != "ordinary-resident" || p.birthYear < r.year - 59 ||
@@ -111,13 +156,21 @@ def payMonth (p : Period) (terms : MonthTerms) (prev : Opening) (t : Totals)
   let full := monthNorm terms.month p.week p.hours
   if full == 0 then throw "invalidCalendar"
   let weighted := weight t
-  let before := roundRatio (terms.salary * weighted) (2 * full)
-  let earned := roundRatio (terms.salary * (weighted + overtime)) (2 * full)
+  let (before, earned) ← if p.firstTrip?.any (·.basis == "day") then do
+      let dates := (pieces.map (·.date)).eraseDups
+      if overtime > 0 || t.night > 0 || t.special > 0 || dates.any (fun d =>
+          (totals (pieces.filter (·.date == d))).actual != dayNorm d p.week p.hours) then
+        throw "tripHourlyRequired"
+      let count := dates.length + (trip?.map (·.paidDays)).getD 0
+      let amount := roundRatio (terms.salary * count) (monthWorkDays terms.month p.week p.hours)
+      pure (amount, amount)
+    else pure (roundRatio (terms.salary * weighted) (2 * full),
+               roundRatio (terms.salary * (weighted + overtime)) (2 * full))
   let gross := (earned : Int) + terms.adjustment
   if gross < 0 then throw "negativeGross"
   let slip ← settle r prev (periodLabel terms.month) p.birthYear norm t.actual gross.toNat
-    (terms.deduction == "yes") (p.termination / 100 == terms.month)
-  return { toTotals := t, month := terms.month, norm, fullNorm := full, opening := prev,
+    (terms.deduction == "yes") (p.termination / 100 == terms.month || p.firstTrip?.any (fun x => x.hireDate/100 == terms.month))
+  return { toTotals := t, trip?, month := terms.month, norm, fullNorm := full, opening := prev,
            weightedHalfMinutes := weighted, overtimePremium := earned - before, slip }
 
 -- A payroll month can contain several closes. Each close gets a difference
@@ -147,19 +200,51 @@ def transitionFor (p : Period) (first last : Nat) (t : Totals) (norm : Nat) (aft
     | "byDate" => pure post
     | "atClose" => pure t.special
     | _ => throw "invalidTransitionApproval"
+  let pre := totals (pieces.filter (fun x => first ≤ x.date && x.date < 20260608))
   return ⟨t.special - post, post, old, byDate, atClose, ← premium old, byDatePremium,
           atClosePremium, byDatePremium - atClosePremium, p.overtimeApproval?.map (·.document),
           method, excluded, basis, snapshot,
-          totals (pieces.filter (fun x => first ≤ x.date && x.date < 20260608)), after⟩
+          {pre with actual := t.actual - after.actual}, after⟩
 
 private def postedMinutes (postings : List (Nat × Nat)) (month : Nat) :=
   ((postings.filter (·.1 == month)).map Prod.snd).sum
+
+private def checkFirstTrip (p : Period) (dates : List Nat) (pieces : List Piece) :
+    Except String Unit := do
+  if let some trip := p.firstTrip? then
+    if trip.hireDate != p.first || trip.start != trip.hireDate || !dates.contains trip.last ||
+        trip.order.trim.isEmpty || trip.order.trim != trip.order || !["day","hour"].contains trip.basis then
+      throw "invalidFirstTrip"
+    for m in p.months do
+      if m.month ≤ trip.last/100 && m.relief > 0 &&
+          (m.reliefDays?.isNone || (m.reliefDays?.getD []).any (·.1 ≤ trip.last)) then
+        throw "tripTimeConflict"
+    if trip.basis == "day" then
+      if p.schedule != "standard" || p.individualNorm?.isSome || p.rotation?.isSome ||
+          trip.plan?.isSome || p.shifts.any (·.date ≤ trip.last) then throw "tripTimeConflict"
+    else
+      let ds := dates.filter (· ≤ trip.last)
+      let planned ← match p.rotation?, trip.plan? with
+        | some r, none => do
+          let (plan, _) ← splitShifts {p with shifts := r.plan, termination := 0}
+          pure (ds.map fun d => (d, (totals (plan.filter (·.date == d))).actual))
+        | none, some plan => do
+          if p.schedule != "roster" then throw "tripTimeConflict"
+          pure plan
+        | none, none => do
+          if p.schedule == "roster" then throw "tripPlanRequired"
+          pure (ds.map fun d => (d, ((p.individualNorm?.bind (·.days.lookup d)).getD
+            (dayNorm d p.week p.hours))))
+        | _, _ => throw "tripTimeConflict"
+      if planned.map Prod.fst != ds || planned.any (fun (d,n) =>
+          (totals (pieces.filter (·.date == d))).actual != n) then throw "tripRosterMismatch"
 
 private def calculateWithCuts (p : Period) (cuts : List (Nat × Nat)) : Except String PeriodResult := do
   let dates ← p.dates
   let (pieces, shortRest) ← splitShifts p
   let norms ← p.months.mapM (balance p dates)
-  let t := totals pieces
+  checkFirstTrip p dates pieces
+  let t := credited p dates pieces
   let closed := p.close || p.termination != 0
   let approval? := p.overtimeApproval?.map (·.document)
   let mut accepted := false
@@ -202,10 +287,11 @@ private def calculateWithCuts (p : Period) (cuts : List (Nat × Nat)) : Except S
     -- a close against overtime already determined in this month.
     for (m,n) in terms.zip sectionNorms do
       if m.month < 202307 then
-        let minutes := (totals (worked.filter (fun x => x.date/100 == m.month))).actual
+        let minutes := (credited p (days.filter (· / 100 == m.month))
+          (worked.filter (fun x => x.date/100 == m.month))).actual
         historicalExcess := (m.month, minutes - n) :: historicalExcess
-    let part := totals worked
-    let after := totals (worked.filter (fun x => x.date ≥ 20260608))
+    let part := credited p days worked
+    let after := credited p (days.filter (· ≥ 20260608)) (worked.filter (fun x => x.date ≥ 20260608))
     let post := after.special
     let crosses := complete && first < 20260608 && last ≥ 20260608
     let scenario ← if crosses then do
@@ -250,11 +336,12 @@ private def calculateWithCuts (p : Period) (cuts : List (Nat × Nat)) : Except S
   for (terms, norm) in p.months.zip norms do
     if terms.month % 100 == 1 && terms.month != p.first / 100 then
       prev := ⟨0, 0, 0, 0⟩
-    let part := totals (pieces.filter (fun x => x.date/100 == terms.month))
+    let monthly := pieces.filter (fun x => x.date/100 == terms.month)
+    let part := credited p (dates.filter (· / 100 == terms.month)) monthly
     if postedMinutes historicalExcess terms.month > 720 && !warnings.contains "monthlyOvertimeReview" then
       warnings := "monthlyOvertimeReview" :: warnings
     let premiumMinutes := postedMinutes postings terms.month
-    let m ← payMonth p terms prev part norm premiumMinutes
+    let m ← payMonth p terms prev part norm premiumMinutes (← tripPay p terms dates monthly) monthly
     -- Carry unused allowance only under the old Code.
     prev := carryOpening (rulesFor terms.month true) m.slip.closing
     months := m :: months
@@ -402,6 +489,9 @@ def monthEvidence (p : Period) (time : PeriodResult) (m : MonthResult) : Json :=
     ("overtimePremium",toJson m.overtimePremium), ("travel",toJson journey),
     ("overtime",toJson (if m.month == p.untilDate/100 then time.overtime else none)),
     ("warnings",toJson time.warnings)]
+  let evidence := match m.trip? with
+    | some trip => evidence.setObjVal! "trip" (toJson trip)
+    | none => evidence
   let ends := (time.windows?.getD []).filter (fun w => w.through / 100 == m.month)
   let closed := ends.filterMap (·.overtime)
   let evidence := if time.windows?.isNone then evidence else
@@ -421,8 +511,22 @@ def monthEvidence (p : Period) (time : PeriodResult) (m : MonthResult) : Json :=
 def closeBenefits (c : Close) : Except String Json := do
   let p := c.period
   let b := c.benefits
-  if p.mode != "period" || b.mode != "benefits" || b.basis != "summed" ||
+  let basis := if p.firstTrip?.any (·.basis == "day") then "day" else "summed"
+  if p.mode != "period" || b.mode != "benefits" || b.basis != basis ||
       b.week != p.week || b.hours != p.hours || b.account.isSome then throw "profileMismatch"
+  if let some trip := p.firstTrip? then
+    let sameMonth := b.events.any (fun e => e.date/100 == b.hired)
+    if b.hired != trip.hireDate/100 || b.history.any (fun h => h.month < b.hired ||
+        (sameMonth && h.month == b.hired)) ||
+        b.bonuses.any (fun x => x.first < b.hired || (sameMonth && x.first == b.hired)) ||
+        b.career?.isSome ||
+        p.months.head?.map (·.salary) != some b.salary ||
+        b.indexSalary != 0 || b.loadBP?.getD 10000 != 10000 then
+      throw "tripHireConflict"
+    if b.absences.any (· ≤ trip.last) || b.events.any (fun e => e.date ≤ trip.last &&
+        match e with
+        | .sick .. | .leave .. => true
+        | _ => false) then throw "tripTimeConflict"
   let stops := b.events.filterMap fun e => match e with
     | .termination _ date .. => some date
     | _ => none
@@ -433,6 +537,13 @@ def closeBenefits (c : Close) : Except String Json := do
     nightChecks p b pieces c.afterNight?
   let cuts := (checks.filter (fun v => v.start == v.date)).map fun v => (v.date,v.finish)
   let time ← calculateWithCuts p cuts
+  -- A later event in the hiring month can already have a real earnings base.
+  -- The monthly history cannot distinguish earnings before and after its date.
+  if p.firstTrip?.isSome then
+    let tripDays := time.months.flatMap fun m => (m.trip?.map (·.byDate)).getD []
+    for e in b.events do
+      if e.date / 100 == b.hired && (time.pieces.any (·.date < e.date) ||
+          tripDays.any (fun (d,n) => d < e.date && n > 0)) then throw "tripAverageReview"
   let events ← eventResults b
   if let some rotation := p.rotation? then
     let (plan, _) ← splitShifts {p with shifts := rotation.plan, termination := 0}
@@ -507,6 +618,7 @@ private def sourcePay (source : Json) (birth : Nat) (preview : Bool) :
     if toJson p != source || p.birthYear != birth then throw "invalidSource"
     let r ← calculatePeriod p
     if !r.closed || (!preview && !r.warnings.isEmpty) then throw "sourceReview"
+    hired := (p.firstTrip?.map (fun t => t.hireDate/100)).getD 0
     termination := p.termination / 100
     entries := r.months.map fun m => (toJson m).setObjVal! "time" (monthEvidence p r m)
   else

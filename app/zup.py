@@ -35,7 +35,8 @@ MINUTES = dict(
     special="Выходные и праздники мин",
     holiday="Праздники мин",
 )
-LABELS = {**MINUTES, **MONEY, "totalSO": "СО всего"}
+TRIP = dict(tripMinutes="Командировка мин", tripBasePay="Оклад за командировку")
+LABELS = {**MINUTES, **MONEY, **TRIP, "totalSO": "СО всего"}
 CORE = "gross opv vosms ipn net opvr oppv oosms so sn gross_plus_employer".split()
 
 
@@ -95,7 +96,7 @@ def read_control(text):
         external[key] = {}
         for field, raw in zip(fields, values[5:]):
             try:
-                external[key][field] = number(raw, field in MINUTES)
+                external[key][field] = number(raw, field in MINUTES or field == "tripMinutes")
             except ValueError as exc:
                 raise ValueError(f"{exc} row {line} {field}") from exc
     return external, fields
@@ -146,7 +147,9 @@ def compare_rows(rows, external, fields, layout=None):
                     )
                 )
     mixed = any("services" in r for r in rows)
-    unchecked = [f for f in LABELS if f not in fields and (f != "totalSO" or mixed)]
+    trips = any("tripMinutes" in r for r in rows)
+    unchecked = [f for f in LABELS if f not in fields and (f != "totalSO" or mixed)
+                 and (f not in TRIP or trips)]
     return dict(
         differences=differences,
         checked=fields,

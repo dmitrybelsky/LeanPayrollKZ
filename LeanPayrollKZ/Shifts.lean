@@ -69,7 +69,17 @@ structure IndividualNorm where
   days : List (Nat × Nat)
   deriving FromJson, ToJson
 
+structure FirstTrip where
+  plan? : Option (List (Nat × Nat)) := none
+  hireDate : Nat
+  start : Nat
+  last : Nat
+  order : String
+  basis : String
+  deriving FromJson, ToJson
+
 structure Period where
+  firstTrip? : Option FirstTrip := none
   periodEnds? : Option (List Nat) := none
   individualNorm? : Option IndividualNorm := none
   mode : String

@@ -160,6 +160,8 @@ def payroll(org, previous=None):
             if "time" in item:
                 row.update({k: item["time"][k] for k in MINUTES})
                 row["overtimePremium"] = item["time"]["overtimePremium"]
+                if trip := item["time"].get("trip"):
+                    row.update(tripMinutes=trip["minutes"], tripBasePay=trip["basePay"])
             rows.append(row)
         if "leaveDebts" in result:
             rows[-1]["leaveDebts"] = result["leaveDebts"]

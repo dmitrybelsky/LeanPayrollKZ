@@ -218,11 +218,32 @@ def transition_section(result):
     return detail
 
 
+def trip_section(month):
+    if not (trip := month.get("trip")):
+        return ""
+    method = "по дням" if trip["basis"] == "day" else "по часам"
+    days = ", ".join(date_text(d) for d, n in trip["byDate"] if n)
+    return (
+        f"<h2>Командировка с первого дня · {html.escape(trip['order'])}</h2>"
+        f"<p>{date_text(trip['first'])} — {date_text(trip['last'])} · "
+        f"календарных дней {trip['calendarDays']}, рабочих {trip['paidDays']}, "
+        f"учтено {duration(trip['minutes'])}. Расчёт {method}.</p>"
+        f"<p>Рабочие даты · {days or 'нет'}</p>"
+        f"<p>Полная норма месяца · {trip['fullDays']} дн. / {duration(trip['fullMinutes'])}. "
+        f"Ставки из оклада при отсутствии начислений по п. 12 Правил № 908 "
+        f"составляют {amount(trip['dayRate'])} ₸ за день и {amount(trip['hourRate'])} ₸ за час.</p>"
+        f"<p>Зарплата по ст. 127 ТК РК до доплат · <strong>{amount(trip['basePay'])} ₸</strong>. "
+        "Включена в начисление. Средний повторно не начисляется. Суточные и расходы отдельно.</p>"
+    )
+
+
 def period_page(result, data):
     status = "Период закрыт" if result["closed"] else "Предварительно, период открыт"
     warnings = ", ".join(result["warnings"])
     extra = "ещё не определены" if result["overtime"] is None else duration(result["overtime"])
-    intro = f"""<h1>Суммированный учёт · {status}</h1>
+    daily = data.get("firstTrip", {}).get("basis") == "day"
+    title = "Оплата по дням" if daily else "Суммированный учёт"
+    intro = f"""<h1>{title} · {status}</h1>
 <p>Норма {duration(result['norm'])}, явка {duration(result['actual'])}, сверхурочные {extra}.</p>"""
     if "rotation" in result:
         r = result["rotation"]
@@ -244,6 +265,9 @@ def period_page(result, data):
 <p>Месячная норма {duration(m['fullNorm'])}. Оплачиваемые минуты с коэффициентами
 {m['weightedHalfMinutes']}/2 до сверхурочных. Доплата за сверхурочные
 {amount(m['overtimePremium'])} ₸. Поправка {amount(terms['adjustment'])} ₸.</p>"""
+        if daily:
+            detail = f"<p>Поправка {amount(terms['adjustment'])} ₸.</p>"
+        detail = trip_section(m) + detail
         pages.append(page[start:].replace("</html>", "").replace("<table>", detail + "<table>", 1))
     return "".join(pages) + "</html>"
 
@@ -426,6 +450,7 @@ td:first-child,th:first-child{text-align:left}strong{color:#126354}
             rows.append("<strong>Требуется проверка · " +
                         html.escape(", ".join(summary["warnings"])) + "</strong>")
         for m in summary["months"]:
+            rows.append(trip_section(m))
             rows.append(f"<p>{m['month']} · по табелю {amount(m['gross'])} ₸, "
                         f"из них доплата за сверхурочные {amount(m['overtimePremium'])} ₸</p>")
     if "loadBP" in data:

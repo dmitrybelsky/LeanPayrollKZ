@@ -110,13 +110,12 @@ private def finish (basis source : String) (pay : Frac) (worked : Nat) :
     Except String Average :=
   if worked == 0 then .error "invalidHistory"
   else .ok (result basis source pay.num (pay.den * worked))
-private def salaryResult (event week hours salary loadBP : Nat) (basis : String) :
+def monthWorkDays (ym week hours : Nat) : Nat :=
+  ((List.range 31).filter (fun i => dayNorm (ym*100+i+1) week hours > 0)).length
+
+def salaryResult (event week hours salary loadBP : Nat) (basis : String) :
     Except String Average :=
-  let d := if basis == "day" then
-    ((List.range 31).filter (fun i =>
-      let date := event * 100 + i + 1
-      validDate date && decide (0 < dayNorm date week hours))).length
-    else monthNorm event week hours
+  let d := if basis == "day" then monthWorkDays event week hours else monthNorm event week hours
   if d == 0 || salary == 0 || loadBP == 0 then .error "invalidHistory"
   else if basis == "day" then .ok (result basis "salary" salary d)
   else .ok (result basis "salary" (salary*10000) (d*loadBP))

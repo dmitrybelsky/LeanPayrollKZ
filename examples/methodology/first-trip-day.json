@@ -1,0 +1,40 @@
+{
+  "mode": "period",
+  "first": 20260610,
+  "last": 20260614,
+  "termination": 0,
+  "week": 5,
+  "hours": 40,
+  "schedule": "standard",
+  "offDays": [],
+  "confirmed": true,
+  "close": true,
+  "priorOvertime": 0,
+  "birthYear": 1990,
+  "profile": "ordinary-resident",
+  "opening": {
+    "taxable": 0,
+    "tax": 0,
+    "basic": 0,
+    "unused": 0
+  },
+  "disputes": [],
+  "months": [
+    {
+      "month": 202606,
+      "version": "kz-2026-v2",
+      "salary": 35200000,
+      "deduction": "no",
+      "adjustment": 0,
+      "relief": 0
+    }
+  ],
+  "shifts": [],
+  "firstTrip": {
+    "hireDate": 20260610,
+    "start": 20260610,
+    "last": 20260614,
+    "order": "K-1",
+    "basis": "day"
+  }
+}

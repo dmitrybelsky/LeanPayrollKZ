@@ -24,17 +24,24 @@ def csv_statement(report):
     money = list(MONEY)
     if "totalSO" in report["totals"]:
         money.append("totalSO")
-    writer.writerow(HEADER + [LABELS[k] for k in money] + list(MINUTES.values()) + ["Проверка", "Статус"])
+    minutes = list(MINUTES)
+    if any("tripMinutes" in r for r in report["rows"]):
+        money.append("tripBasePay")
+        minutes.append("tripMinutes")
+    writer.writerow(HEADER + [LABELS[k] for k in money + minutes] + ["Проверка", "Статус"])
     for row in report["rows"]:
         amounts = []
         for k in money:
+            if k not in row and k == "tripBasePay":
+                amounts.append("")
+                continue
             value = total_so(row) if k == "totalSO" else row[k]
             whole, part = divmod(abs(value), 100)
             amounts.append(("-" if value < 0 else "") + f"{whole},{part:02}")
         writer.writerow(
             [row[k] for k in KEYS]
             + amounts
-            + [row.get(k) for k in MINUTES]
+            + [row.get(k) for k in minutes]
             + [", ".join(row["warnings"]), STATUS[report["status"]]]
         )
     return "\ufeff" + stream.getvalue()
@@ -54,7 +61,7 @@ def table(header, records):
 def show(key, value):
     if value is None:
         return "—"
-    return amount(value) if key in MONEY else str(value)
+    return amount(value) if key in MONEY or key == "tripBasePay" else str(value)
 
 
 def page(report):
@@ -156,6 +163,8 @@ td:first-child,th:first-child{{text-align:left}}tr:hover{{background:#fff4d9}}
         ),
         ("Рабочее время", list(MINUTES)),
     ]:
+        if "worked_minutes" in fields and any("tripMinutes" in r for r in rows):
+            fields.extend(["tripMinutes", "tripBasePay"])
         if "so" in fields and "totalSO" in totals:
             fields.insert(fields.index("so")+1, "totalSO")
         out.append(
