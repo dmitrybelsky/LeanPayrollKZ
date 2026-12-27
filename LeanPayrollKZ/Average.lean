@@ -99,7 +99,7 @@ private def totalHistory (factors : List (Nat × Nat × Nat)) (event indexSalary
       | none => if indexSalary == 0 then monthly else fscale monthly indexSalary h.salary
     return (fadd indexed tailPay, h.worked + tailWorked)
 
-private def result (basis source : String) (n d : Nat) : Average :=
+def averageRatio (basis source : String) (n d : Nat) : Average :=
   let g := Nat.gcd n d
   let numerator := if g == 0 then n else n / g
   let denominator := if g == 0 then d else d / g
@@ -109,7 +109,7 @@ private def result (basis source : String) (n d : Nat) : Average :=
 private def finish (basis source : String) (pay : Frac) (worked : Nat) :
     Except String Average :=
   if worked == 0 then .error "invalidHistory"
-  else .ok (result basis source pay.num (pay.den * worked))
+  else .ok (averageRatio basis source pay.num (pay.den * worked))
 def monthWorkDays (ym week hours : Nat) : Nat :=
   ((List.range 31).filter (fun i => dayNorm (ym*100+i+1) week hours > 0)).length
 
@@ -117,8 +117,8 @@ def salaryResult (event week hours salary loadBP : Nat) (basis : String) :
     Except String Average :=
   let d := if basis == "day" then monthWorkDays event week hours else monthNorm event week hours
   if d == 0 || salary == 0 || loadBP == 0 then .error "invalidHistory"
-  else if basis == "day" then .ok (result basis "salary" salary d)
-  else .ok (result basis "salary" (salary*10000) (d*loadBP))
+  else if basis == "day" then .ok (averageRatio basis "salary" salary d)
+  else .ok (averageRatio basis "salary" (salary*10000) (d*loadBP))
 
 def averageFor (date week hours : Nat) (basis : String) (hired salary indexSalary : Nat)
     (history : List History) (bonuses : List Bonus) (loadBP := 10000)

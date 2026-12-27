@@ -223,17 +223,35 @@ def trip_section(month):
         return ""
     method = "по дням" if trip["basis"] == "day" else "по часам"
     days = ", ".join(date_text(d) for d, n in trip["byDate"] if n)
+    prior = trip.get("before")
+    heading = "Командировка с первого дня" if trip["first"] == trip["hireDate"] else (
+        "Командировка в месяце приёма" if prior else "Продолжение командировки")
+    detail = ""
+    salary = trip["first"] == trip["hireDate"]
+    if prior:
+        salary = prior["average"]["source"] == "salary"
+        status = "Подтверждено" if prior.get("gross") is not None else "Предварительно, требуется подтверждение"
+        unit = "день" if trip["basis"] == "day" else "час"
+        detail = (
+            f"<p>{status} · {html.escape(prior['document'])}. До выезда отработано "
+            f"{prior['workedDays']} дн. / {duration(prior['minutes'])}. "
+            f"В базе {amount(prior['included'])} ₸, в том числе доплаты {amount(prior['regularExtra'])} ₸. "
+            f"Исключено из среднего {amount(prior['excluded'])} ₸. "
+            f"Справочный средний за {unit} · {amount(prior['average']['rate'])} ₸.</p>"
+        )
+    rule = " при отсутствии начислений по п. 12 Правил № 908" if salary else ""
     return (
-        f"<h2>Командировка с первого дня · {html.escape(trip['order'])}</h2>"
+        f"<h2>{heading} · {html.escape(trip['order'])}</h2>"
         f"<p>{date_text(trip['first'])} — {date_text(trip['last'])} · "
         f"календарных дней {trip['calendarDays']}, рабочих {trip['paidDays']}, "
         f"учтено {duration(trip['minutes'])}. Расчёт {method}.</p>"
         f"<p>Рабочие даты · {days or 'нет'}</p>"
         f"<p>Полная норма месяца · {trip['fullDays']} дн. / {duration(trip['fullMinutes'])}. "
-        f"Ставки из оклада при отсутствии начислений по п. 12 Правил № 908 "
-        f"составляют {amount(trip['dayRate'])} ₸ за день и {amount(trip['hourRate'])} ₸ за час.</p>"
+        f"Ставки из оклада{rule} "
+        f"составляют {amount(trip['dayRate'])} ₸ за день и {amount(trip['hourRate'])} ₸ за час.</p>{detail}"
         f"<p>Зарплата по ст. 127 ТК РК до доплат · <strong>{amount(trip['basePay'])} ₸</strong>. "
-        "Включена в начисление. Средний повторно не начисляется. Суточные и расходы отдельно.</p>"
+        f"Отдельная доплата за поездку · {amount(trip['supplement'])} ₸. "
+        "Обе суммы включены в начисление. Средний повторно не начисляется. Суточные и расходы отдельно.</p>"
     )
 
 
@@ -459,7 +477,7 @@ td:first-child,th:first-child{text-align:left}strong{color:#126354}
     for e in result["events"]:
         avg = e["average"]
         source = {"current":"расчётный период", "previous":"предшествующий период",
-                  "salary":"текущий оклад"}[avg["source"]]
+                  "salary":"текущий оклад", "beforeTrip":"заработок до выезда"}[avg["source"]]
         rows.append(f"""<h2>{labels[e['kind']]} · {html.escape(e['id'])}</h2>
 <p>{date_text(e['start'])} — {date_text(e['last'])} · средний заработок за {rate_unit}
 <strong>{amount(avg['rate'])} ₸</strong> ({source})</p>""")

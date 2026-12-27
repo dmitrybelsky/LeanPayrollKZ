@@ -1,0 +1,121 @@
+{
+  "mode": "close",
+  "period": {
+    "mode": "period",
+    "first": 20260601,
+    "last": 20260605,
+    "termination": 0,
+    "week": 5,
+    "hours": 40,
+    "schedule": "standard",
+    "offDays": [],
+    "confirmed": true,
+    "close": true,
+    "priorOvertime": 0,
+    "birthYear": 1990,
+    "profile": "ordinary-resident",
+    "opening": {
+      "taxable": 0,
+      "tax": 0,
+      "basic": 0,
+      "unused": 0
+    },
+    "disputes": [],
+    "months": [
+      {
+        "month": 202606,
+        "version": "kz-2026-v2",
+        "salary": 35200000,
+        "deduction": "no",
+        "adjustment": 0,
+        "relief": 0
+      }
+    ],
+    "shifts": [
+      {
+        "date": 20260601,
+        "start": 540,
+        "stop": 1080,
+        "breaks": [
+          [
+            780,
+            840
+          ]
+        ]
+      },
+      {
+        "date": 20260602,
+        "start": 540,
+        "stop": 1080,
+        "breaks": [
+          [
+            780,
+            840
+          ]
+        ]
+      },
+      {
+        "date": 20260603,
+        "start": 540,
+        "stop": 1080,
+        "breaks": [
+          [
+            780,
+            840
+          ]
+        ]
+      }
+    ],
+    "firstTrip": {
+      "hireDate": 20260601,
+      "start": 20260604,
+      "last": 20260605,
+      "order": "K-1",
+      "basis": "day",
+      "before": {
+        "byDate": [
+          [
+            20260601,
+            480
+          ],
+          [
+            20260602,
+            480
+          ],
+          [
+            20260603,
+            480
+          ]
+        ],
+        "regularExtra": 600000,
+        "excluded": 0,
+        "document": "PAY-3",
+        "gross": 5400000
+      }
+    }
+  },
+  "benefits": {
+    "mode": "benefits",
+    "week": 5,
+    "hours": 40,
+    "basis": "day",
+    "confirmed": true,
+    "hired": 202606,
+    "salary": 35200000,
+    "indexSalary": 0,
+    "history": [],
+    "bonuses": [],
+    "events": [
+      {
+        "average": {
+          "id": "A",
+          "date": 20260604
+        }
+      }
+    ],
+    "absences": [],
+    "used": [],
+    "account": null
+  },
+  "advances": []
+}

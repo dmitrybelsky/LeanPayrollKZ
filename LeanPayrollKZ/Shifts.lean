@@ -69,7 +69,17 @@ structure IndividualNorm where
   days : List (Nat × Nat)
   deriving FromJson, ToJson
 
+structure PriorAccrual where
+  document : String
+  gross? : Option Nat := none
+  regularExtra : Nat
+  excluded : Nat
+  byDate : List (Nat × Nat)
+  deriving FromJson, ToJson
+
 structure FirstTrip where
+  supplements? : Option (List (Nat × Nat)) := none
+  before? : Option PriorAccrual := none
   plan? : Option (List (Nat × Nat)) := none
   hireDate : Nat
   start : Nat
