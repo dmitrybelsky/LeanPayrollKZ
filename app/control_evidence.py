@@ -2,6 +2,7 @@
 
 import json
 import subprocess
+from calendar import monthrange
 from datetime import date
 
 from report import BINARY
@@ -20,26 +21,43 @@ def day(n):
     return date(n // 10000, n // 100 % 100, n % 100)
 
 
-def spans(lines):
+def spans(lines, ym):
     # Normalize across midnight. Intervals are half open, net of breaks.
+    first = day(ym * 100 + 1)
+    boundary = (first.toordinal() + monthrange(first.year, first.month)[1]) * 1440
+    following = date.fromordinal(boundary // 1440)
+    next_day = following.year * 10000 + following.month * 100 + 1
     points = []
     for d, start, stop in lines:
-        origin = day(d).toordinal() * 1440
+        # The midnight tail may be on the first day beyond the engine horizon.
+        origin = (
+            boundary if type(d) is int and d == next_day else day(d).toordinal() * 1440
+        )
         if not number(start) < 1440 or not start < number(stop) <= start + 1440:
             raise ValueError("shift")
         points.append((origin + start, origin + stop))
     merged = []
     duplicated = 0
+    outside = False
+    tail_limit = boundary
     for a, b in sorted(points):
+        if a < first.toordinal() * 1440:
+            outside = True
+        elif a >= boundary:
+            if a != boundary or b > tail_limit:
+                outside = True
+        elif b == boundary:
+            # Only a second piece starting at midnight can complete this shift.
+            tail_limit = a + 1440
         if not merged or a > merged[-1][1]:
             merged.append([a, b])
         else:
             duplicated += min(b, merged[-1][1]) - a
             merged[-1][1] = max(b, merged[-1][1])
-    return merged, duplicated
+    return merged, duplicated, outside
 
 
-def labour(entry, fact, row, flag, compare):
+def labour(entry, fact, row, flag, compare, shift_ends):
     ym = entry["month"]
     if "work" in entry:
         q = entry["work"]
@@ -87,8 +105,24 @@ def labour(entry, fact, row, flag, compare):
         if "intervals" not in entry or "intervals" not in fact:
             flag("missingIntervals", "KZ23")
         else:
-            planned, repeat = spans(entry["intervals"])
-            actual, extra = spans(fact["intervals"])
+            planned, repeat, wrong_plan = spans(entry["intervals"], ym)
+            actual, extra, wrong_actual = spans(fact["intervals"], ym)
+            if wrong_plan:
+                flag("outsidePeriod", "KZ23", field="plan")
+            if wrong_actual:
+                flag("outsidePeriod", "KZ23", field="actual")
+            for side, spans_in_month, outside in (
+                ("plan", planned, wrong_plan),
+                ("actual", actual, wrong_actual),
+            ):
+                if outside or not spans_in_month:
+                    continue
+                key = (entry["organization"], entry["person"], entry["contract"], side)
+                end = shift_ends.get(key, 0)
+                overlap = sum(max(0, min(b, end) - a) for a, b in spans_in_month)
+                if overlap:
+                    flag("crossMonthDuplicate", "KZ23", field=side, actual=overlap)
+                shift_ends[key] = max(end, spans_in_month[-1][1])
             if repeat:
                 flag("invalidRoster", "KZ23")
             if extra:
@@ -208,7 +242,11 @@ def evidence(entry, fact, row, flag, compare, seen):
             )
         if type(effect["delta"]) is not int:
             raise ValueError("delta")
-        if not effect["delta"] and not str(effect.get("reason", "")).strip():
+        reason = effect.get("reason")
+        if not effect["delta"] and (
+            not isinstance(reason, str)
+            or not any(c.isprintable() and not c.isspace() for c in reason)
+        ):
             flag("zeroWithoutReason", "V009", field=cid)
         if "expectedDelta" in change:
             compare(flag, cid, change["expectedDelta"], effect["delta"], "KZ24")
@@ -251,7 +289,7 @@ def evidence(entry, fact, row, flag, compare, seen):
         a = accum.pop(field, None)
         if not a:
             flag("missingAccumulator", "V013", field=field)
-        elif ym != a["month"]:
+        elif ym != expected.get("month", ym) or ym != a["month"]:
             flag("incompatiblePeriod", "V013", field=field)
         else:
             if (

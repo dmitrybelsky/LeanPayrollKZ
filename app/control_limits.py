@@ -131,6 +131,8 @@ def threshold_checks(g, entry, fact, flag):
         except (KeyError, TypeError, ValueError):
             problem("missingMetric", field=code)
 
+    return version
+
 
 def tasks(issues):
     groups = {}
@@ -145,6 +147,7 @@ def tasks(issues):
                 "department",
                 "group",
                 "document",
+                "revision",
             ]
         ]
         k.extend([i.get("field", i["kind"]), i.get("policy")])

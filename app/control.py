@@ -98,7 +98,7 @@ def compare(flag, field, expected, actual, rule):
         )
 
 
-def audit(plan, actual, conflicts, pending):
+def audit(plan, actual, conflicts, pending, access):
     roster = {key(r): r for r in plan["roster"]}
     require(roster and len(roster) == len(plan["roster"]))
     require(len({k[:-1] for k in roster}) == len(roster))
@@ -124,7 +124,21 @@ def audit(plan, actual, conflicts, pending):
         received=len(actual["rows"]),
         distinct=len(facts),
     )
+    # One inaccessible assignment makes that person's coverage incomplete.
+    coverage = defaultdict(dict)
+    for org, ym, person, contract, dept, group in roster:
+        owner = groups[org, group]["owner"]
+        account = access.get(owner, {})
+        depts = account.get("scope", {}).get(org, [])
+        visible = (
+            account.get("role") == "payroll"
+            and isinstance(depts, list)
+            and ("*" in depts or dept in depts)
+        )
+        seen = coverage[org, ym, group]
+        seen[person] = seen.get(person, True) and visible
     leave_dates = set()
+    shift_ends = {}  # roster keys are visited in organization/month order
     claimants = defaultdict(set)
     for k, assignment in roster.items():
         if (
@@ -151,6 +165,7 @@ def audit(plan, actual, conflicts, pending):
                     kind=kind,
                     rule=rule,
                     document=fact.get("document"),
+                    revision=fact.get("revision"),
                     owner=g.get("owner"),
                     deputy=g.get("deputy"),
                     due=detail.get("until", str(deadline) if deadline else None),
@@ -159,6 +174,8 @@ def audit(plan, actual, conflicts, pending):
             )
 
         start = len(issues)
+        if entry and not coverage[org, ym, group][person]:
+            flag("scopeGap", "V002")
         if pending:
             flag("pendingOrder", "F022", basis=pending[0])
         if k not in roster:
@@ -263,8 +280,8 @@ def audit(plan, actual, conflicts, pending):
                 flag("notExecuted", "V001", field=identifier(code))
         for field in sorted(set(fact.get("money", {})) - MONEY.keys()):
             flag("unmappedAmount", "V001", field=identifier(field))
-        threshold_checks(g, entry, fact, flag)
-        labour(entry, fact, row, flag, compare)
+        sums["policyVersion"] = threshold_checks(g, entry, fact, flag)
+        labour(entry, fact, row, flag, compare, shift_ends)
         evidence(entry, fact, row, flag, compare, leave_dates)
         slip = row["assessment"]["slip"]
         require(type(entry["revision"]) is int and entry["revision"] > 0)
@@ -322,7 +339,9 @@ def audit(plan, actual, conflicts, pending):
             "C032",
             "C045",
         }
-        if "work" in entry:
+        if "work" in entry and not any(
+            issue["kind"] == "invalidNorms" for issue in issues[start:]
+        ):
             applied.update(["KZ12", "KZ13", "KZ14"])
             if entry["work"]["exit"]:
                 applied.add("KZ17")
@@ -348,13 +367,21 @@ def audit(plan, actual, conflicts, pending):
                 TAX[f]
                 for f in ["ipn", "opv", "opvr", "oppv", "so", "sn", "vosms", "oosms"]
             )
+        required = checks | set(g.get("receipts", [])) | set(g.get("disabled", []))
+        if required:
+            absent = sorted(required & missing)
+            assignments[-1]["ruleCoverage"] = dict(
+                required=len(required),
+                executed=len(required) - len(absent),
+                missing=absent,
+            )
         assignments[-1]["checks"] = {
             code: "missing"
             if code in missing
             else "failed"
             if code in failed
             else "passed"
-            for code in sorted(applied | failed | checks)
+            for code in sorted(applied | failed | required)
         }
     for (org, ym, group), total in totals.items():
         total["people"] = len(
@@ -376,6 +403,18 @@ def audit(plan, actual, conflicts, pending):
         ready=False,
         totals=list(totals.values()),
         population=population,
+        ownerCoverage=[
+            dict(
+                organization=o,
+                month=m,
+                group=g,
+                owner=groups[o, g]["owner"],
+                expected=len(people),
+                visible=sum(people.values()),
+                missing=len(people) - sum(people.values()),
+            )
+            for (o, m, g), people in sorted(coverage.items())
+        ],
         byPerson=list(people.values()),
         assignments=assignments,
     )

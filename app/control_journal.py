@@ -57,6 +57,28 @@ def differences(old, current):
                 )
 
 
+def policy_changes(old, current):
+    def versions(snapshot):
+        return {
+            (t["organization"], t["month"], t["group"]): t["policyVersion"]
+            for t in snapshot["totals"]
+            if "policyVersion" in t
+        }
+
+    before, after = versions(old), versions(current)
+    return [
+        dict(
+            organization=o,
+            month=m,
+            group=g,
+            before=before[o, m, g],
+            after=after[o, m, g],
+        )
+        for o, m, g in sorted(before.keys() & after.keys())
+        if before[o, m, g] != after[o, m, g]
+    ]
+
+
 def decide(db, args, request, load):
     stamp = datetime.now(timezone.utc).isoformat()
 
@@ -177,7 +199,7 @@ def decide(db, args, request, load):
             ).fetchone()[0]
             if stored != canonical(policy):
                 conflicts.add(k[:2])
-    report = load(plan, actual, conflicts, pending)
+    report = load(plan, actual, conflicts, pending, access)
     generation = db.execute(
         "SELECT count(*) FROM actions WHERE action IN ('registerOrder','reopen')"
     ).fetchone()[0]
@@ -189,6 +211,7 @@ def decide(db, args, request, load):
     ).fetchone()
     changes = []
     report["run"] = plan["run"]
+    report["policyChanges"] = []
     if not last or last[1] != digest:
         unresolved = set()
         resolved = []
@@ -196,6 +219,7 @@ def decide(db, args, request, load):
             old = json.loads(last[3])
             if old["run"] == plan["run"]:
                 changes = list(differences(old, report))
+                report["policyChanges"] = policy_changes(old, report)
                 resolved = sorted(
                     {t["id"] for t in old["tasks"]} - {t["id"] for t in report["tasks"]}
                 )
@@ -217,13 +241,16 @@ def decide(db, args, request, load):
                 resolved=resolved,
                 changes=changes,
                 policy=plan["policy"],
+                policyChanges=report["policyChanges"],
                 orders=plan["orders"],
                 timesheet=plan["timesheet"],
             ),
         )
     else:
         ref = last[0]
-        report["unexplained"] = json.loads(last[3])["unexplained"]
+        previous = json.loads(last[3])
+        report["unexplained"] = previous["unexplained"]
+        report["policyChanges"] = previous.get("policyChanges", [])
     report["changes"] = changes
     token = str(ref) + "-" + digest
     if action == "history":

@@ -64,7 +64,7 @@ def amount_row(name="A"):
     )
 
 
-class Control(unittest.TestCase):
+class ControlCase(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
@@ -131,6 +131,8 @@ class Control(unittest.TestCase):
         self.assertTrue(r.stdout, r.stderr)
         return json.loads(r.stdout) if fmt == "json" else r.stdout
 
+
+class Control(ControlCase):
     def test_equal_totals_cannot_hide_duplicate_and_missing_assignment(self):
         self.plan["roster"].append(assignment("B", revision=1))
         self.plan["organizations"][0]["employees"].append(person("B", 30000000))

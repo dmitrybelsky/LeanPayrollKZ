@@ -73,6 +73,61 @@ th{background:#e2eff2}pre{white-space:pre-wrap;overflow-wrap:anywhere}</style>
                 ],
             )
         )
+        out.append("<h2>Видимость назначений у расчётчика</h2>")
+        out.append(
+            table(
+                "Организация|Месяц|Группа|Расчётчик|Работников|Полный доступ|Неполный доступ",
+                [
+                    (
+                        x["organization"],
+                        x["month"],
+                        x["group"],
+                        x["owner"],
+                        x["expected"],
+                        x["visible"],
+                        x["missing"],
+                    )
+                    for x in r["ownerCoverage"]
+                ],
+            )
+        )
+        counts = []
+        for row in r["assignments"]:
+            if "ruleCoverage" in row:
+                c = row["ruleCoverage"]
+                counts.append(
+                    (
+                        row["organization"],
+                        row["month"],
+                        row["person"],
+                        row["contract"],
+                        f"{c['executed']} из {c['required']}",
+                        ", ".join(c["missing"]) or "—",
+                    )
+                )
+        if counts:
+            out.append(
+                table(
+                    "Организация|Месяц|Работник|Договор|Выполнено правил|Пропущены",
+                    counts,
+                )
+            )
+        if r["policyChanges"]:
+            out.append(
+                table(
+                    "Организация|Месяц|Группа|Прежняя версия порогов|Новая версия",
+                    [
+                        (
+                            x["organization"],
+                            x["month"],
+                            x["group"],
+                            x["before"],
+                            x["after"],
+                        )
+                        for x in r["policyChanges"]
+                    ],
+                )
+            )
         tasks = {t["id"]: t for t in r["tasks"]}
         out.append(f"<h2>Заданий {len(tasks)} · причин {len(r['issues'])}</h2>")
         rows = []
