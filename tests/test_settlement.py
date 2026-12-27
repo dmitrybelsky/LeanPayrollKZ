@@ -309,10 +309,12 @@ class Form200(unittest.TestCase):
             f = result(d)["forms"][0]
             (row,) = f["persons"]
             self.assertEqual(row["form"], "200.06")
-            self.assertEqual(f["lines"]["200.00." + suffix][3], 583554 if year == 2024 else 689661)
-            self.assertEqual(row["columns"]["M"], 583553 if year == 2024 else 689661)
+            self.assertEqual(
+                f["lines"]["200.00." + suffix][3], 583552.5 if year == 2024 else 689661
+            )
+            self.assertEqual(row["columns"]["M"], 583552.5 if year == 2024 else 689661)
             if year == 2024:
-                self.assertEqual(f["rounding"]["200.00.014"], 1)
+                self.assertNotIn("200.00.014", f["rounding"])
             self.assertGreater(row["columns"]["M"], 0)
             self.assertEqual(f["lines"]["200.00.008"][3], 0)
             self.assertGreater(f["lines"]["200.00.003"][3], 0)

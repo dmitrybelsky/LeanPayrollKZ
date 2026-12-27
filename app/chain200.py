@@ -238,6 +238,10 @@ def debts(rows):
         key = row["person"], row["period"]
         require(key not in result, "duplicateDebt")
         result[key] = {k: row.get(k) for k in ("net", "ipn", "opv", "incomeType")}
+        status = row.get("originStatus")
+        result[key]["originStatus"] = (
+            (status["citizenship"], status["tax"]) if status else ()
+        )
     return result
 
 
@@ -246,11 +250,6 @@ def closing(data, result):
     for emp in data["register"]["employees"]:
         for m in emp["ledger"]["months"]:
             kind = {"single": "single", "contract": "contract"}.get(m["regime"], "wage")
-            if (
-                m.get("crossBorder", {}).get("tax") == "nonresident"
-                and kind != "single"
-            ):
-                kind = "nonresident"
             kinds[emp["person"], f"{m['month'] // 100}-{m['month'] % 100:02}"] = kind
     return debts(
         dict(
@@ -259,7 +258,12 @@ def closing(data, result):
             net=r["balance"],
             ipn=r["ipnPending"],
             opv=r["opvPending"],
-            incomeType=kinds[r["person"], r["period"]],
+            incomeType=(
+                "nonresident"
+                if r.get("originStatus", {}).get("tax") == "nonresident"
+                else kinds[r["person"], r["period"]]
+            ),
+            originStatus=r.get("originStatus"),
         )
         for r in result["accounts"]
         if r["balance"] or r["ipnPending"] or r["opvPending"]
@@ -356,11 +360,22 @@ def audit(path, pin, prior=None, *, show_bins=False):
             return calculate_payroll(org)
         require(
             all(
-                set(c) == {"id", "person", "reason", "amount", "month", "date"}
+                set(c)
+                in (
+                    {"id", "person", "reason", "amount", "month", "date"},
+                    {"id", "person", "reason", "residence", "date"},
+                )
                 for c in corrections
             ),
             "invalidCorrection",
         )
+        for c in corrections:
+            if "residence" in c:
+                require(
+                    set(c["residence"])
+                    == {"fromMonth", "throughMonth", "previous", "crossBorder"},
+                    "invalidResidenceCorrection",
+                )
         return revised(deepcopy(org), corrections, [])[2]
 
     payroll, register = convert(config, parts["snapshot"], calculate=calculate)
@@ -370,7 +385,7 @@ def audit(path, pin, prior=None, *, show_bins=False):
         for name in ("organization", "person", "department", "contract"):
             diff.pop(name, None)
     data = dict(parts["payments"], register=register)
-    result = settle(data, exact_ep=True)
+    result = settle(data)
     require(not result["duplicates"], "duplicatePayment")
     summary = balances(result, parts["balances"])
     if "movements" not in parts["balances"]:

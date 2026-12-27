@@ -1,0 +1,153 @@
+{
+  "register": {
+    "organization": "KZ",
+    "employees": [
+      {
+        "person": "A",
+        "department": "D",
+        "contract": "CA",
+        "ledger": {
+          "mode": "taxes",
+          "birthYear": 1990,
+          "opening": {
+            "tax": 0,
+            "taxable": 0,
+            "basic": 0,
+            "unused": 0
+          },
+          "months": [
+            {
+              "month": 202401,
+              "gross": 30000000,
+              "regime": "company",
+              "status": "ordinary",
+              "basic": false,
+              "employmentChange": false,
+              "crossBorder": {
+                "tax": "resident",
+                "citizenship": "UZ",
+                "social": "temporary",
+                "workCountry": "KZ",
+                "taxProof": "residence",
+                "socialProof": "coverage"
+              }
+            },
+            {
+              "month": 202402,
+              "gross": 30000000,
+              "regime": "company",
+              "status": "ordinary",
+              "basic": false,
+              "employmentChange": false,
+              "crossBorder": {
+                "tax": "nonresident",
+                "citizenship": "UZ",
+                "social": "temporary",
+                "workCountry": "KZ",
+                "taxProof": "residence",
+                "socialProof": "coverage"
+              },
+              "residenceChange": {
+                "previous": "resident",
+                "effective": 20240201,
+                "confirmedOn": 20240201,
+                "document": "certificate"
+              }
+            },
+            {
+              "month": 202403,
+              "gross": 30000000,
+              "regime": "company",
+              "status": "ordinary",
+              "basic": false,
+              "employmentChange": false,
+              "crossBorder": {
+                "tax": "nonresident",
+                "citizenship": "UZ",
+                "social": "temporary",
+                "workCountry": "KZ",
+                "taxProof": "residence",
+                "socialProof": "coverage"
+              }
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "asOf": 20241231,
+  "opening": [],
+  "events": [
+    {
+      "id": "p1",
+      "kind": "payment",
+      "person": "A",
+      "period": "2024-01",
+      "date": 20240311,
+      "amount": 27000000,
+      "ipn": 3000000,
+      "opv": 0,
+      "paidIncome": 30000000
+    },
+    {
+      "id": "p2",
+      "kind": "payment",
+      "person": "A",
+      "period": "2024-02",
+      "date": 20240229,
+      "amount": 27000000,
+      "ipn": 3000000,
+      "opv": 0,
+      "paidIncome": 30000000
+    }
+  ],
+  "corrections": [
+    {
+      "id": "R1",
+      "date": 20240320,
+      "person": "A",
+      "reason": "certificate",
+      "residence": {
+        "fromMonth": 202402,
+        "throughMonth": 202402,
+        "previous": "nonresident",
+        "crossBorder": {
+          "tax": "nonresident",
+          "citizenship": "UZ",
+          "social": "temporary",
+          "workCountry": "KZ",
+          "taxProof": "residence",
+          "socialProof": "coverage",
+          "treaty": {
+            "country": "UZ",
+            "certificate": "CERT",
+            "validFrom": 20240101,
+            "validThrough": 20241231,
+            "received": 20240301,
+            "paidOn": 20240229,
+            "review": "DTT-24",
+            "complete": true,
+            "workDay": 20240205,
+            "stays": [
+              [
+                20240101,
+                20240331
+              ]
+            ],
+            "localEmployer": false,
+            "localCost": false,
+            "fixedBase": false,
+            "projectPE": false,
+            "related": false
+          }
+        }
+      }
+    }
+  ],
+  "forms": [
+    {
+      "quarter": "2024-Q1",
+      "confirmed": true
+    }
+  ]
+}

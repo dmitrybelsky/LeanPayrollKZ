@@ -9,6 +9,7 @@ from xml.etree.ElementTree import ParseError
 from subprocess import SubprocessError
 
 from cash import require
+from money_json import encode
 from replay import unique, reject_constant
 from isna_layout import validate
 from isna_wire import prepare, check, fill
@@ -18,17 +19,6 @@ def read(raw):
     return json.loads(
         raw, object_pairs_hook=unique, parse_float=Decimal, parse_constant=reject_constant
     )
-
-
-def encode(x):
-    # Only validated finite decimal cells reach this point. Avoid a float round trip.
-    if isinstance(x, Decimal):
-        return format(x, "f")
-    if isinstance(x, list):
-        return "[" + ",".join(map(encode, x)) + "]"
-    if isinstance(x, dict):
-        return "{" + ",".join(json.dumps(k) + ":" + encode(v) for k, v in x.items()) + "}"
-    return json.dumps(x, allow_nan=False)
 
 
 def main():

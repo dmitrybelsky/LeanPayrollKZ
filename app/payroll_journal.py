@@ -1,6 +1,8 @@
 """Local append-only payroll revisions. Never initiates payments."""
 
 from copy import deepcopy
+from decimal import Decimal
+from money_json import encode
 import calendar
 import json
 import sqlite3
@@ -25,7 +27,11 @@ def state(db, org, revision=None):
         row = db.execute(
             "SELECT rev,facts,report FROM payroll WHERE org=? AND rev=?", (org, revision)
         ).fetchone()
-    return (row[0], json.loads(row[1]), json.loads(row[2])) if row else (0, None, None)
+    return (
+        (row[0], json.loads(row[1]), json.loads(row[2], parse_float=Decimal))
+        if row
+        else (0, None, None)
+    )
 
 
 def prefix(old, new):
@@ -355,7 +361,7 @@ def journal(path, request, settle):
         ).fetchone()
         if prior:
             require(prior[0] == canonical(request), "journalIdConflict")
-            return json.loads(prior[1])
+            return json.loads(prior[1], parse_float=Decimal)
         rev, old, last = state(db, org)
         require(request["expectedRevision"] == rev, "journalStale")
         base = {"organization", "action", "id", "expectedRevision"}
@@ -399,6 +405,6 @@ def journal(path, request, settle):
         )
         db.execute(
             "INSERT INTO payroll(org,rev,command,request,facts,report) VALUES (?,?,?,?,?,?)",
-            (org, rev + 1, key, canonical(request), canonical(facts), canonical(report)),
+            (org, rev + 1, key, canonical(request), canonical(facts), encode(report)),
         )
         return report

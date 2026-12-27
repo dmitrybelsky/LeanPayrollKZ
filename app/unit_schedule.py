@@ -3,7 +3,7 @@
 from collections import defaultdict
 from decimal import Decimal
 from cash import day, require
-from fno import kzt
+from fno import kzt, displayed
 from zup import identifier
 from recognition import ceilings
 
@@ -212,7 +212,12 @@ def monthly_controls(bins, codes, raw, ep, form, warnings):
             amounts = (
                 [Decimal(x) / 100 for x in raw[b][n]]
                 if n == ep
-                else list(map(kzt, raw[b][n]))
+                else [
+                    displayed(
+                        form["roundingAudit"], f"200.00.{n:03}", slot, v, unit=index
+                    )
+                    for slot, v in zip(("I", "II", "III"), raw[b][n], strict=True)
+                ]
             )
             lines[f"200.00.{n:03}"] = amounts + [sum(amounts)]
         rows.append(

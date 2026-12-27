@@ -12,7 +12,18 @@ from pathlib import Path
 
 from cash import apply_cash, day, documents, require
 from cash_report import page
+from money_json import encode
 from fno import build_form
+from residence import (
+    check_month,
+    profile,
+    treaty_payments,
+    affected_returns,
+    route_deltas,
+    check_dates,
+    reclassify,
+    changes as route_changes,
+)
 from form_control import additional, cells, compare, reconcile, template
 from register import payroll, summary
 from recognition import (
@@ -109,7 +120,13 @@ def revised(reg, corrections, leaves):
         name = identifier(event["person"])
         emp = next((x for x in reg["employees"] if x["person"] == name), None)
         require(emp is not None, "unknownEmployee")
-        if set(event) - {"supersedes"} == base | {"leaveId", "leave"}:
+        routes = []
+        if set(event) == base | {"residence"}:
+            old_months = deepcopy(emp["ledger"]["months"])
+            reclassify(emp["ledger"]["months"], event)
+            routes = route_changes(old_months, emp["ledger"]["months"])
+            require(routes, "emptyCorrection")
+        elif set(event) - {"supersedes"} == base | {"leaveId", "leave"}:
             key = name, identifier(event["leaveId"])
             require(key in orders, "unknownLeaveSource")
             require(event.get("supersedes") == last.get(key), "staleLeaveSource")
@@ -166,11 +183,20 @@ def revised(reg, corrections, leaves):
         old = [x for x in rows if x["person"] == name]
         require([x["period"] for x in old] == [x["period"] for x in changed], "changedPeriodSet")
         if "ledger" in event:
+            routes = route_changes(previous["months"], emp["ledger"]["months"])
             for a, b in zip(previous["months"], emp["ledger"]["months"], strict=True):
                 require(a == b or b["month"] <= event["date"] // 100, "futureCorrection")
+                if a.get("residenceChange") != b.get("residenceChange") or a.get(
+                    "crossBorder"
+                ) != b.get("crossBorder"):
+                    check_month(b, event["date"])
+        routed = {x["period"] for x in routes}
         changes = []
         for before, after in zip(old, changed):
-            if before == after:
+            if before["period"] not in routed and (
+                before == after
+                or (routes and dict(before, warnings=[]) == dict(after, warnings=[]))
+            ):
                 continue
             delta = {k: after[k] - before[k] for k in MONEY}
             change = dict(period=after["period"], before=before, after=after, delta=delta)
@@ -202,6 +228,8 @@ def revised(reg, corrections, leaves):
                 quarters=sorted({quarter(x["period"]) for x in changes}),
             )
         )
+        if routes:
+            versions[-1]["routes"] = routes
         if "leaveId" in event:
             versions[-1]["leaveId"] = event["leaveId"]
         updated = iter(changed)
@@ -272,7 +300,7 @@ def check_recovery_limits(corrections, events, replay):
             limits[key] -= amount
 
 
-def settle(data, *, exact_ep=False):
+def settle(data):
     require(
         isinstance(data, dict)
         and set(data) - {"forms", "funds", "leaves"}
@@ -286,9 +314,20 @@ def settle(data, *, exact_ep=False):
     events, evidence = normalize_events(events, seen)
     reg = deepcopy(data["register"])
     initial, original, rows, versions = revised(reg, corrections, data.get("leaves", []))
+    check_dates(reg, data["asOf"])
     replay = list(tax_replay(versions))
     check_recovery_limits(corrections, events, replay)
     r = apply_cash(rows, reg, data["opening"], events, data["asOf"])
+    statuses = {
+        (e["person"], day(m["month"] * 100 + 1)): profile(m)
+        for e in reg["employees"]
+        for m in e["ledger"]["months"]
+        if "crossBorder" in m
+    }
+    for account in r["accounts"]:
+        key = account["person"], account["period"]
+        if key in statuses:
+            account["originStatus"] = statuses[key]
     r.update(
         versions=versions,
         taxReplay=replay,
@@ -296,6 +335,7 @@ def settle(data, *, exact_ep=False):
         asOf=data["asOf"],
         organization=reg["organization"],
     )
+    treaty_payments(reg, events, r["warnings"])
     projected, prior_events = projection(r, evidence)
     r["incomeBalances"] = income_balances(
         allocated(rows, r["journal"], data["opening"], reg)
@@ -319,15 +359,16 @@ def settle(data, *, exact_ep=False):
             r["warnings"].append("fundArrears")
     reconcile_remittances(r)
     r["forms"] = [
-        build_form(
-            f, data["asOf"], reg, rows, data["opening"], projected, exact_ep=exact_ep
-        )
+        build_form(f, data["asOf"], reg, rows, data["opening"], projected)
         for f in data.get("forms", [])
     ]
     require(len(set(f["quarter"] for f in r["forms"])) == len(r["forms"]), "duplicateQuarter")
     affected = {q for v in versions for q in v["quarters"]}
     affected.update(
         quarter(day(e["date"])) for e in projected if e.get("treatment") == "original"
+    )
+    affected.update(
+        affected_returns(versions, projected, data["asOf"], data.get("forms", []))
     )
     r["missingCorrectionQuarters"] = sorted(
         affected - {f["quarter"] for f in r["forms"]}
@@ -344,9 +385,10 @@ def settle(data, *, exact_ep=False):
                 original,
                 data["opening"],
                 prior_events,
-                exact_ep=exact_ep,
             )
-            r["adjustments"].extend(compare(cells(f), cells(prior)))
+            r["adjustments"].extend(
+                compare(*route_deltas(cells(f), cells(prior), versions))
+            )
         r["warnings"] = sorted(set(r["warnings"] + f["warnings"]))
     r["status"] = "review" if r["warnings"] else "calculated"
     return r
@@ -369,7 +411,7 @@ def main():
         data = decode(sys.stdin.read())
         if args.journal:
             require(
-                not args.fno and not args.template and (not args.html or data["action"] == "read"),
+                not args.fno and (not (args.template or args.html) or data["action"] == "read"),
                 "conflictingOptions",
             )
             r = journal(args.journal, data, settle)
@@ -385,7 +427,7 @@ def main():
             if args.template
             else page(r)
             if args.html
-            else json.dumps(r, ensure_ascii=False)
+            else encode(r)
         )
     except (
         sqlite3.Error,

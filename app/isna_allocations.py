@@ -81,7 +81,7 @@ def unit_lines(data, owners, key, quarter):
         asOf=data["asOf"],
         forms=[r for r in data["forms"] if r["quarter"] == quarter],
     )
-    return settle(part, exact_ep=True)["forms"][0]["lines"]
+    return settle(part)["forms"][0]
 
 
 def compare_sections(code, expected, observed, identity, compare, unsupported):
@@ -138,10 +138,17 @@ def allocate(data, plan, content, form, warnings, compare, unsupported, ledger):
     if len(bins) == 1:
         adjust_sn(form["lines"], org, changes)
     if len(bins) > 1:
-        for key in sorted(bins):
-            lines = (
-                units[key]["lines"] if units else unit_lines(data, owners, key, quarter)
-            )
+        for index, key in enumerate([org, *sorted(bins - {org})]):
+            if units:
+                lines = units[key]["lines"]
+            else:
+                split = unit_lines(data, owners, key, quarter)
+                lines = split["lines"]
+                form["roundingAudit"].extend(
+                    dict(a, unit=index)
+                    for a in split["roundingAudit"]
+                    if a["line"].startswith("200.00.")
+                )
             adjust_sn(lines,key,changes)
             if key == org:
                 form["lines"] = {k: v for k, v in form["lines"].items() if k.startswith("200.01.")}

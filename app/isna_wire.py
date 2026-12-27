@@ -45,7 +45,7 @@ def prepare(doc, transitional):
 
 
 def payroll_form(doc, quarter, data, *, allocated=False):
-    r = settle(data, exact_ep=True)
+    r = settle(data)
     require(r["organization"] == doc["taxpayerCode"], "organizationMismatch")
     f = next((v for v in r["forms"] if v["quarter"] == quarter), None)
     require(f, "missingPayrollQuarter")

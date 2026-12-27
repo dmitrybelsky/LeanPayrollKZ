@@ -204,6 +204,58 @@ strong{display:inline-block;background:#dcf2ed;padding:12px}aside{background:#ff
                 for k, nums in sorted(f["lines"].items())
             ],
         )
+        if f.get("residenceAudit"):
+            block(
+                "Статус и приложение",
+                [
+                    "№ лица",
+                    "Начисление",
+                    "Гражданство",
+                    "Резидентство",
+                    "Смена с",
+                    "Подтверждение",
+                    "Форма",
+                    "Даты признания",
+                    "Освобождение по СИДН",
+                ],
+                [
+                    [
+                        a["employee"],
+                        a["period"],
+                        a["citizenship"],
+                        a["tax"],
+                        a["effective"] or "",
+                        a["confirmedOn"] or "",
+                        a["form"],
+                        ", ".join(map(str, a["recognized"])),
+                        a.get("treaty", {}).get("exempt", ""),
+                    ]
+                    for a in f["residenceAudit"]
+                ],
+            )
+        if f.get("roundingAudit"):
+            block(
+                "Округление показателей",
+                [
+                    "Строка",
+                    "Графа",
+                    "№ записи",
+                    "До округления, тиын",
+                    "Отражено, ₸",
+                    "Разница, тиын",
+                ],
+                [
+                    [
+                        a["line"],
+                        a["slot"],
+                        a.get("row", ""),
+                        a["rawTiyn"],
+                        a["shown"],
+                        a["changeTiyn"],
+                    ]
+                    for a in f["roundingAudit"]
+                ],
+            )
         if f["rounding"]:
             block(
                 "Разница округления",

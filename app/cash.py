@@ -57,7 +57,8 @@ def opening_rows(opening, first):
     for x in opening:
         require(
             isinstance(x, dict)
-            and set(x) - {"incomeType","components"} == {"person", "period", "net", "ipn", "opv"}
+            and set(x) - {"incomeType", "components", "originStatus"}
+            == {"person", "period", "net", "ipn", "opv"}
             and x.get("incomeType", "wage")
             in ("wage", "contract", "mixed", "single", "nonresident"),
             "invalidOpening",
@@ -69,6 +70,18 @@ def opening_rows(opening, first):
             and all(type(x[k]) is int and x[k] >= 0 for k in ("ipn", "opv")),
             "invalidOpening",
         )
+        if "originStatus" in x:
+            origin = x["originStatus"]
+            require(
+                set(origin) == {"citizenship", "tax", "basis"}
+                and isinstance(origin["citizenship"], str)
+                and re.fullmatch("[A-Z]{2}", origin["citizenship"])
+                and origin["tax"] in ("resident", "nonresident")
+                and x.get("incomeType")
+                == ("nonresident" if origin["tax"] == "nonresident" else "wage"),
+                "invalidOriginStatus",
+            )
+            identifier(origin["basis"])
         yield dict(x, opening=True, paid=0, warnings=[])
 
 

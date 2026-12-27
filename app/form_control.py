@@ -4,6 +4,7 @@ import csv
 import io
 import re
 from hashlib import sha256
+from decimal import Decimal
 from collections import defaultdict
 
 from cash import require
@@ -80,12 +81,19 @@ def reconcile(report, path, pin=None):
             org == report["organization"] and editions.get(q) == edition,
             f"wrongScope row {n}",
         )
+        exact = line == ("200.00.014" if q[:4] < "2026" else "200.00.015") or (
+            line == "200.06" and slot in tuple("FGHIJKLM")
+        )
+        pattern = r"[+-]?[0-9]{1,18}" + (r"(?:[.][0-9]{1,2})?" if exact else "")
         require(
-            re.fullmatch(r"0|[1-9][0-9]{0,4}", rev)
-            and re.fullmatch(r"[+-]?[0-9]{1,18}", value),
+            re.fullmatch(r"0|[1-9][0-9]{0,4}", rev) and re.fullmatch(pattern, value),
             f"invalidControl row {n}",
         )
-        require(bool(person) == bool(category), f"invalidCategory row {n}")
+        categories = {"200.02": ("1", "2"), "200.05": ("1", "2"), "200.06": ("EP",)}
+        if line in categories:
+            require(person and category in categories[line], f"invalidCategory row {n}")
+        else:
+            require(not person and not category, f"invalidCategory row {n}")
         if person:
             identifier(person)
             identifier(category)
@@ -93,10 +101,11 @@ def reconcile(report, path, pin=None):
         require((key, rev) not in seen, f"duplicateCell row {n}")
         seen.add((key, rev))
         revisions[q].add(int(rev))
+        amount = Decimal(value) if exact else int(value)
         if rev == "0":
-            actual[key] = int(value)
+            actual[key] = amount
         else:
-            changes.append((int(rev), key, int(value)))
+            changes.append((int(rev), key, amount))
     require(
         all(min(s) == 0 and len(s) == max(s) + 1 for s in revisions.values()),
         "revisionGap",

@@ -4,13 +4,32 @@ import calendar
 import re
 from collections import defaultdict
 from decimal import Decimal
+from itertools import groupby
 
 from cash import day, require
 from recognition import allocated
+from residence import annex, profile, audit_routes
 
 
 def kzt(value):
     return (1 if value >= 0 else -1) * ((abs(value) + 50) // 100)
+
+
+def displayed(audit, line, slot, value, **scope):
+    shown = kzt(value)
+    delta = shown * 100 - value
+    if delta:
+        audit.append(
+            dict(
+                line=line,
+                slot=slot,
+                rawTiyn=value,
+                shown=shown,
+                changeTiyn=delta,
+                **scope,
+            )
+        )
+    return shown
 
 
 def month_end(label):
@@ -52,15 +71,9 @@ CASH_COLUMNS = {"200.02": ("AB AC AD", "X Y Z"), "200.05": ("S T U", "Q R S")}
 
 
 def route(person, m, year):
-    abroad = m.get("crossBorder", {})
     if m["regime"] == "single":
         return "200.06", person, "EP"
-    foreign = (
-        abroad.get("citizenship", "KZ") != "KZ"
-        if year < 2026
-        else abroad.get("tax") == "nonresident"
-    )
-    return ("200.02" if foreign else "200.05", person, "2" if m["regime"] == "contract" else "1")
+    return (annex(profile(m), year), person, "2" if m["regime"] == "contract" else "1")
 
 
 def detail_accrual(persons, target, r, year):
@@ -99,7 +112,7 @@ def detail_accrual(persons, target, r, year):
             persons[form, name, "2"][col] += other
 
 
-def build_form(request, as_of, reg, rows, opening, events, *, exact_ep=False):
+def build_form(request, as_of, reg, rows, opening, events):
     year, q, months, last = span(request, as_of)
     end = day(last)
     initial = months[0]
@@ -143,7 +156,9 @@ def build_form(request, as_of, reg, rows, opening, events, *, exact_ep=False):
         name = entry["person"]
         key = name, entry["period"]
         kind = entry.get("incomeType")
-        if kind == "single":
+        if "originStatus" in entry:
+            routes[key] = (annex(entry["originStatus"], year), name, "1")
+        elif kind == "single":
             routes[key] = ("200.06", name, "EP")
         elif kind == "nonresident":
             routes[key] = ("200.02", name, "1")
@@ -252,12 +267,16 @@ def build_form(request, as_of, reg, rows, opening, events, *, exact_ep=False):
         monthly[k]
     lines = {}
     rounding = {}
+    audit = []
     for code, values in sorted(monthly.items()):
-        if exact_ep and code == ("200.00.015" if year >= 2026 else "200.00.014"):
+        if code == ("200.00.015" if year >= 2026 else "200.00.014"):
             exact = [Decimal(n) / 100 for n in values]
             lines[code] = exact + [sum(exact)]
             continue
-        rounded = list(map(kzt, values))
+        rounded = [
+            displayed(audit, code, slot, v)
+            for slot, v in zip(("I", "II", "III"), values, strict=True)
+        ]
         lines[code] = rounded + [sum(rounded)]
         gap = sum(rounded) - kzt(sum(values))
         if gap:
@@ -266,9 +285,15 @@ def build_form(request, as_of, reg, rows, opening, events, *, exact_ep=False):
         if target[0] == "200.06":
             before.pop(key, None)
             outstanding.pop(key, None)
-    lines["200.01.004"] = kzt(sum(max(a, 0) for a, b in outstanding.values()))
-    lines["200.01.005"] = kzt(sum(max(b, 0) for a, b in before.values()))
-    lines["200.01.006"] = kzt(sum(max(b, 0) for a, b in outstanding.values()))
+    lines["200.01.004"] = displayed(
+        audit, "200.01.004", "IV", sum(max(a, 0) for a, b in outstanding.values())
+    )
+    lines["200.01.005"] = displayed(
+        audit, "200.01.005", "IV", sum(max(b, 0) for a, b in before.values())
+    )
+    lines["200.01.006"] = displayed(
+        audit, "200.01.006", "IV", sum(max(b, 0) for a, b in outstanding.values())
+    )
     # Without an allocation to each income type, the initial cash zero is
     # not an observation. Remove the entire affected slice, including partials.
     if split_people:
@@ -285,18 +310,23 @@ def build_form(request, as_of, reg, rows, opening, events, *, exact_ep=False):
             category=c,
             columns={
                 k: Decimal(v) / 100
-                if exact_ep and f == "200.06" and k in "FGHIJKLM"
-                else kzt(v)
+                if f == "200.06" and k in "FGHIJKLM"
+                else displayed(audit, f, k, v, row=index)
                 for k, v in x.items()
             },
         )
-        for (f, name, c), x in sorted(persons.items())
+        for _, group in groupby(sorted(persons.items()), key=lambda item: item[0][0])
+        for index, ((f, name, c), x) in enumerate(group, 1)
     ]
     return dict(
         quarter=request["quarter"],
         servicePayments=service_payments,
+        residenceAudit=audit_routes(
+            facts, opening, routes, events, start, end, year, in_detail, warnings
+        ),
         through=last,
         rounding=rounding,
+        roundingAudit=audit,
         lines=lines,
         persons=detail,
         warnings=sorted(warnings),

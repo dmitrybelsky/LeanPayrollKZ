@@ -1,0 +1,115 @@
+{
+  "register": {
+    "organization": "KZ",
+    "employees": [
+      {
+        "person": "A",
+        "department": "D",
+        "contract": "CA",
+        "ledger": {
+          "mode": "taxes",
+          "birthYear": 1990,
+          "opening": {
+            "tax": 0,
+            "taxable": 0,
+            "basic": 0,
+            "unused": 0
+          },
+          "months": [
+            {
+              "month": 202601,
+              "gross": 30000000,
+              "regime": "company",
+              "status": "ordinary",
+              "basic": false,
+              "employmentChange": false,
+              "crossBorder": {
+                "tax": "nonresident",
+                "citizenship": "UZ",
+                "social": "temporary",
+                "workCountry": "KZ",
+                "taxProof": "residence",
+                "socialProof": "coverage"
+              }
+            },
+            {
+              "month": 202602,
+              "gross": 30000000,
+              "regime": "company",
+              "status": "ordinary",
+              "basic": false,
+              "employmentChange": false,
+              "crossBorder": {
+                "tax": "nonresident",
+                "citizenship": "UZ",
+                "social": "temporary",
+                "workCountry": "KZ",
+                "taxProof": "residence",
+                "socialProof": "coverage"
+              }
+            },
+            {
+              "month": 202603,
+              "gross": 30000000,
+              "regime": "company",
+              "status": "ordinary",
+              "basic": false,
+              "employmentChange": false,
+              "crossBorder": {
+                "tax": "nonresident",
+                "citizenship": "UZ",
+                "social": "temporary",
+                "workCountry": "KZ",
+                "taxProof": "residence",
+                "socialProof": "coverage"
+              }
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "asOf": 20261231,
+  "opening": [],
+  "events": [
+    {
+      "id": "p1",
+      "kind": "payment",
+      "person": "A",
+      "period": "2026-01",
+      "date": 20260311,
+      "amount": 27000000,
+      "ipn": 3000000,
+      "opv": 0,
+      "paidIncome": 30000000
+    }
+  ],
+  "corrections": [
+    {
+      "id": "R1",
+      "date": 20260320,
+      "person": "A",
+      "reason": "certificate",
+      "residence": {
+        "fromMonth": 202601,
+        "throughMonth": 202601,
+        "previous": "nonresident",
+        "crossBorder": {
+          "tax": "resident",
+          "citizenship": "UZ",
+          "social": "temporary",
+          "workCountry": "KZ",
+          "taxProof": "residence",
+          "socialProof": "coverage"
+        }
+      }
+    }
+  ],
+  "forms": [
+    {
+      "quarter": "2026-Q1",
+      "confirmed": true,
+      "liquidation": 20260330
+    }
+  ]
+}

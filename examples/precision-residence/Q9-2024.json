@@ -1,0 +1,58 @@
+{
+  "register": {
+    "organization": "KZ",
+    "employees": [
+      {
+        "person": "A",
+        "department": "D",
+        "contract": "CA",
+        "ledger": {
+          "mode": "taxes",
+          "birthYear": 1990,
+          "opening": {
+            "tax": 0,
+            "taxable": 0,
+            "basic": 0,
+            "unused": 0
+          },
+          "months": [
+            {
+              "month": 202401,
+              "gross": 30000049,
+              "regime": "company",
+              "status": "ordinary",
+              "basic": false,
+              "employmentChange": false
+            },
+            {
+              "month": 202402,
+              "gross": 30000050,
+              "regime": "company",
+              "status": "ordinary",
+              "basic": false,
+              "employmentChange": false
+            },
+            {
+              "month": 202403,
+              "gross": 30000050,
+              "regime": "company",
+              "status": "ordinary",
+              "basic": false,
+              "employmentChange": false
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "asOf": 20241231,
+  "opening": [],
+  "events": [],
+  "corrections": [],
+  "forms": [
+    {
+      "quarter": "2024-Q1",
+      "confirmed": true
+    }
+  ]
+}

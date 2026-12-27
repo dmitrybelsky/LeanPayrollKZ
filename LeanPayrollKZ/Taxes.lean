@@ -43,7 +43,15 @@ structure SectorWage where
   document : String
   deriving FromJson, ToJson
 
+structure ResidenceChange where
+  previous : String
+  effective : Nat
+  confirmedOn : Nat
+  document : String
+  deriving FromJson, ToJson
+
 structure TaxMonth where
+  residenceChange? : Option ResidenceChange
   sector? : Option SectorWage
   agroRelief? : Option Bool
   matrix? : Option Bool
@@ -552,6 +560,7 @@ def assessTaxes (q : TaxLedger) (advances : List Nat := []) : Except String Json
   let mut receipts := Std.HashSet.emptyWithCapacity (α := String)
   let mut presenceRecord : Option (String × List (Nat × Nat)) := none
   let mut lastTax := first.crossBorder?.map (·.tax) |>.getD "resident"
+  let mut changedYear := false
   let mut expected := 0
   let mut prev := q.opening
   let mut used := q.credits?.getD {}
@@ -566,7 +575,16 @@ def assessTaxes (q : TaxLedger) (advances : List Nat := []) : Except String Json
   for (m, advance) in q.months.zip paid do
     if expected != 0 && expected != m.month then throw "monthMismatch"
     let profile := (m.crossBorder?.map (·.tax)).getD "resident"
-    if expected != 0 && m.month%100 != 1 && lastTax != profile then throw "residenceYearReview"
+    let transition := expected != 0 && lastTax != profile
+    if let some x := m.residenceChange? then
+      if !transition || x.previous != lastTax || x.effective != m.month*100+1 ||
+          !validDate x.confirmedOn || x.document.trim.isEmpty then
+        throw "invalidResidenceChange"
+    else if transition && m.month%100 != 1 then throw "residenceYearReview"
+    if m.month%100 == 1 then changedYear := false
+    else if transition then
+      if m.regime != "company" then throw "residenceYearReview"
+      changedYear := true
     lastTax := profile
     if expected != 0 && m.month%100 == 1 then
       prev := ⟨0,0,0,0⟩
@@ -603,7 +621,16 @@ def assessTaxes (q : TaxLedger) (advances : List Nat := []) : Except String Json
     let m := {m with gross := m.gross + extras.taxable}
     let topUp ← wageTopUp m q.birthYear prev used extras
     let m := {m with gross := m.gross + topUp}
-    let a ← assessMonth m q.birthYear prev used extras
+    -- Wage tax uses the running taxable base. Freeze resident-only deductions
+    -- while nonresident, without granting or spending them in these months.
+    let freeze := changedYear && profile == "nonresident"
+    let taxableOpening := if freeze then {prev with basic := 0, unused := 0} else prev
+    let currentCredits := if freeze then {} else used
+    let a ← assessMonth m q.birthYear taxableOpening currentCredits extras
+    let a := if freeze then
+        {a with credits := used, slip := {a.slip with closing :=
+          {a.slip.closing with basic := prev.basic, unused := prev.unused}}}
+      else a
     let mut detail := toJson a
     if let some w := m.sector? then detail := detail.setObjVal! "sector" (toJson w)
     if m.regime == "agriculture" then
@@ -626,6 +653,7 @@ def assessTaxes (q : TaxLedger) (advances : List Nat := []) : Except String Json
     used := a.credits
     let rules := rulesFor m.month true
     let mut warnings : List String := []
+    if changedYear then warnings := "residenceScaleReview" :: warnings
     if m.healthCertificate?.isSome then warnings := "agentCertificateReview" :: warnings
     if m.familyClaim?.isSome then warnings := "familyAwardReview" :: warnings
     if let some mix := m.payMix? then

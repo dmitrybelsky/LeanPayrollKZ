@@ -284,6 +284,8 @@ def compare_content(
         unitSchedule=list(units.values()),
         contractAudit=f.get("contractAudit", []),
         singleAudit=single,
+        roundingAudit=f["roundingAudit"],
+        residenceAudit=f["residenceAudit"],
         branchRounding=f.get("branchRounding", []),
         reviewRequired=review,
         sourceIssues=source_issues,
