@@ -237,38 +237,36 @@ private def splitBases (m : TaxMonth) (birth : Nat) (xs : List StatusSegment) :
   if disjoint && b.social > 0 then throw "opvWindowReview"
   return (b,lines)
 
--- Cumulative rounding makes each difference telescope, including at one tiyn.
-private def portion (total bp : Nat) := roundRatio (total * bp) 10000
+-- Paragraph 13 of the single-payment rules: send sub-tiyn remainders to IPN.
+private def socialShares (total : Nat) (rates : List Nat) : List Nat :=
+  rates.map fun bp => total * bp / 10000
 
-private def allocateFrom (total offset : Nat) : List Nat → List Nat
+def distribute (total : Nat) : List Nat → List Nat
   | [] => []
-  | bp :: rest => (portion total (offset+bp) - portion total offset) ::
-                  allocateFrom total (offset+bp) rest
+  | _ :: rates =>
+    let parts := socialShares total rates
+    (total - parts.sum) :: parts
 
-def distribute (total : Nat) (shares : List Nat) : List Nat :=
-  allocateFrom total 0 shares
-
-private theorem allocation_sum (total offset : Nat) (shares : List Nat) :
-    (allocateFrom total offset shares).sum + portion total offset =
-      portion total (offset + shares.sum) := by
-  induction shares generalizing offset with
-  | nil => simp [allocateFrom]
+private theorem shares_bound (total : Nat) (rates : List Nat) :
+    (socialShares total rates).sum * 10000 ≤ total * rates.sum := by
+  induction rates with
+  | nil => simp [socialShares]
   | cons bp rest ih =>
-    have h : portion total offset ≤ portion total (offset+bp) := by
-      unfold portion roundRatio
-      have hmul := Nat.mul_le_mul_left total (Nat.le_add_right offset bp)
-      omega
-    simp only [allocateFrom, List.sum_cons, ← Nat.add_assoc]
-    rw [← ih (offset+bp)]
-    omega
+    change (total * bp / 10000 + (socialShares total rest).sum) * 10000 ≤
+      total * (bp + rest.sum)
+    rw [Nat.add_mul, Nat.mul_add]
+    exact Nat.add_le_add (Nat.div_mul_le_self _ _) ih
 
 theorem distribute_conserves (total : Nat) (shares : List Nat) (h : shares.sum = 10000) :
     (distribute total shares).sum = total := by
-  have a := allocation_sum total 0 shares
-  rw [h] at a
-  unfold distribute
-  simp [portion, roundRatio] at a
-  omega
+  cases shares with
+  | nil => simp at h
+  | cons ipn rest =>
+    simp only [List.sum_cons] at h
+    have hrs : rest.sum ≤ 10000 := by omega
+    have hbound := Nat.le_trans (shares_bound total rest) (Nat.mul_le_mul_left total hrs)
+    have hs : (socialShares total rest).sum ≤ total := by omega
+    exact Nat.sub_add_cancel hs
 
 private def singleAssessment (m : TaxMonth) (r : Rules) (prev : Opening) (used : Credits)
     (oppv birth : Nat) (c : Coverage) : Except String Assessment := do
@@ -669,6 +667,8 @@ def assessTaxes (q : TaxLedger) (advances : List Nat := []) : Except String Json
       if let some rule := epTable.lookup rules.year then
         if rule.coeffBP.any (fun bp => ep.full * bp % 10000 != 0) then
           warnings := "singleRoundingReview" :: warnings
+          -- Order 28 did not specify a recipient for fractions below one tiyn.
+          if m.month < 202307 then warnings := "singlePriorRulesReview" :: warnings
     let expenses := m.expenses?.getD []
     if expenses.any (·.kind == "occupationalBenefit") then
       warnings := "professionalPaymentReview" :: warnings

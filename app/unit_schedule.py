@@ -66,6 +66,7 @@ def schedule(routing, org, form, ledger, warnings, register):
     year, q = form["quarter"].split("-Q")
     months = [f"{year}-{int(q) * 3 - i:02}" for i in (2, 1, 0)]
     start = year + "-01" if int(year) >= 2025 else months[0]
+    ep_start = start if int(year) >= 2026 else months[0]
     through = day(form["through"])
     codes = {int(k[-3:]) for k in form["lines"] if k.startswith("200.00.")}
     ep = 15 if int(year) >= 2026 else 14
@@ -124,10 +125,8 @@ def schedule(routing, org, form, ledger, warnings, register):
                     part[k]
                 )
             if key in ep_keys:
-                if start <= period <= through:
-                    require(
-                        single.setdefault(row["person"], b) == b, "singleTransferReview"
-                    )
+                if ep_start <= period <= through:
+                    require(single.setdefault(key, b) == b, "singleTransferReview")
                 if period in months and period <= through:
                     raw[b][3][months.index(period)] += part["oppv"]
                     require(ep in codes, "singleEditionReview")

@@ -69,7 +69,7 @@ def prepare(code, block, spec, negative, errors, strict):
     for ix, row in enumerate(rows, 1):
         require(isinstance(row, dict) and "B" in row and row["B"], "missingPerson")
         if code in ("05", "06"):
-            require(row.get("C") and row.get("D"), "missingPersonKey")
+            require(row.get("C") and (code == "06" or row.get("D")), "missingPersonKey")
         require(str(row.setdefault("A", ix)) == str(ix), "rowSequence")
         item = checked({column(code, k): v for k, v in row.items()}, row_spec, negative)
         rows[ix - 1] = {k[13:]: v for k, v in item.items()}

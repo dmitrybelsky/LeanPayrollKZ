@@ -1,0 +1,66 @@
+{
+  "organization": "990140000017",
+  "quarter": "2026-Q1",
+  "contracts": [
+    {
+      "number": "001",
+      "date": "01.02.2020",
+      "base": [
+        264000,
+        264000,
+        264000
+      ],
+      "rate": [
+        5,
+        5,
+        5
+      ]
+    }
+  ],
+  "routing": {
+    "departments": {
+      "D": "990140000017",
+      "A": "990140000027"
+    },
+    "payments": {},
+    "opening": [],
+    "basis": "orders"
+  },
+  "contractScope": [
+    {
+      "number": "001",
+      "date": "01.02.2020",
+      "kind": "presidential",
+      "authority": "act-01",
+      "basis": "clause-04",
+      "stableSN": true,
+      "method": "replace",
+      "workers": [
+        {
+          "person": "900101300017",
+          "period": "2026-01",
+          "department": "A",
+          "contract": "CA",
+          "base": 264000,
+          "sn": 13200
+        },
+        {
+          "person": "900101300017",
+          "period": "2026-02",
+          "department": "A",
+          "contract": "CA",
+          "base": 264000,
+          "sn": 13200
+        },
+        {
+          "person": "900101300017",
+          "period": "2026-03",
+          "department": "A",
+          "contract": "CA",
+          "base": 264000,
+          "sn": 13200
+        }
+      ]
+    }
+  ]
+}

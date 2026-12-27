@@ -3,6 +3,7 @@
 from decimal import Decimal, ROUND_HALF_UP
 from isna_layout import validate
 from cash import require
+from contract_tax import link_contracts, adjust_sn
 from isna_wire import MONTHS
 from settlement import settle
 from unit_schedule import schedule
@@ -15,7 +16,7 @@ BRANCH = {1: 1, 2: 2, 3: 3, 4: 5, 5: 8, 6: 10, 7: 11, 8: 13, 9: 15}
 def partition(data, controls, quarter):
     org = data["register"]["organization"]
     require(
-        set(controls)
+        set(controls) - {"contractScope", "singleRegister"}
         == {
             "quarter",
             "organization",
@@ -132,11 +133,16 @@ def allocate(data, plan, content, form, warnings, compare, unsupported, ledger):
                     fixed.setdefault(row["person"], department) == department,
                     "departmentRoutingRequired",
                 )
+    contracts = contract_lines(plan["contracts"])
+    changes = link_contracts(data, plan, form, ledger, owners, contracts, warnings)
+    if len(bins) == 1:
+        adjust_sn(form["lines"], org, changes)
     if len(bins) > 1:
         for key in sorted(bins):
             lines = (
                 units[key]["lines"] if units else unit_lines(data, owners, key, quarter)
             )
+            adjust_sn(lines,key,changes)
             if key == org:
                 form["lines"] = {k: v for k, v in form["lines"].items() if k.startswith("200.01.")}
                 form["lines"].update({k: v for k, v in lines.items() if k.startswith("200.00.")})
@@ -158,7 +164,6 @@ def allocate(data, plan, content, form, warnings, compare, unsupported, ledger):
         compare,
         unsupported,
     )
-    contracts = contract_lines(plan["contracts"])
     if contracts:
         warnings.append("contractTaxScopeReview")
     compare_sections(

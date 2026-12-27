@@ -5,6 +5,7 @@ from copy import deepcopy
 from amendments import isna_changes, merge
 from cash import require
 from gph_status import resolve
+from single_register import reconcile_single, category_value, source_category, split_units
 from replay import decode
 from isna_allocations import allocate
 from sono_checks import valid_id
@@ -124,7 +125,12 @@ def compare_content(
             coverage[ref["line"][:6]]["compared"] += 1
             if expected != actual:
                 differences.append(
-                    dict(ref, expected=expected, actual=actual, delta=actual - expected)
+                    dict(
+                        ref,
+                        expected=expected,
+                        actual=actual,
+                        delta=None if isinstance(expected, str) else actual - expected,
+                    )
                 )
 
     if not c.get("application_03") and any(
@@ -136,6 +142,15 @@ def compare_content(
         owners, units, flags = allocate(
             data, plan, c, f, warnings, compare, unsupported, ledger
         )
+    if plan and "routing" in plan:
+        split_units(f, ledger, owners)
+    single = {}
+    if plan and "singleRegister" in plan:
+        categories, single = reconcile_single(
+            plan["singleRegister"], plan, f, ledger, owners, data["register"], warnings
+        )
+    elif any(p["form"] == "200.06" for p in f["persons"]):
+        warnings.append("singleRegisterReview")
     for line, numbers in f["lines"].items():
         _, code, n = line.split(".")
         section = c.get("calculatedIndicators" if code == "00" else "application_01", {})
@@ -178,7 +193,7 @@ def compare_content(
                 raise MissingGphStatus("gphStatusRequiresConfirmation")
             status = gph_status
             warnings.append("statusDictionaryReview")
-        owner = owners.get(item["person"], org)
+        owner = item.get("unit", owners.get(item["person"], org))
         key = line, item["person"], status, owner if line == "200.06" else None
         require(key not in used, "ambiguousPayrollPerson")
         used.add(key)
@@ -197,9 +212,20 @@ def compare_content(
                 next(iter(membership)) if units else owner != org,
                 row.get("G"),
             )
+        if line == "200.06" and single and index:
+            compare(
+                dict(line=line, row=index, slot="D"),
+                category_value(categories[item["person"], owner]),
+                source_category(row.get("D")),
+            )
         for col, value in item["columns"].items():
-            compare(dict(line=line, row=index, status=status, slot=col), value, row.get(col))
-        detail_fields = {"200.05": ("IJ", "MN", "OP", "E"), "200.06": ("D",)}
+            compare(
+                dict(line=line, row=index, status=status, slot=col), value, row.get(col)
+            )
+        detail_fields = {
+            "200.05": ("IJ", "MN", "OP", "E"),
+            "200.06": () if single else ("D",),
+        }
         for col in detail_fields.get(line, ()):
             if not legacy and row.get(col):
                 unsupported.append(dict(line=line, row=index, slot=col, reason="notComputed"))
@@ -236,13 +262,28 @@ def compare_content(
         warnings.append("incompleteSectionCoverage")
     compared = sum(row["compared"] for row in coverage.values())
     review = bool(
-        differences or source_issues or not compared or missing or unsupported or warnings
+        differences
+        or source_issues
+        or not compared
+        or missing
+        or unsupported
+        or warnings
     )
-    status = "different" if differences else "review" if review else "matchedCells"
+    if single.get("differences"):
+        review = True
+    status = (
+        "different"
+        if differences or single.get("differences")
+        else "review"
+        if review
+        else "matchedCells"
+    )
     return dict(
         quarter=quarter,
         scope="computedCells",
         unitSchedule=list(units.values()),
+        contractAudit=f.get("contractAudit", []),
+        singleAudit=single,
         branchRounding=f.get("branchRounding", []),
         reviewRequired=review,
         sourceIssues=source_issues,

@@ -1,0 +1,90 @@
+{
+  "product": "ZUP-KZ-3.1",
+  "evidence": "synthetic",
+  "files": {
+    "config": {
+      "scope": {
+        "base": "DEMO",
+        "organization": "990140000017",
+        "quarter": "2026-Q1",
+        "snapshot": "test-2026",
+        "release": "synthetic-3",
+        "asOf": 20260330
+      },
+      "file": "config.json",
+      "sha256": "31489bd911d7c3d29bc0f8ac86e42d503e09d3175fa4ad18a1a8c515e95a1f2a"
+    },
+    "snapshot": {
+      "scope": {
+        "base": "DEMO",
+        "organization": "990140000017",
+        "quarter": "2026-Q1",
+        "snapshot": "test-2026",
+        "release": "synthetic-3",
+        "asOf": 20260330
+      },
+      "file": "snapshot.json",
+      "sha256": "a39f6e7adbcb470978ba7aecb8e5aab59759e2c05f5e1e054ef9e9fe6e473f20"
+    },
+    "payments": {
+      "scope": {
+        "base": "DEMO",
+        "organization": "990140000017",
+        "quarter": "2026-Q1",
+        "snapshot": "test-2026",
+        "release": "synthetic-3",
+        "asOf": 20260330
+      },
+      "file": "payments.json",
+      "sha256": "055e547eb83bede7ebed94016eda6ed7950a59818319e3797598a5102f34210d"
+    },
+    "balances": {
+      "scope": {
+        "base": "DEMO",
+        "organization": "990140000017",
+        "quarter": "2026-Q1",
+        "snapshot": "test-2026",
+        "release": "synthetic-3",
+        "asOf": 20260330
+      },
+      "file": "balances.json",
+      "sha256": "dd2a11235dc096d7e5f0c275cd8469d3fd39208897f769bacd81b209ccf852dc"
+    },
+    "allocations": {
+      "scope": {
+        "base": "DEMO",
+        "organization": "990140000017",
+        "quarter": "2026-Q1",
+        "snapshot": "test-2026",
+        "release": "synthetic-3",
+        "asOf": 20260330
+      },
+      "file": "allocations.json",
+      "sha256": "f1016d98b17a00bb065fe3339b1c8b71e9c7fae0c390b58efbe853d2deb92626"
+    },
+    "declaration": {
+      "scope": {
+        "base": "DEMO",
+        "organization": "990140000017",
+        "quarter": "2026-Q1",
+        "snapshot": "test-2026",
+        "release": "synthetic-3",
+        "asOf": 20260330
+      },
+      "file": "declaration.json",
+      "sha256": "72388b58bc5096f36f2ad0664788ce3ad1b149c33482ba9e8c10c71c93c4e9ef"
+    },
+    "singleRegister": {
+      "scope": {
+        "base": "DEMO",
+        "organization": "990140000017",
+        "quarter": "2026-Q1",
+        "snapshot": "test-2026",
+        "release": "synthetic-3",
+        "asOf": 20260330
+      },
+      "file": "singleRegister.json",
+      "sha256": "e87d0694ff5128239f37788be8cd46bfdfb7e9407d622d0da1cbafc53d396bfd"
+    }
+  }
+}

@@ -1,0 +1,58 @@
+{
+  "organization": "990140000017",
+  "quarter": "2026-Q1",
+  "basis": "payer-01",
+  "rows": [
+    {
+      "person": "870101300019",
+      "unit": "990140000017",
+      "independent": true,
+      "period": "2026-01",
+      "receipt": "R-0",
+      "categories": [],
+      "gross": 100000000,
+      "transferred": 24800000,
+      "returned": 1811300,
+      "ipn": 1810400,
+      "opv": 9994400,
+      "vosms": 2008800,
+      "so": 2677500,
+      "oosms": 3000800,
+      "opvr": 3496800
+    },
+    {
+      "person": "870101300019",
+      "unit": "990140000027",
+      "independent": false,
+      "period": "2026-02",
+      "receipt": "R-1",
+      "categories": [],
+      "gross": 100000000,
+      "transferred": 24800000,
+      "returned": 1811300,
+      "ipn": 1810400,
+      "opv": 9994400,
+      "vosms": 2008800,
+      "so": 2677500,
+      "oosms": 3000800,
+      "opvr": 3496800
+    },
+    {
+      "person": "870101300019",
+      "unit": "990140000017",
+      "independent": true,
+      "period": "2026-03",
+      "receipt": "R-2",
+      "categories": [],
+      "gross": 100000000,
+      "transferred": 24800000,
+      "returned": 1811300,
+      "ipn": 1810400,
+      "opv": 9994400,
+      "vosms": 2008800,
+      "so": 2677500,
+      "oosms": 3000800,
+      "opvr": 3496800
+    }
+  ]
+}

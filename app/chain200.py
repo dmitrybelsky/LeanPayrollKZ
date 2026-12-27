@@ -11,6 +11,8 @@ from subprocess import SubprocessError
 from xml.etree.ElementTree import ParseError
 
 from amendments import AmendmentError
+from contract_tax import ScopeError
+from single_register import RegisterError
 from cash import documents
 from fno import span
 from isna import encode, read
@@ -125,7 +127,9 @@ def load(path, pin):
     require(
         mandatory
         <= files.keys()
-        <= mandatory | extras | {"declaration", "allocations", "applicability"},
+        <= mandatory
+        | extras
+        | {"declaration", "allocations", "applicability", "singleRegister"},
         "invalidRoles",
     )
     require(
@@ -177,6 +181,15 @@ def load(path, pin):
                 else decode(content)
             )
         )
+    require(
+        "singleRegister" not in parts.get("allocations", {}),
+        "independentRegisterRequired",
+    )
+    if "singleRegister" in parts:
+        require(
+            "allocations" in parts and "declaration" in parts, "missingSingleContext"
+        )
+        parts["allocations"]["singleRegister"] = parts["singleRegister"]
     if "applicability" in parts:
         decision = parts["applicability"]
         keys = {"organization", "quarter", "asOf", "snapshot"}
@@ -499,7 +512,14 @@ def main():
         require(bool(args.previous) == bool(args.previous_pin), "missingPreviousPin")
         prior = audit(args.previous, args.previous_pin) if args.previous else None
         report, _, _ = audit(args.manifest, args.pin, prior, show_bins=args.unit_bins)
-    except (BundleError, ImportFault, MissingGphStatus, AmendmentError) as exc:
+    except (
+        BundleError,
+        ImportFault,
+        MissingGphStatus,
+        AmendmentError,
+        ScopeError,
+        RegisterError,
+    ) as exc:
         print(json.dumps({"error": str(exc)}))
         return 2
     except (

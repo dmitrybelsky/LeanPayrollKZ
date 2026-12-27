@@ -1,0 +1,182 @@
+{
+  "accounts": [
+    {
+      "person": "900101300017",
+      "period": "2026-01",
+      "net": 23760000,
+      "paid": 23760000,
+      "returned": 0,
+      "due": 0,
+      "overpaid": 0,
+      "balance": 0,
+      "ipnPaid": 2640000,
+      "opvPaid": 3000000,
+      "paidIncome": 30000000
+    },
+    {
+      "person": "900101300017",
+      "period": "2026-02",
+      "net": 23760000,
+      "paid": 23760000,
+      "returned": 0,
+      "due": 0,
+      "overpaid": 0,
+      "balance": 0,
+      "ipnPaid": 2640000,
+      "opvPaid": 3000000,
+      "paidIncome": 30000000
+    },
+    {
+      "person": "900101300017",
+      "period": "2026-03",
+      "net": 23760000,
+      "paid": 23760000,
+      "returned": 0,
+      "due": 0,
+      "overpaid": 0,
+      "balance": 0,
+      "ipnPaid": 2640000,
+      "opvPaid": 3000000,
+      "paidIncome": 30000000
+    },
+    {
+      "person": "850101400011",
+      "period": "2026-01",
+      "net": 27000000,
+      "paid": 0,
+      "returned": 0,
+      "due": 27000000,
+      "overpaid": 0,
+      "balance": 27000000,
+      "ipnPaid": 0,
+      "opvPaid": 0,
+      "paidIncome": 0
+    },
+    {
+      "person": "850101400011",
+      "period": "2026-02",
+      "net": 27000000,
+      "paid": 0,
+      "returned": 0,
+      "due": 27000000,
+      "overpaid": 0,
+      "balance": 27000000,
+      "ipnPaid": 0,
+      "opvPaid": 0,
+      "paidIncome": 0
+    },
+    {
+      "person": "850101400011",
+      "period": "2026-03",
+      "net": 27000000,
+      "paid": 0,
+      "returned": 0,
+      "due": 27000000,
+      "overpaid": 0,
+      "balance": 27000000,
+      "ipnPaid": 0,
+      "opvPaid": 0,
+      "paidIncome": 0
+    },
+    {
+      "person": "870101300019",
+      "period": "2026-01",
+      "net": 86186400,
+      "paid": 0,
+      "returned": 0,
+      "due": 86186400,
+      "overpaid": 0,
+      "balance": 86186400,
+      "ipnPaid": 0,
+      "opvPaid": 0,
+      "paidIncome": 0
+    },
+    {
+      "person": "870101300019",
+      "period": "2026-02",
+      "net": 86186400,
+      "paid": 0,
+      "returned": 0,
+      "due": 86186400,
+      "overpaid": 0,
+      "balance": 86186400,
+      "ipnPaid": 0,
+      "opvPaid": 0,
+      "paidIncome": 0
+    },
+    {
+      "person": "870101300019",
+      "period": "2026-03",
+      "net": 86186400,
+      "paid": 0,
+      "returned": 0,
+      "due": 86186400,
+      "overpaid": 0,
+      "balance": 86186400,
+      "ipnPaid": 0,
+      "opvPaid": 0,
+      "paidIncome": 0
+    }
+  ],
+  "cash": {
+    "2026-01": {
+      "paid": 23760000,
+      "returned": 0,
+      "paidIncome": 30000000,
+      "ipn": 2640000,
+      "opv": 3000000,
+      "remitted": 0
+    },
+    "2026-02": {
+      "paid": 23760000,
+      "returned": 0,
+      "paidIncome": 30000000,
+      "ipn": 2640000,
+      "opv": 3000000,
+      "remitted": 0
+    },
+    "2026-03": {
+      "paid": 23760000,
+      "returned": 0,
+      "paidIncome": 30000000,
+      "ipn": 2640000,
+      "opv": 3000000,
+      "remitted": 0
+    }
+  },
+  "movements": [
+    {
+      "id": "P1",
+      "person": "900101300017",
+      "period": "2026-01",
+      "date": 20260120,
+      "kind": "payment",
+      "amount": 23760000,
+      "ipn": 2640000,
+      "opv": 3000000,
+      "paidIncome": 30000000
+    },
+    {
+      "id": "P2",
+      "person": "900101300017",
+      "period": "2026-02",
+      "date": 20260220,
+      "kind": "payment",
+      "amount": 23760000,
+      "ipn": 2640000,
+      "opv": 3000000,
+      "paidIncome": 30000000
+    },
+    {
+      "id": "P3",
+      "person": "900101300017",
+      "period": "2026-03",
+      "date": 20260320,
+      "kind": "payment",
+      "amount": 23760000,
+      "ipn": 2640000,
+      "opv": 3000000,
+      "paidIncome": 30000000
+    }
+  ]
+}
