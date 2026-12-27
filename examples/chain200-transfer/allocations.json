@@ -1,0 +1,42 @@
+{
+  "organization": "990140000017",
+  "quarter": "2026-Q1",
+  "contracts": [
+    {
+      "number": "001",
+      "date": "01.02.2020",
+      "base": [
+        25,
+        25,
+        25
+      ],
+      "rate": [
+        6,
+        6,
+        6
+      ]
+    }
+  ],
+  "routing": {
+    "departments": {
+      "A": "990140000027",
+      "D": "990140000017",
+      "B": "990140000037"
+    },
+    "opening": [],
+    "basis": "transfer",
+    "payments": {
+      "EH": "D",
+      "EB": "B",
+      "E1": "A"
+    },
+    "flags": [
+      {
+        "person": "900101300017",
+        "category": "1",
+        "value": true,
+        "basis": "demo-G"
+      }
+    ]
+  }
+}

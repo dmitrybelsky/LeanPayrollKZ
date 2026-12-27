@@ -5,6 +5,7 @@ from decimal import Decimal, ROUND_HALF_UP
 from uuid import UUID
 
 from cash import require
+from gph_status import resolve
 from isna_layout import validate
 from replay import decode
 from settlement import settle
@@ -59,11 +60,13 @@ def payroll_form(doc, quarter, data, *, allocated=False):
         allocated or not (c.get("application_03") or c.get("application_04")),
         "splitRequiresAllocation",
     )
-    return f, r["warnings"]
+    return f, r["warnings"], r
 
 
 def fill(doc, quarter, path, gph_status):
-    f, warnings = payroll_form(doc, quarter, decode(path.read_bytes()))
+    f, warnings, _ = payroll_form(doc, quarter, decode(path.read_bytes()))
+    gph_status, _ = resolve(doc, f, gph_status, warnings)
+    require(gph_status != "12" or "gphJanuaryGap" not in warnings, "gphJanuaryGap")
     c = doc["fnoContent"]
     for line, value in f["lines"].items():
         _, code, n = line.split(".")

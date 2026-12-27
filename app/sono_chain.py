@@ -6,6 +6,7 @@ from decimal import Decimal
 
 from amendments import ensure, merge
 from cash import require
+from gph_status import history
 from isna_wire import MONTHS
 from sono import normalize
 from sono_checks import periods
@@ -67,9 +68,15 @@ def legacy_report(raw, data, result, plan, additions=()):
 
         c, audit = merge(c, changes())
         warnings.append("additionalReturnReview")
+    service = any(x["form"] == "200.05" and x["category"] == "2" for x in f["persons"])
+    payments = history(f, warnings)
     report = compare_content(
-        c, org, data, f, warnings, errors, plan, None, True, legacy=True
+        c, org, data, f, warnings, errors, plan, None, True, ledger=result, legacy=True
     )
+    if service:
+        report["gphStatusAudit"] = dict(
+            code="2", source="sono", revision=source["revision"], payments=payments
+        )
     if additions:
         report["amendments"] = audit
     indicated = {"200." + code for code in forms if code != "00"}

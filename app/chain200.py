@@ -144,7 +144,11 @@ def load(path, pin):
     parts = {}
     if "gphStatus" in manifest:
         require(
-            scope["quarter"][:4] >= "2026" and manifest["gphStatus"] in ("2", "12"),
+            scope["quarter"][:4] >= "2026"
+            and (
+                manifest["gphStatus"] in ("2", "12")
+                or isinstance(manifest["gphStatus"], dict)
+            ),
             "invalidGphStatus",
         )
         parts["gphStatus"] = manifest["gphStatus"]
@@ -317,7 +321,7 @@ def classify(declaration, request, form, exclusions):
     )
 
 
-def audit(path, pin, prior=None):
+def audit(path, pin, prior=None, *, show_bins=False):
     parts, scope, evidence, digest, digests = load(path, pin)
     warnings = []
     if not pin:
@@ -394,6 +398,14 @@ def audit(path, pin, prior=None):
             additions=[read(raw) for raw in parts["extras"]],
         )
         warnings.extend(declaration["warnings"])
+    if show_bins:
+        rows = declaration.get("unitSchedule")
+        require(rows, "missingUnitSchedule")
+        org = scope["organization"]
+        plan = parts["allocations"]["routing"]
+        bins = [org, *sorted(set(plan["departments"].values()) - {org})]
+        for row, key in zip(rows, bins, strict=True):
+            row["bin"] = key
     request = data["forms"][0]
     scope_report = classify(
         declaration,
@@ -479,13 +491,14 @@ def main():
     p = argparse.ArgumentParser()
     p.add_argument("manifest", type=Path)
     p.add_argument("--pin")
+    p.add_argument("--unit-bins", action="store_true")
     p.add_argument("--previous", type=Path)
     p.add_argument("--previous-pin")
     args = p.parse_args()
     try:
         require(bool(args.previous) == bool(args.previous_pin), "missingPreviousPin")
         prior = audit(args.previous, args.previous_pin) if args.previous else None
-        report, _, _ = audit(args.manifest, args.pin, prior)
+        report, _, _ = audit(args.manifest, args.pin, prior, show_bins=args.unit_bins)
     except (BundleError, ImportFault, MissingGphStatus, AmendmentError) as exc:
         print(json.dumps({"error": str(exc)}))
         return 2

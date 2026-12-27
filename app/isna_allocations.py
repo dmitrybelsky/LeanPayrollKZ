@@ -1,10 +1,11 @@
-"""Independent, fixed assignment of people to units for the whole ledger."""
+"""Compare controls using fixed assignments or documented department movements."""
 
 from decimal import Decimal, ROUND_HALF_UP
 from isna_layout import validate
 from cash import require
 from isna_wire import MONTHS
 from settlement import settle
+from unit_schedule import schedule
 from sono_checks import valid_id
 
 # Order 695, annex 8, para 25. Branch numbers differ from the head's lines.
@@ -14,11 +15,31 @@ BRANCH = {1: 1, 2: 2, 3: 3, 4: 5, 5: 8, 6: 10, 7: 11, 8: 13, 9: 15}
 def partition(data, controls, quarter):
     org = data["register"]["organization"]
     require(
-        set(controls) == {"quarter", "organization", "units", "contracts"}
+        set(controls)
+        == {
+            "quarter",
+            "organization",
+            "routing" if "routing" in controls else "units",
+            "contracts",
+        }
         and controls["organization"] == org
         and controls["quarter"] == quarter,
         "allocationScope",
     )
+    if "routing" in controls:
+        r = controls["routing"]
+        require(
+            set(r) - {"flags", "services"}
+            == {"basis", "departments", "opening", "payments"}
+            and isinstance(controls["contracts"], list)
+            and isinstance(r["departments"], dict)
+            and isinstance(r["payments"], dict)
+            and isinstance(r["opening"], list),
+            "routingShape",
+        )
+        bins = set(r["departments"].values())
+        require(org in bins and all(valid_id(b) for b in bins), "allocationUnit")
+        return {}, bins
     require(
         isinstance(controls["units"], list) and isinstance(controls["contracts"], list),
         "allocationShape",
@@ -91,14 +112,31 @@ def compare_sections(code, expected, observed, identity, compare, unsupported):
         unsupported.append(dict(line=code, row=index, reason="unmatchedZupSection"))
 
 
-def allocate(data, plan, content, form, warnings, compare, unsupported):
+def allocate(data, plan, content, form, warnings, compare, unsupported, ledger):
     quarter = form["quarter"]
     owners, bins = partition(data, plan, quarter)
     org = plan["organization"]
-    branches = {}
+    branches, units, flags = {}, {}, {}
+    if "routing" in plan:
+        units, flags, owners = schedule(
+            plan["routing"], org, form, ledger, warnings, data["register"]
+        )
+    else:
+        fixed = {}
+        for row in ledger["accounts"]:
+            if row.get("opening"):
+                continue
+            for part in row.get("allocations", [row]):
+                department = part["department"]
+                require(
+                    fixed.setdefault(row["person"], department) == department,
+                    "departmentRoutingRequired",
+                )
     if len(bins) > 1:
         for key in sorted(bins):
-            lines = unit_lines(data, owners, key, quarter)
+            lines = (
+                units[key]["lines"] if units else unit_lines(data, owners, key, quarter)
+            )
             if key == org:
                 form["lines"] = {k: v for k, v in form["lines"].items() if k.startswith("200.01.")}
                 form["lines"].update({k: v for k, v in lines.items() if k.startswith("200.00.")})
@@ -131,7 +169,7 @@ def allocate(data, plan, content, form, warnings, compare, unsupported):
         compare,
         unsupported,
     )
-    return owners
+    return owners, units, flags
 
 
 def contract_lines(contracts):

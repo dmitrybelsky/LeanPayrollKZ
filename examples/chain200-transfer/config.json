@@ -1,0 +1,244 @@
+{
+  "organization": "990140000017",
+  "organizationRef": "O1",
+  "release": "synthetic-3",
+  "snapshot": "test-2026",
+  "start": 202601,
+  "stop": 202603,
+  "employees": [
+    {
+      "person": "900101300017",
+      "department": "A",
+      "contract": "CA",
+      "ledger": {
+        "mode": "taxes",
+        "birthYear": 1990,
+        "opening": {
+          "tax": 0,
+          "taxable": 0,
+          "basic": 0,
+          "unused": 0
+        },
+        "months": [
+          {
+            "month": 202601,
+            "regime": "company",
+            "status": "ordinary",
+            "basic": false,
+            "employmentChange": false,
+            "transfers": [
+              {
+                "contract": "CA",
+                "department": "D",
+                "start": 20260101,
+                "stop": 20260109
+              },
+              {
+                "contract": "CA",
+                "department": "B",
+                "start": 20260110,
+                "stop": 20260119
+              },
+              {
+                "contract": "CA",
+                "department": "A",
+                "start": 20260120,
+                "stop": 20260131
+              }
+            ]
+          },
+          {
+            "month": 202602,
+            "regime": "company",
+            "status": "ordinary",
+            "basic": false,
+            "employmentChange": false
+          },
+          {
+            "month": 202603,
+            "regime": "company",
+            "status": "ordinary",
+            "basic": false,
+            "employmentChange": false
+          }
+        ]
+      },
+      "refs": {
+        "E1": {
+          "contract": "CA",
+          "department": "A"
+        },
+        "EH": {
+          "contract": "CA",
+          "department": "D"
+        },
+        "EB": {
+          "contract": "CA",
+          "department": "B"
+        }
+      }
+    },
+    {
+      "person": "850101400011",
+      "department": "D",
+      "contract": "ext-foreign",
+      "ledger": {
+        "mode": "taxes",
+        "birthYear": 1990,
+        "opening": {
+          "tax": 0,
+          "taxable": 0,
+          "basic": 0,
+          "unused": 0
+        },
+        "months": [
+          {
+            "month": 202601,
+            "regime": "company",
+            "status": "ordinary",
+            "basic": false,
+            "employmentChange": false,
+            "crossBorder": {
+              "tax": "nonresident",
+              "citizenship": "UZ",
+              "social": "temporary",
+              "workCountry": "KZ",
+              "taxProof": "residence",
+              "socialProof": "coverage"
+            }
+          },
+          {
+            "month": 202602,
+            "regime": "company",
+            "status": "ordinary",
+            "basic": false,
+            "employmentChange": false,
+            "crossBorder": {
+              "tax": "nonresident",
+              "citizenship": "UZ",
+              "social": "temporary",
+              "workCountry": "KZ",
+              "taxProof": "residence",
+              "socialProof": "coverage"
+            }
+          },
+          {
+            "month": 202603,
+            "regime": "company",
+            "status": "ordinary",
+            "basic": false,
+            "employmentChange": false,
+            "crossBorder": {
+              "tax": "nonresident",
+              "citizenship": "UZ",
+              "social": "temporary",
+              "workCountry": "KZ",
+              "taxProof": "residence",
+              "socialProof": "coverage"
+            }
+          }
+        ]
+      },
+      "refs": {
+        "E2": {
+          "contract": "ext-foreign",
+          "department": "D"
+        }
+      }
+    },
+    {
+      "person": "870101300019",
+      "department": "D",
+      "contract": "tax-single",
+      "ledger": {
+        "mode": "taxes",
+        "birthYear": 1990,
+        "opening": {
+          "tax": 0,
+          "taxable": 0,
+          "basic": 0,
+          "unused": 0
+        },
+        "months": [
+          {
+            "month": 202601,
+            "regime": "single",
+            "status": "ordinary",
+            "basic": false,
+            "employmentChange": false,
+            "evidence": "EP-01",
+            "hazardous": 20000000
+          },
+          {
+            "month": 202602,
+            "regime": "single",
+            "status": "ordinary",
+            "basic": false,
+            "employmentChange": false,
+            "evidence": "EP-01",
+            "hazardous": 20000000
+          },
+          {
+            "month": 202603,
+            "regime": "single",
+            "status": "ordinary",
+            "basic": false,
+            "employmentChange": false,
+            "evidence": "EP-01",
+            "hazardous": 20000000
+          }
+        ]
+      },
+      "refs": {
+        "E3": {
+          "contract": "tax-single",
+          "department": "D"
+        }
+      }
+    }
+  ],
+  "sources": [
+    {
+      "entity": "Document_НачислениеЗарплаты",
+      "table": "Начисления",
+      "fields": {
+        "org": "Организация_Key",
+        "month": "МесяцНачисления",
+        "employee": "Сотрудник_Key",
+        "amount": "Результат"
+      },
+      "order": [
+        "Ref_Key"
+      ],
+      "expectedRows": 9,
+      "expectedLines": 13
+    },
+    {
+      "entity": "AccumulationRegister_Расчеты",
+      "fields": {
+        "org": "Организация_Key",
+        "month": "МесяцНачисления",
+        "employee": "Сотрудник_Key"
+      },
+      "metrics": {
+        "gross": "Начислено",
+        "opv": "ОПВ",
+        "vosms": "ВОСМС",
+        "ipn": "ИПН",
+        "net": "НаРуки",
+        "opvr": "ОПВР",
+        "oppv": "ОППВ",
+        "oosms": "ООСМС",
+        "so": "СО",
+        "sn": "СН",
+        "gross_plus_employer": "Затраты"
+      },
+      "order": [
+        "Recorder",
+        "LineNumber"
+      ],
+      "expectedRows": 11,
+      "expectedLines": 11
+    }
+  ]
+}

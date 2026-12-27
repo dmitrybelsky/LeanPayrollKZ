@@ -1,0 +1,78 @@
+{
+  "product": "ZUP-KZ-3.1",
+  "evidence": "synthetic",
+  "files": {
+    "config": {
+      "scope": {
+        "base": "DEMO",
+        "organization": "990140000017",
+        "quarter": "2026-Q1",
+        "snapshot": "test-2026",
+        "release": "synthetic-3",
+        "asOf": 20260330
+      },
+      "file": "config.json",
+      "sha256": "d7d4cb1c2205768f334d6f6484d7567f3c868558f68b7cf7f5b57126666f817e"
+    },
+    "snapshot": {
+      "scope": {
+        "base": "DEMO",
+        "organization": "990140000017",
+        "quarter": "2026-Q1",
+        "snapshot": "test-2026",
+        "release": "synthetic-3",
+        "asOf": 20260330
+      },
+      "file": "snapshot.json",
+      "sha256": "9b00ec548da708e5f237ea6784096c3a28d2564b6cdd491bd50323da1ea78c7b"
+    },
+    "payments": {
+      "scope": {
+        "base": "DEMO",
+        "organization": "990140000017",
+        "quarter": "2026-Q1",
+        "snapshot": "test-2026",
+        "release": "synthetic-3",
+        "asOf": 20260330
+      },
+      "file": "payments.json",
+      "sha256": "e232670a4f09d68f74c6caabf5043a26d3517b76583bf4eed88024c73a0eec2e"
+    },
+    "balances": {
+      "scope": {
+        "base": "DEMO",
+        "organization": "990140000017",
+        "quarter": "2026-Q1",
+        "snapshot": "test-2026",
+        "release": "synthetic-3",
+        "asOf": 20260330
+      },
+      "file": "balances.json",
+      "sha256": "6137ed3234446c7b05776c60871e602ac1c5b48e84bed1574f76f31cad02b873"
+    },
+    "allocations": {
+      "scope": {
+        "base": "DEMO",
+        "organization": "990140000017",
+        "quarter": "2026-Q1",
+        "snapshot": "test-2026",
+        "release": "synthetic-3",
+        "asOf": 20260330
+      },
+      "file": "allocations.json",
+      "sha256": "37fb1e815ce8214358c53f784604e76f5421eb82912702f4cdd73a85f4875173"
+    },
+    "declaration": {
+      "scope": {
+        "base": "DEMO",
+        "organization": "990140000017",
+        "quarter": "2026-Q1",
+        "snapshot": "test-2026",
+        "release": "synthetic-3",
+        "asOf": 20260330
+      },
+      "file": "declaration.json",
+      "sha256": "5b5b66ea7a27c8c156e97e9816cce45c0150718faf6efb054acfff17812a0876"
+    }
+  }
+}

@@ -143,7 +143,27 @@ def attach(employees, gross, organization):
             keys = sorted(by_month[primary[2], primary[4]])
             if any(gross[k] < 0 for k in keys):
                 raise ImportFault("negativeAccrual")
-            if len(keys) == 1:
+            if "transfers" in month:
+                # Intervals come from HR evidence. Amounts always come from posted documents.
+                intervals = month.pop("transfers")
+                if not isinstance(intervals, list) or len(intervals) != len(keys):
+                    raise ImportFault("transferCoverage")
+                keyed = {}
+                for part in intervals:
+                    if set(part) != {"contract", "department", "start", "stop"}:
+                        raise ImportFault("transferFields")
+                    k = (
+                        organization,
+                        part["department"],
+                        emp["person"],
+                        part["contract"],
+                        primary[4],
+                    )
+                    if k not in keys or k in keyed:
+                        raise ImportFault("transferCoverage")
+                    keyed[k] = part
+                month["contracts"] = [dict(keyed[k], gross=gross.pop(k)) for k in keys]
+            elif len(keys) == 1:
                 month["gross"] = gross.pop(primary)
             else:
                 month["contracts"] = [

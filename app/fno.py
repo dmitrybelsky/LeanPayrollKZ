@@ -136,6 +136,7 @@ def build_form(request, as_of, reg, rows, opening, events, *, exact_ep=False):
 
     parts = allocated(rows, [e for e in events if e["date"] <= last], opening, reg)
     warnings = set()
+    service_payments = []
     split_people = set()
     unallocated = {}
     for entry in opening:
@@ -226,6 +227,8 @@ def build_form(request, as_of, reg, rows, opening, events, *, exact_ep=False):
                 split_people.add(target[:2])
                 warnings.add("splitPaymentReview")
                 continue
+            if target[0] == "200.05" and target[2] == "2" and e["kind"] == "payment":
+                service_payments.append(dict(accrual=key[1], date=e["date"]))
             cols = CASH_COLUMNS[target[0]][year >= 2026].split()
             for field, col in zip(("paidIncome", "ipn", "opv"), cols, strict=True):
                 persons[target][col] += sign * e.get(field, 0)
@@ -291,6 +294,7 @@ def build_form(request, as_of, reg, rows, opening, events, *, exact_ep=False):
     ]
     return dict(
         quarter=request["quarter"],
+        servicePayments=service_payments,
         through=last,
         rounding=rounding,
         lines=lines,

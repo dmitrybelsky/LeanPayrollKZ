@@ -39,7 +39,9 @@ def main():
     for flag in ("--sono", "--zup-xml", "--previous", "--past-payroll"):
         parser.add_argument(flag, action="append", type=Path, default=[])
     parser.add_argument("--revision", type=int, choices=[141, 142])
-    parser.add_argument("--gph-status", choices=["2", "12"])
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument("--gph-status", choices=["2", "12"])
+    group.add_argument("--gph-decision", type=Path)
     parser.add_argument("--payroll", type=Path)
     parser.add_argument("--reconcile-payroll", type=Path)
     parser.add_argument("--allocations", type=Path)
@@ -53,6 +55,10 @@ def main():
             not args.require_all_sections or args.reconcile_payroll, "sectionsRequireReconciliation"
         )
         require(not args.allocations or args.reconcile_payroll, "allocationsRequireReconciliation")
+        if args.gph_decision:
+            require(args.reconcile_payroll or args.payroll, "gphRequiresPayroll")
+            args.gph_status = read(args.gph_decision.read_bytes())
+            require(isinstance(args.gph_status, dict), "gphDecisionScope")
         if args.reconcile_payroll:
             from zup200 import reconcile
 

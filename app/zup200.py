@@ -4,6 +4,7 @@ from copy import deepcopy
 
 from amendments import isna_changes, merge
 from cash import require
+from gph_status import resolve
 from replay import decode
 from isna_allocations import allocate
 from sono_checks import valid_id
@@ -51,16 +52,28 @@ def reconcile_data(
         check(deepcopy(doc))
     except (ValueError, KeyError, TypeError, AttributeError) as exc:
         source_issues.append(str(exc) if isinstance(exc, ValueError) else "incompleteSource")
-    f, warnings = payroll_form(doc, quarter, data, allocated=plan is not None)
+    f, warnings, ledger = payroll_form(doc, quarter, data, allocated=plan is not None)
     if doc["fnoYear"] == 2027:
         warnings.append("transitional2027Using2026Layout")
     if additions:
         c, audit = merge(c, isna_changes(doc, additions))
         check(deepcopy(dict(doc, fnoContent=c)))
         warnings.append("additionalReturnReview")
+    gph_status, status_audit = resolve(doc, f, gph_status, warnings)
     report = compare_content(
-        c, doc["taxpayerCode"], data, f, warnings, source_issues, plan, gph_status, require_all
+        c,
+        doc["taxpayerCode"],
+        data,
+        f,
+        warnings,
+        source_issues,
+        plan,
+        gph_status,
+        require_all,
+        ledger=ledger,
     )
+    if status_audit:
+        report["gphStatusAudit"] = status_audit
     if additions:
         report["amendments"] = audit
     signals = {
@@ -85,7 +98,18 @@ def branch_detail(content, org):
 
 
 def compare_content(
-    c, org, data, f, warnings, source_issues, plan, gph_status, require_all, *, legacy=False
+    c,
+    org,
+    data,
+    f,
+    warnings,
+    source_issues,
+    plan,
+    gph_status,
+    require_all,
+    *,
+    ledger,
+    legacy=False,
 ):
     quarter = f["quarter"]
     differences, missing, unsupported = [], [], []
@@ -103,9 +127,15 @@ def compare_content(
                     dict(ref, expected=expected, actual=actual, delta=actual - expected)
                 )
 
-    owners = {}
+    if not c.get("application_03") and any(
+        row.get("G") for row in c.get("application_05", [])
+    ):
+        source_issues.append("branchFlagWithoutSection")
+    owners, units, flags = {}, {}, {}
     if plan is not None:
-        owners = allocate(data, plan, c, f, warnings, compare, unsupported)
+        owners, units, flags = allocate(
+            data, plan, c, f, warnings, compare, unsupported, ledger
+        )
     for line, numbers in f["lines"].items():
         _, code, n = line.split(".")
         section = c.get("calculatedIndicators" if code == "00" else "application_01", {})
@@ -155,10 +185,16 @@ def compare_content(
         index, row = actual.pop(key, (None, {}))
         if index is None:
             unsupported.append(dict(line=line, status=status, reason="unmatchedPayrollPerson"))
-        if index and line == "200.05" and c.get("application_03"):
+        membership = flags.get((item["person"], item["category"]), set())
+        if index and line == "200.05" and units and len(membership) != 1:
+            warnings.append("mixedBranchFlagReview")
+            unsupported.append(
+                dict(line=line, row=index, slot="G", reason="ambiguousBranchFlag")
+            )
+        elif index and line == "200.05" and c.get("application_03"):
             compare(
                 dict(line=line, row=index, status=status, slot="G"),
-                owner != org,
+                next(iter(membership)) if units else owner != org,
                 row.get("G"),
             )
         for col, value in item["columns"].items():
@@ -206,6 +242,8 @@ def compare_content(
     return dict(
         quarter=quarter,
         scope="computedCells",
+        unitSchedule=list(units.values()),
+        branchRounding=f.get("branchRounding", []),
         reviewRequired=review,
         sourceIssues=source_issues,
         status=status,
