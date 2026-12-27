@@ -1,0 +1,35 @@
+{
+  "mode": "career",
+  "contract": "CA",
+  "through": 202302,
+  "confirmed": true,
+  "changes": [
+    {
+      "date": 20230201,
+      "document": "H",
+      "reason": "hire",
+      "position": "engineer",
+      "department": "A",
+      "week": 5,
+      "hours": 40,
+      "loadBP": 10000,
+      "salary": 20000000
+    },
+    {
+      "date": 20230215,
+      "document": "T",
+      "reason": "transfer",
+      "position": "lead",
+      "department": "B",
+      "week": 6,
+      "hours": 40,
+      "loadBP": 5000,
+      "salary": 24000000,
+      "evidence": "ADD"
+    }
+  ],
+  "absences": [
+    20230225
+  ],
+  "awards": []
+}

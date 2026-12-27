@@ -7,7 +7,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 MODULES = [f"LeanPayrollKZ/{name}.lean" for name in
            ("Balances", "Calendar", "Input", "Core", "Time", "Funds", "Shifts", "Settlement", "Allocation", "Family", "Extensions", "Collections", "Earnings", "TaxMatrix", "Taxes", "BenefitCore", "LeaveBook",
-            "Average", "BenefitInput", "LeaveChanges", "Benefits", "ConcurrentLeave", "LeaveRecovery")] + ["LeanPayrollKZ.lean", "Main.lean"]
+            "Average", "Career", "BenefitInput", "LeaveChanges", "Benefits", "ConcurrentLeave", "LeaveRecovery")] + ["LeanPayrollKZ.lean", "Main.lean"]
 CHANGES = [
     ("432500, 8500000, 35", "432500, 8500000, 45", "opvr", 1350000),
     ("1025,1216]", "1025,1217]", "error", "calendarMismatch"),
@@ -90,6 +90,10 @@ def main():
             print(f"Detected {old} -> {new} ({key})")
 
         for example, old, new, select, expected, wrong in [
+            ("career", "t.salary*t.loadBP*actual.length", "t.salary*10000*actual.length",
+             lambda r: r["months"][0]["gross"], 15500000, 21000000),
+            ("career-leave", 'if a.kind == "once" then', 'if ["once","half"].contains a.kind then',
+             lambda r: r["events"][0]["career"]["excluded"][0][0], "once", "half"),
             ("leave-chain", "applied := (step.parent,booked) :: applied",
              "applied := (original.id,booked) :: applied",
              lambda r: r["jobs"][1]["book"]["deferred"], 2, 8),

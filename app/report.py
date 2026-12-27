@@ -1,6 +1,7 @@
 """Strict JSON input on stdin, a standalone demonstration slip on stdout."""
 import html
 import json
+from career_report import staff_table, career_page, basis_table
 from extra_report import NOTES, breakdown, leave_section, family_section
 import subprocess
 import sys
@@ -281,6 +282,7 @@ td:first-child,th:first-child{text-align:left}strong{color:#126354}
                         f"<p>{period}</p>"
                         f"<p>Средний заработок {amount(event['average']['rate'])} ₸ · "
                         f"отпускные <strong>{amount(event['gross'])} ₸</strong></p>")
+            rows.append(basis_table(event,{},amount))
             rows.append(revision_section(event))
             rows.append(interruption_section(job))
             for link in job.get("chain", []):
@@ -350,6 +352,7 @@ td:first-child,th:first-child{text-align:left}strong{color:#126354}
 <strong>{amount(avg['rate'])} ₸</strong> ({source})</p>""")
         if e["due"]:
             rows.append(f"<p>Крайний срок оплаты · {date_text(e['due'])}</p>")
+        rows.append(basis_table(e,data,amount))
         if e["kind"] == "average":
             continue
         rows.append(revision_section(e))
@@ -501,6 +504,8 @@ p{color:#375568}small{font-weight:400}
         for flag in m["warnings"]:
             out.append(f"<p><b>Предварительно.</b> {notes.get(flag, html.escape(flag))}</p>")
         out.append(breakdown(m, amount))
+        for staff in m.get("staff", []):
+            out.append(staff_table(staff, amount, date_text))
         if border := x.get("crossBorder"):
             status = "Нерезидент" if border["tax"] == "nonresident" else "Резидент"
             cover = {"permanent":"постоянное проживание", "temporary":"временное пребывание",
@@ -575,6 +580,9 @@ def main():
     slip = json.loads(result.stdout)
     if "error" in slip:
         sys.exit(json.dumps(slip, ensure_ascii=False))
+    if data.get("mode") == "career":
+        print(career_page(slip, amount, date_text))
+        return
     if data.get("mode") == "funds":
         from cash_report import fund_page
         print(fund_page(slip, data))

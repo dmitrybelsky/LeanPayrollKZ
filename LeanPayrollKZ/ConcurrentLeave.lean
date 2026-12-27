@@ -102,6 +102,7 @@ structure ConcurrentLeave where
 
 private def leaveEvent (job : LeaveJob) : Except String (EventResult × Nat) := do
   let some b := job.benefits? | throw "invalidLeaveJob"
+  if b.career?.any (·.contract != job.contract) then throw "careerContract"
   if job.order?.isSome || b.mode != "benefits" ||
       b.account.isSome then throw "invalidLeaveJob"
   let leaves := b.events.filter fun e => match e with

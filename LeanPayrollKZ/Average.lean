@@ -82,7 +82,7 @@ private def selectHistory (history : List History) :
       | .error e => .error e
       | .ok hs => .ok (h :: hs)
 
-private def totalHistory (event indexSalary : Nat) (bonuses : List Bonus) :
+private def totalHistory (factors : List (Nat × Nat × Nat)) (event indexSalary : Nat) (bonuses : List Bonus) :
     List History → Except String (Frac × Nat)
   | [] => .ok (fzero, 0)
   | h :: rest => do
@@ -90,12 +90,13 @@ private def totalHistory (event indexSalary : Nat) (bonuses : List Bonus) :
     if h.worked > 0 && h.norm == 0 then throw "invalidHistory"
     let net := h.gross - h.excluded
     if (h.worked == 0) != (net == 0) then throw "invalidHistory"
-    let (tailPay, tailWorked) ← totalHistory event indexSalary bonuses rest
+    let (tailPay, tailWorked) ← totalHistory factors event indexSalary bonuses rest
     if h.worked == 0 then return (tailPay, tailWorked)
     if indexSalary != 0 && (h.salary == 0 || h.salary > indexSalary) then throw "invalidHistory"
     let monthly := fadd ⟨net, 1⟩ (bonusPay event h bonuses)
-    let indexed := if indexSalary == 0 then monthly
-      else fscale monthly indexSalary h.salary
+    let indexed := match factors.lookup h.month with
+      | some (n,d) => fscale monthly n d
+      | none => if indexSalary == 0 then monthly else fscale monthly indexSalary h.salary
     return (fadd indexed tailPay, h.worked + tailWorked)
 
 private def result (basis source : String) (n d : Nat) : Average :=
@@ -121,7 +122,9 @@ private def salaryResult (event week hours salary loadBP : Nat) (basis : String)
   else .ok (result basis "salary" (salary*10000) (d*loadBP))
 
 def averageFor (date week hours : Nat) (basis : String) (hired salary indexSalary : Nat)
-    (history : List History) (bonuses : List Bonus) (loadBP := 10000) : Except String Average := do
+    (history : List History) (bonuses : List Bonus) (loadBP := 10000)
+    (verifiedPayments := false) (factors : List (Nat × Nat × Nat) := [])
+    (unitScale := 1) : Except String Average := do
   if !validDate date then throw "invalidDate"
   if !["day","hour","summed"].contains basis then throw "invalidBasis"
   let event := date / 100
@@ -131,13 +134,16 @@ def averageFor (date week hours : Nat) (basis : String) (hired salary indexSalar
   if hasDups ((bonuses.filter (·.kind == "monthly")).map (·.first)) then throw "invalidBonus"
   if hasDups (bonuses.map (fun b => b.id)) || bonuses.any (fun b => !validBonus b) then
     throw "invalidBonus"
+  -- Legacy month-only payments must precede the event month. Career has
+  -- already compared full payment dates and rejected same-day ambiguity.
+  let cutoff := if verifiedPayments then ymNext event else event
   let current ← selectHistory history (window event 12 hired)
-  let (cp, cw) ← totalHistory event indexSalary bonuses current
-  if cp.num != 0 then finish basis "current" cp cw
+  let (cp, cw) ← totalHistory factors cutoff indexSalary bonuses current
+  if cp.num != 0 then finish basis "current" (fscale cp unitScale 1) cw
   else
     let previous ← selectHistory history (window event 24 hired)
-    let (pp, pw) ← totalHistory event indexSalary bonuses previous
-    if pp.num != 0 then finish basis "previous" pp pw
+    let (pp, pw) ← totalHistory factors cutoff indexSalary bonuses previous
+    if pp.num != 0 then finish basis "previous" (fscale pp unitScale 1) pw
     else salaryResult event week hours salary loadBP basis
 
 end Payroll

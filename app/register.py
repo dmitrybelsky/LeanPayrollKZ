@@ -142,9 +142,12 @@ def payroll(org, previous=None):
             }
             row.update({k: slip[k] if k in slip else item[k] for k in MONEY})
             for field in ("contracts", "services", "single", "scale", "expenses", "qualification",
-                          "earnings", "collection", "topUp", "payMix", "leaveBook", "matrix"):
+                          "earnings", "collection", "topUp", "payMix", "leaveBook", "matrix", "staff"):
                 if field in item or field in month:
                     row[field] = item.get(field, month.get(field))
+            if "staff" in item and not any(part["contract"] == row["contract"]
+                                               for part in item["allocations"]):
+                raise ValueError("missingPrimaryContract")
             if "allocations" in item:
                 row["allocations"] = [
                     dict(part, department=part["department"] or row["department"])

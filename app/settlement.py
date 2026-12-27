@@ -6,7 +6,7 @@ import json
 import subprocess
 import sys
 import sqlite3
-from payroll_journal import journal
+from payroll_journal import journal, future_careers
 from copy import deepcopy
 from pathlib import Path
 
@@ -134,6 +134,11 @@ def revised(reg, corrections, leaves):
             require(not any(person == name for person, _ in orders), "leaveBaseConflict")
             # Replacement supports timesheets, benefits and reclassification.
             previous = emp["ledger"]
+            require(
+                future_careers(previous, event["date"])
+                == future_careers(event["ledger"], event["date"]),
+                "futureCorrection",
+            )
             emp["ledger"] = deepcopy(event["ledger"])
         else:
             require(

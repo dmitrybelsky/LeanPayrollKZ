@@ -276,7 +276,7 @@ private def sourcePay (source : Json) (birth : Nat) (preview : Bool) :
       (book.map (x.setObjVal! "leaveBook" ·)).getD x else x
     (x, label == .str (periodLabel hired) || label == .str (periodLabel termination))
 
-def runTaxes (input : Json) (preview := false) : Except String Json := do
+private def runTaxesBase (input : Json) (preview := false) : Except String Json := do
   let mut normalized := input
   let mut paid := []
   let mut evidence := #[]
@@ -322,4 +322,44 @@ def runTaxes (input : Json) (preview := false) : Except String Json := do
       let .arr more := t.getObjValD "warnings" | throw "invalidSource"
       enriched := enriched.push <| (row.setObjVal! "time" t).setObjVal! "warnings" (.arr (flags ++ more))
   return result.setObjVal! "months" (.arr enriched)
+
+-- Price each employment contract first, then use one tax ledger per person.
+def runTaxes (input : Json) (preview := false) : Except String Json := do
+  let .ok raw := input.getObjVal? "careers" | return ← runTaxesBase input preview
+  let .ok careers := fromJson? (α := List Career) raw | throw "invalidCareer"
+  if toJson careers != raw || careers.isEmpty || !distinctKeys (careers.map (·.contract)) then
+    throw "invalidCareer"
+  let .obj fields := input | throw "invalidInput"
+  let .arr months := input.getObjValD "months" | throw "invalidInput"
+  if (input.getObjVal? "source").isOk then throw "careerSourceConflict"
+  if !distinctKeys ((careers.flatMap (·.awards)).map (·.id)) then throw "duplicateCareerAward"
+  let plans := (← careers.mapM careerMonths).flatten
+  let starts := careers.filterMap (·.changes.head?)
+  let hireMonth := if starts.any (·.reason == "opening") then 0 else
+    starts.foldl (fun ym t => min ym (t.date/100)) 999912
+  let mut enriched := #[]
+  let mut staff := #[]
+  for m in months do
+    if ["gross","contracts","segments","earnings"].any (fun k => (m.getObjVal? k).isOk) then
+      throw "careerSourceConflict"
+    let .ok ym := (m.getObjValD "month").getNat? | throw "invalidMonth"
+    let rows := plans.filter (·.month == ym)
+    if rows.isEmpty || careers.any (·.through < ym) then throw "missingCareerMonth"
+    if (m.getObjValD "employmentChange") != toJson (ym == hireMonth) then
+      throw "careerEmploymentChange"
+    staff := staff.push (toJson rows)
+    let awards := rows.flatMap (·.awards)
+    let base := (rows.map (·.basicPay)).sum
+    let once := ((awards.filter (·.kind == "once")).map (·.amount)).sum
+    if (m.getObjVal? "payMix").isOk then throw "careerSourceConflict"
+    let mix : PayMix := ⟨base,once,String.intercalate ", " (awards.map (·.document))⟩
+    let priced := if awards.isEmpty || (rows.map (·.gross)).sum == once then m
+                  else m.setObjVal! "payMix" (toJson mix)
+    enriched := enriched.push (priced.setObjVal! "contracts" (toJson (rows.flatMap (·.contracts))))
+  let q := Json.obj (fields.erase compare "careers")
+  let result ← runTaxesBase (q.setObjVal! "months" (.arr enriched)) preview
+  let .arr rows := result.getObjValD "months" | throw "invalidInput"
+  let pairs := rows.toList.zip staff.toList
+  return result.setObjVal! "months" (toJson (pairs.map fun (row,ts) => row.setObjVal! "staff" ts))
+
 end Payroll

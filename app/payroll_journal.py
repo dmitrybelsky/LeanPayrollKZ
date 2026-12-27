@@ -35,6 +35,82 @@ def prefix(old, new):
     return new[len(old) :]
 
 
+CAREER_DATES = {"changes": "date", "awards": "accrued", "absences": None}
+
+
+def later_facts(plan, cutoff):
+    return {
+        field: [i for i in plan[field] if (i[key] if key else i) > cutoff]
+        for field, key in CAREER_DATES.items()
+    }
+
+
+def future_careers(ledger, cutoff):
+    result = {}
+    for plan in ledger.get("careers", []):
+        facts = later_facts(plan, cutoff)
+        if any(facts.values()):
+            result[plan["contract"]] = facts
+    return result
+
+
+def career_growth(old, new, closed):
+    """Only extend the confirmed horizon. Earlier changes require a correction."""
+    before, after = old.get("careers", []), new.get("careers", [])
+    require(isinstance(after, list) and len(after) >= len(before), "journalHistory")
+    for a, b in zip(before, after):
+
+        def identity(c):
+            return {
+                k: v for k, v in c.items() if k not in CAREER_DATES and k != "through"
+            }
+
+        require(
+            canonical(identity(a)) == canonical(identity(b))
+            and b["through"] >= a["through"],
+            "journalHistory",
+        )
+        for field, key in CAREER_DATES.items():
+            for item in prefix(a[field], b[field]):
+                date = item[key] if key else item
+                require(
+                    date // 100 > a["through"] and day(date) > closed, "journalHistory"
+                )
+    for c in after[len(before) :]:
+        require(c["changes"] and old["months"], "journalHistory")
+        date = c["changes"][0]["date"]
+        require(
+            date // 100 > old["months"][-1]["month"] and day(date) > closed,
+            "journalHistory",
+        )
+
+
+def extend_correction(original, replacement, last):
+    # Carry later facts onto the corrected baseline, never overwrite the order.
+    plans = replacement.get("careers", [])
+    if not plans and "careers" not in original:
+        return
+    source = {c["contract"]: c for c in original.get("careers", [])}
+    for c in plans:
+        previous = source.pop(c["contract"], None)
+        require(
+            previous is not None and c["through"] <= previous["through"],
+            "changedPeriodSet",
+        )
+        tail = later_facts(previous, c["through"] * 100 + 31)
+        for field, items in tail.items():
+            c[field].extend(deepcopy(items))
+        require(
+            later_facts(c, last * 100 + 31) == later_facts(previous, last * 100 + 31),
+            "futureCorrection",
+        )
+        c["through"] = previous["through"]
+    for c in source.values():
+        require(c["changes"] and "careers" in replacement, "changedPeriodSet")
+        require(c["changes"][0]["date"] // 100 > last, "changedPeriodSet")
+        plans.append(deepcopy(c))
+
+
 def check_growth(old, data, closed):
     require(canonical(data) != canonical(old), "unchangedJournal")
     require(data["asOf"] >= old["asOf"], "journalHistory")
@@ -44,9 +120,10 @@ def check_growth(old, data, closed):
         prev = prior.pop(emp["person"], None)
         months = emp["ledger"]["months"]
         if prev:
+            career_growth(prev["ledger"], emp["ledger"], closed)
 
             def stable(e):
-                return dict(e, ledger=dict(e["ledger"], months=[]))
+                return dict(e, ledger=dict(e["ledger"], months=[], careers=[]))
 
             require(canonical(stable(prev)) == canonical(stable(emp)), "journalHistory")
             months = prefix(prev["ledger"]["months"], months)
@@ -202,11 +279,19 @@ def calculate(facts, settle, reversals):
         if suffix:
             require(
                 replacement["months"]
-                and suffix[0]["month"] > change["date"] // 100
+                and (
+                    suffix[0]["month"] > change["date"] // 100
+                    or (
+                        "careers" in replacement
+                        and "careers" in original
+                        and suffix[0]["month"] == change["date"] // 100
+                    )
+                )
                 and "source" not in replacement
                 and "source" not in original,
                 "changedPeriodSet",
             )
+            extend_correction(original, replacement, replacement["months"][-1]["month"])
             replacement["months"].extend(deepcopy(suffix))
     report = settle(data)
     if any("original" in item for item in reversals):

@@ -1,3 +1,4 @@
+import LeanPayrollKZ.Career
 import LeanPayrollKZ.LeaveChanges
 import LeanPayrollKZ.Average
 import LeanPayrollKZ.BenefitInput
@@ -64,6 +65,7 @@ structure Benefits where
   absences : List Nat
   used : List (Nat × Nat)
   account : Option Account
+  career? : Option Career := none
   leaveChange? : Option LeaveChange := none
   loadBP? : Option Nat := none
   splitAtTermination? : Option Bool := none
@@ -81,6 +83,7 @@ structure EventResult where
   average : Average
   lines : List BenefitLine
   gross : Nat
+  career? : Option Json := none
   revision? : Option Json := none
   roundedHoursGross? : Option Nat := none
   unusedPay : Nat := 0
@@ -100,6 +103,8 @@ def Benefits.stopDate (b : Benefits) : Option Nat :=
     | _ => none
 
 def Benefits.validate (b : Benefits) : Except String (List Nat) := do
+  if b.career?.isSome && (b.history.any (·.month ≥ 202301) || !b.bonuses.isEmpty || b.indexSalary != 0) then
+    throw "careerSourceConflict"
   if b.loadBP?.any (fun n => n == 0 || n > 10000) then throw "invalidLoad"
   if !b.confirmed then throw "unconfirmed"
   if !validSchedule b.week b.hours || !["day","hour","summed"].contains b.basis then
@@ -253,6 +258,25 @@ def sickLines (b : Benefits) (a : Average) (ds : List Nat) (injury : Bool)
     lines := line :: lines
   return lines.reverse
 
+private def checkCareerLeave (b : Benefits) (id : String) (start last : Nat) : Except String Unit := do
+  let some c := b.career? | return
+  let some t := (c.changes.filter (·.date ≤ start)).getLast? | throw "careerTerms"
+  let mut prev := t
+  let mut expected := []
+  for x in c.changes do
+    if x.date ≤ start || x.date > last then continue
+    if x.week != prev.week || x.hours != prev.hours then throw "careerScheduleReview"
+    let rate := if x.salary == prev.salary then none else some x.salary
+    let load := if x.loadBP == prev.loadBP then none else some x.loadBP
+    let reason := if x.reason == "cut" then "decrease" else x.reason
+    if rate.isSome || load.isSome then
+      expected := (⟨x.date,x.document,load,rate,rate.map (fun _ => reason)⟩ : LeaveAmendment) :: expected
+    prev := x
+  let change := b.leaveChange?.filter (·.event == id)
+  if change.any (·.fullSalary != t.salary) ||
+      toJson ((change.map (·.changes)).getD []) != toJson expected.reverse then
+    throw "careerLeaveAmendment"
+
 def eventResults (b : Benefits) (earlier : List EventResult := []) : Except String (List EventResult) := do
   let skip ← b.validate
   let prior := (earlier.filter (·.kind == "sick")).flatMap (·.lines)
@@ -260,14 +284,22 @@ def eventResults (b : Benefits) (earlier : List EventResult := []) : Except Stri
   let mut priorMinutes := (earlier.flatMap (·.lines)).map (fun l => (l.month,l.units))
   let mut results := []
   for e in b.events do
-    let a ← averageFor e.date b.week b.hours b.basis b.hired b.salary b.indexSalary b.history b.bonuses (b.loadBP?.getD 10000)
+    let (a,career?) ← match b.career? with
+      | some q => do
+        let (avg,trace) ← careerAverage q e.date b.week b.hours b.basis b.hired b.salary (b.loadBP?.getD 10000) b.history
+        pure (avg, some trace)
+      | none => do
+        let avg ← averageFor e.date b.week b.hours b.basis b.hired b.salary b.indexSalary
+          b.history b.bonuses (b.loadBP?.getD 10000)
+        pure (avg, none)
     let base : EventResult :=
       { id := e.key, kind := "average", start := e.date, last := e.date,
-        due := none, average := a, lines := [], gross := 0 }
+        due := none, career?, average := a, lines := [], gross := 0 }
     match e with
     | .average .. => results := base :: results
     | .leave _ start days granted =>
       let dates ← leaveSpan start days
+      checkCareerLeave b e.key start (dates.getLast?.getD start)
       let due ← workFrom (if granted == 0 then start else granted) b.week b.hours 3 (granted == 0)
       let (comparison, roster) ← compareHistorical b a e dates
       let mut comparison? := comparison

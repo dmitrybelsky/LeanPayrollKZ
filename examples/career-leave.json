@@ -1,0 +1,83 @@
+{
+  "mode": "benefits",
+  "week": 5,
+  "hours": 40,
+  "basis": "day",
+  "confirmed": true,
+  "hired": 202301,
+  "salary": 20000000,
+  "indexSalary": 0,
+  "history": [],
+  "bonuses": [],
+  "events": [
+    {
+      "leave": {
+        "id": "L",
+        "start": 20240205,
+        "days": 7,
+        "granted": 0
+      }
+    }
+  ],
+  "absences": [],
+  "used": [],
+  "account": null,
+  "career": {
+    "mode": "career",
+    "contract": "CA",
+    "through": 202402,
+    "confirmed": true,
+    "changes": [
+      {
+        "date": 20230101,
+        "document": "H",
+        "reason": "hire",
+        "position": "engineer",
+        "department": "A",
+        "week": 5,
+        "hours": 40,
+        "loadBP": 10000,
+        "salary": 20000000
+      }
+    ],
+    "absences": [],
+    "awards": [
+      {
+        "id": "quarter",
+        "document": "D-quarter",
+        "kind": "quarter",
+        "first": 202301,
+        "accrued": 20230331,
+        "category": "system",
+        "amount": 3000000
+      },
+      {
+        "id": "Q2",
+        "document": "D2",
+        "kind": "quarter",
+        "first": 202304,
+        "accrued": 20230630,
+        "category": "system",
+        "amount": 4500000
+      },
+      {
+        "id": "half",
+        "document": "D-half",
+        "kind": "half",
+        "first": 202307,
+        "accrued": 20231231,
+        "category": "system",
+        "amount": 12000000
+      },
+      {
+        "id": "once",
+        "document": "D-once",
+        "kind": "once",
+        "first": 202312,
+        "accrued": 20231231,
+        "category": "system",
+        "amount": 500000
+      }
+    ]
+  }
+}
