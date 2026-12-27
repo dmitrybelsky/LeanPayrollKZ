@@ -529,3 +529,284 @@ class Chain(unittest.TestCase):
             self.assertEqual(
                 "transitional2027Using2026Layout" in r["warnings"], year == 2027
             )
+
+
+class Applicability(unittest.TestCase):
+    def test_quarter_without_annual_annexes_is_not_a_waiver_for_other_sections(self):
+        r = report(through(2026, 1))
+        a = r["declaration"]["applicability"]
+        self.assertEqual(a["required"], ["200.00", "200.01"])
+        self.assertEqual(a["outsidePeriod"], ["200.05", "200.06"])
+        self.assertEqual(a["unconfirmed"], ["200.02", "200.03", "200.04"])
+        self.assertFalse(r["applicableSectionsMatch"])
+        self.assertFalse(r["computedCellsMatch"])
+
+    def test_documented_exclusions_allow_only_the_applicable_comparison(self):
+        p = standard_quarter()
+        r = report(p)
+        a = r["declaration"]["applicability"]
+        self.assertEqual(a["notApplicable"], ["200.02", "200.03", "200.04"])
+        self.assertEqual(a["unconfirmed"], [])
+        self.assertTrue(r["applicableSectionsMatch"], r["declaration"])
+        self.assertFalse(r["computedCellsMatch"])
+        self.assertFalse(r["endToEnd"])
+        self.assertFalse(r["filingVerified"])
+        self.assertEqual(r["declaration"]["compared"], 51)
+        self.assertEqual(len(r["declaration"]["sectionsWithoutEvidence"]), 5)
+
+
+def standard_quarter(year=2026, q=1):
+    # One resident, 300 000 KZT/month. Controls from the worked salary example.
+    from test_sono import document, run
+
+    p = through(year, q)
+    sn, so, opvr = {
+        2023: (15630, 9450, 0),
+        2024: (15630, 9450, 4500),
+        2025: (15540, 13500, 7500),
+        2026: (15840, 13500, 10500),
+        2027: (15840, 13500, 13500),
+    }[year]
+    main = {1: 26400, 2: 30000, 3: 0, 5: sn, 8: so, 10: 9000, 11: 6000}
+    if year != 2023:
+        main[13] = opvr
+    income = {1: 300000, 3: 26400, 7: 300000, 8: 264000}
+    excluded = {"200.02": "STAFF-1", "200.03": "UNITS-1", "200.04": "CONTRACTS-1"}
+    if year <= 2025 or q == 4:
+        excluded["200.06"] = "EP-1"
+    p["applicability"] = dict(
+        organization=ORG,
+        quarter=f"{year}-Q{q}",
+        asOf=p["payments"]["asOf"],
+        snapshot=p["config"]["snapshot"],
+        confirmed=True,
+        exclusions=excluded,
+    )
+    if year < 2026:
+        d = document(year, q)
+        for section, lines in [("00", main), ("01", income)]:
+            fields = d["forms"][section][0]["fields"]
+            for n, amt in lines.items():
+                for m in (1, 2, 3):
+                    fields[f"field_200_{section}_{n:03}_{m}"] = amt
+        for n in (4, 5, 6):
+            fields = d["forms"]["01"][0]["fields"]
+            fields[f"field_200_01_{n:03}"] = 0
+        if year < 2025 or q == 4:
+            count = 3 if year < 2025 else 12
+            row = dict(
+                A=1,
+                B="Test",
+                C=PERSON,
+                D="1",
+                G=0,
+                H=300000 * count,
+                K=30000 * count,
+                L=6000 * count,
+                Q=26400 * count,
+                R=0,
+                S=300000 * count,
+                T=26400 * count,
+                U=30000 * count,
+                Z=so * count,
+                AA=sn * count,
+                AB=0,
+                AC=9000 * count,
+            )
+            if year >= 2024:
+                row["AD"] = opvr * count
+            d["forms"]["05"] = [dict(fields={}, rows=[row])]
+        xml = run(d, "--xml")
+        if not xml.stdout:
+            raise AssertionError(xml.stderr[:320])
+        p["declaration"] = xml.stdout
+    else:
+        c = p["declaration"]["fnoContent"]
+        c["commonInfo"].update(
+            _13=0, _14=0, _15=0, selectedApplications=["application_01"]
+        )
+        for section, lines in [
+            ("calculatedIndicators", main),
+            ("application_01", income),
+        ]:
+            for n, amt in lines.items():
+                c[section][f"_{n:03}"] = dict(I=amt, II=amt, III=amt, total=3 * amt)
+        c["application_01"].update(_004=0, _005=0, _006=0)
+        if q == 4:
+            c["commonInfo"]["selectedApplications"].append("application_05")
+            c["application_05"] = [
+                dict(
+                    index=0,
+                    B="Test",
+                    C=PERSON,
+                    D="1",
+                    G=False,
+                    H=3600000,
+                    K=360000,
+                    L=72000,
+                    O=316800,
+                    P=0,
+                    Q=3600000,
+                    R=316800,
+                    S=360000,
+                    W=162000,
+                    X=190080,
+                    Y=0,
+                    Z=108000,
+                    AA=12 * opvr,
+                )
+            ]
+    return p
+
+
+class DecisionControls(unittest.TestCase):
+    def test_only_confirmed_decisions_for_the_same_snapshot_and_optional_annexes(self):
+        for override in (
+            dict(confirmed=False),
+            dict(confirmed=1),
+            dict(quarter="2025-Q1"),
+            dict(organization="990140000027"),
+            dict(snapshot="other"),
+            dict(asOf=20260330),
+            dict(exclusions={"200.02": "  "}),
+            dict(exclusions={"200.01": "skip"}),
+            dict(exclusions={"200.00": "skip"}),
+            dict(exclusions={"200.07": "skip"}),
+            dict(exclusions=["200.03"]),
+        ):
+            with self.subTest(override=override):
+                p = standard_quarter()
+                p["applicability"].update(override)
+                self.assertEqual(report(p, rc=2)["error"], "invalidApplicability")
+        r = report(standard_quarter(), pinned=False)
+        self.assertFalse(r["applicableSectionsMatch"])
+        self.assertEqual(r["declaration"]["applicability"]["notApplicable"], [])
+
+    def test_source_signals_override_even_documented_exclusions(self):
+        for key, value, section in [
+            ("_11", True, "200.03"),
+            ("_14", 1, "200.04"),
+            ("_10", dict(_1=1, _2=1, _3=1, _4=1), "200.02"),
+        ]:
+            with self.subTest(key=key):
+                p = standard_quarter()
+                p["declaration"]["fnoContent"]["commonInfo"][key] = value
+                r = report(p)
+                a = r["declaration"]["applicability"]
+                self.assertNotIn(section, a["notApplicable"])
+                self.assertIn(section, a["required"])
+                self.assertIn(section, a["conflicts"])
+                self.assertIn(section, a["missingRequired"])
+                self.assertFalse(r["applicableSectionsMatch"])
+                self.assertIn("applicabilityConflict", r["warnings"])
+
+    def test_legacy_branch_and_foreign_counts_cannot_be_waived(self):
+        from test_sono import document, run
+
+        for field, code in (("Struct1", "200.03"), ("empl_not_res_1", "200.02")):
+            p = through(2024, 1)
+            d = document(2024)
+            d["forms"]["00"][0]["fields"][field] = 1
+            p["declaration"] = run(d, "--xml").stdout
+            p["applicability"] = dict(
+                standard_quarter()["applicability"],
+                quarter="2024-Q1",
+                asOf=20240331,
+                snapshot=p["config"]["snapshot"],
+                exclusions={code: "ref"},
+            )
+            a = report(p)["declaration"]["applicability"]
+            self.assertIn(code, a["conflicts"])
+            self.assertIn(code, a["missingRequired"])
+
+    def test_absent_return_preserves_expected_sections_from_registers(self):
+        p = example(2025)
+        del p["declaration"]
+        r = report(p)
+        a = r["declaration"]["applicability"]
+        self.assertEqual(a["outsidePeriod"], [])
+        self.assertEqual(a["missingRequired"], [f"200.0{i}" for i in range(7)])
+        self.assertFalse(r["applicableSectionsMatch"])
+
+    def test_incomplete_section_counts_differ_from_missing_sections(self):
+        p = standard_quarter()
+        del p["declaration"]["fnoContent"]["calculatedIndicators"]["_003"]["II"]
+        r = report(p)
+        a = r["declaration"]["applicability"]
+        self.assertEqual(a["missingRequired"], [])
+        self.assertEqual(a["incompleteRequired"], ["200.00"])
+        self.assertFalse(r["applicableSectionsMatch"])
+        self.assertIn({"line": "200.00.003", "slot": "II"}, r["declaration"]["missing"])
+
+    def test_legacy_boolean_branch_signal_cannot_bypass_scope(self):
+        from test_sono import document, run
+
+        p = through(2025, 1)
+        d = document(2025)
+        d["forms"]["00"][0]["fields"]["Struct1"] = 1
+        p["declaration"] = run(d, "--xml").stdout.replace(
+            b"Struct1>1<", b"Struct1>true<"
+        )
+        a = report(p)["declaration"]["applicability"]
+        self.assertIn("200.03", a["required"])
+
+    def test_person_branch_flag_blocks_exclusion_without_a_branch_page(self):
+        p = standard_quarter()
+        p["payments"]["forms"][0]["liquidation"] = 20260331
+        d = p["declaration"]
+        d["declarationTypes"] = ["LIQUIDATION"]
+        c = d["fnoContent"]
+        c["commonInfo"]["selectedApplications"].append("application_05")
+        c["application_05"] = [
+            dict(
+                index=0,
+                B="Test",
+                C=PERSON,
+                D="1",
+                G=True,
+                H=900000,
+                K=90000,
+                L=18000,
+                O=79200,
+                P=0,
+                Q=900000,
+                R=79200,
+                S=90000,
+                W=40500,
+                X=47520,
+                Y=0,
+                Z=27000,
+                AA=31500,
+            )
+        ]
+        p["applicability"]["exclusions"]["200.06"] = "EP-1"
+        a = report(p)["declaration"]["applicability"]
+        self.assertIn("200.03", a["conflicts"])
+
+    def test_independent_standard_quarter_across_twenty_periods(self):
+        for y, counts in [
+            (2023, [59, 59, 59, 59]),
+            (2024, [64, 64, 64, 64]),
+            (2025, [51, 51, 51, 64]),
+            (2026, [51, 51, 51, 64]),
+            (2027, [51, 51, 51, 64]),
+        ]:
+            for q, expected in enumerate(counts, 1):
+                with self.subTest(year=y, q=q):
+                    r = report(standard_quarter(y, q))
+                    d = r["declaration"]
+                    self.assertTrue(r["applicableSectionsMatch"], d["sourceIssues"])
+                    self.assertEqual(d["compared"], expected)
+                    self.assertFalse(r["computedCellsMatch"])
+                    self.assertFalse(r["endToEnd"])
+                    self.assertEqual(d["applicability"]["conflicts"], [])
+                    self.assertEqual(d["applicability"]["missingRequired"], [])
+                    self.assertEqual(d["applicability"]["unconfirmed"], [])
+                    self.assertEqual(
+                        d["applicability"]["outsidePeriod"],
+                        []
+                        if y < 2025 or q == 4
+                        else ["200.05"]
+                        if y == 2025
+                        else ["200.05", "200.06"],
+                    )

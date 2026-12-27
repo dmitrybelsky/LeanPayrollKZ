@@ -9,7 +9,7 @@ from isna_wire import MONTHS
 from sono import normalize
 from sono_checks import periods
 from sono_wire import PAGES, SCHEMA, read_xml
-from zup200 import compare_content
+from zup200 import branch_detail, compare_content
 
 
 def amounts(code, fields):
@@ -37,10 +37,11 @@ def legacy_report(raw, data, result, plan):
     forms = source["forms"]
     header = forms["00"][0]["fields"]
     org = result["organization"]
+    flags = validated["forms"]["00"][0]["fields"]
     require(q == f["quarter"] and header["iin"] == org, "wrongScope")
     require(
-        ("liquidation" in data["forms"][0]) == (header.get("dt_final") == "1")
-        and header.get("dt_additional") != "1",
+        ("liquidation" in data["forms"][0]) == (flags.get("dt_final") == "1")
+        and flags.get("dt_additional") != "1",
         "wrongKind",
     )
     c = {"calculatedIndicators": amounts("00", header)}
@@ -89,6 +90,13 @@ def legacy_report(raw, data, result, plan):
                 )
             else:
                 c["application_" + code] = rows
-    return compare_content(
+    report = compare_content(
         c, org, data, f, warnings, errors, plan, None, True, legacy=True
     )
+    indicated = {"200." + code for code in forms if code != "00"}
+    if flags.get("Struct1") == "1" or branch_detail(c, org):
+        indicated.add("200.03")
+    if any(int(header.get(f"empl_not_res_{n}") or 0) for n in range(1, 4)):
+        indicated.add("200.02")
+    report["indicatedSections"] = sorted(indicated)
+    return report

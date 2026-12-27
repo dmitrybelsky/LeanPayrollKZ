@@ -1,0 +1,12 @@
+{
+  "organization": "990140000017",
+  "quarter": "2026-Q1",
+  "asOf": 20260331,
+  "snapshot": "control-01",
+  "confirmed": true,
+  "exclusions": {
+    "200.02": "STAFF-1",
+    "200.03": "UNITS-1",
+    "200.04": "CONTRACTS-1"
+  }
+}

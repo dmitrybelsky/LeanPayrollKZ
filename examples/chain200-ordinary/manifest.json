@@ -1,0 +1,78 @@
+{
+  "product": "ZUP-KZ-3.1",
+  "evidence": "synthetic",
+  "files": {
+    "config": {
+      "scope": {
+        "base": "DEMO",
+        "organization": "990140000017",
+        "quarter": "2026-Q1",
+        "snapshot": "control-01",
+        "release": "synthetic-3",
+        "asOf": 20260331
+      },
+      "file": "config.json",
+      "sha256": "2348833cec67ebc1110613f3e98f97be0c49002b8322ef5fb32eb53e7a6cc6bc"
+    },
+    "snapshot": {
+      "scope": {
+        "base": "DEMO",
+        "organization": "990140000017",
+        "quarter": "2026-Q1",
+        "snapshot": "control-01",
+        "release": "synthetic-3",
+        "asOf": 20260331
+      },
+      "file": "snapshot.json",
+      "sha256": "ec7a946e0a7e7e60df076a40e52d44c11eb105641ec29ae8777cceeeedb2dcbc"
+    },
+    "payments": {
+      "scope": {
+        "base": "DEMO",
+        "organization": "990140000017",
+        "quarter": "2026-Q1",
+        "snapshot": "control-01",
+        "release": "synthetic-3",
+        "asOf": 20260331
+      },
+      "file": "payments.json",
+      "sha256": "b022e2d45600d7a3687fe6d42266d6f92330e9661c862f46996fa541e33a5669"
+    },
+    "balances": {
+      "scope": {
+        "base": "DEMO",
+        "organization": "990140000017",
+        "quarter": "2026-Q1",
+        "snapshot": "control-01",
+        "release": "synthetic-3",
+        "asOf": 20260331
+      },
+      "file": "balances.json",
+      "sha256": "651a276737227a20a945099f79890373c3509f3b57259c814ba85cdd055790d8"
+    },
+    "declaration": {
+      "scope": {
+        "base": "DEMO",
+        "organization": "990140000017",
+        "quarter": "2026-Q1",
+        "snapshot": "control-01",
+        "release": "synthetic-3",
+        "asOf": 20260331
+      },
+      "file": "declaration.json",
+      "sha256": "1d2a838dba4ff3fb80f9f7cef511e4434fa0780115d29d29a9261375b47be1ce"
+    },
+    "applicability": {
+      "scope": {
+        "base": "DEMO",
+        "organization": "990140000017",
+        "quarter": "2026-Q1",
+        "snapshot": "control-01",
+        "release": "synthetic-3",
+        "asOf": 20260331
+      },
+      "file": "applicability.json",
+      "sha256": "2e866ccc5574bc8b57e6aae0918af54f02a92aeafcaa45b0264e93a768467421"
+    }
+  }
+}

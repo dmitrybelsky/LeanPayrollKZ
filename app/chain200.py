@@ -13,6 +13,7 @@ from xml.etree.ElementTree import ParseError
 from cash import documents
 from fno import span
 from isna import encode, read
+from isna_allocations import contract_lines, partition
 from odata import ImportFault
 from register import payroll as calculate_payroll
 from replay import decode
@@ -115,7 +116,9 @@ def load(path, pin):
     files = manifest["files"]
     mandatory = {"config", "snapshot", "payments", "balances"}
     require(
-        mandatory <= files.keys() <= mandatory | {"declaration", "allocations"},
+        mandatory
+        <= files.keys()
+        <= mandatory | {"declaration", "allocations", "applicability"},
         "invalidRoles",
     )
     require(
@@ -162,6 +165,25 @@ def load(path, pin):
                 if name == "snapshot"
                 else decode(content)
             )
+        )
+    if "applicability" in parts:
+        decision = parts["applicability"]
+        keys = {"organization", "quarter", "asOf", "snapshot"}
+        require(
+            isinstance(decision, dict)
+            and set(decision) == keys | {"confirmed", "exclusions"}
+            and all(decision[key] == scope[key] for key in keys)
+            and decision["confirmed"] is True
+            and isinstance(decision["exclusions"], dict)
+            and decision["exclusions"].keys() <= set(SECTIONS[2:])
+            and all(
+                isinstance(ref, str)
+                and ref.strip()
+                and ref.isprintable()
+                and len(ref) <= 128
+                for ref in decision["exclusions"].values()
+            ),
+            "invalidApplicability",
         )
     config, pay = parts["config"], parts["payments"]
     require(
@@ -249,6 +271,44 @@ def rollover(prior, scope, parts, evidence):
     )
 
 
+def classify(declaration, request, form, exclusions):
+    quarter = request["quarter"]
+    coverage = declaration.get("coverage", {})
+    required = set(SECTIONS[:2]) | {item["form"] for item in form["persons"]}
+    outside = set()
+    if not quarter.endswith("Q4") and "liquidation" not in request:
+        for code, first in (("200.05", "2025"), ("200.06", "2026")):
+            if quarter[:4] >= first:
+                outside.add(code)
+                if code in coverage and coverage[code]["status"] == "noEvidence":
+                    coverage[code]["status"] = "outsidePeriod"
+    required.update(
+        code
+        for code, row in coverage.items()
+        if row["status"] not in ("noEvidence", "outsidePeriod")
+    )
+    required.update(declaration.get("indicatedSections", []))
+    conflicts = (set(exclusions) & (required | outside)) | (required & outside)
+    required -= outside
+    excluded = set(exclusions) - required - outside
+    return dict(
+        conflicts=sorted(conflicts),
+        incompleteRequired=sorted(
+            code
+            for code in required
+            if coverage.get(code, {}).get("compared")
+            and (coverage[code]["missing"] or coverage[code]["unsupported"])
+        ),
+        missingRequired=sorted(
+            code for code in required if not coverage.get(code, {}).get("compared")
+        ),
+        notApplicable=sorted(excluded),
+        required=sorted(required),
+        outsidePeriod=sorted(outside),
+        unconfirmed=sorted(set(SECTIONS) - required - outside - excluded),
+    )
+
+
 def audit(path, pin, prior=None):
     parts, scope, evidence, digest, digests = load(path, pin)
     warnings = []
@@ -292,8 +352,19 @@ def audit(path, pin, prior=None):
         warnings.append("missingPaymentControls")
     if "declaration" not in parts:
         warnings.append("missingDeclaration")
+        indicated = []
+        if "allocations" in parts:
+            plan = parts["allocations"]
+            _, bins = partition(data, plan, scope["quarter"])
+            if len(bins) > 1:
+                indicated.append("200.03")
+            if contract_lines(plan["contracts"]):
+                indicated.append("200.04")
         declaration = dict(
-            status="noEvidence", compared=0, sectionsWithoutEvidence=SECTIONS
+            status="noEvidence",
+            compared=0,
+            sectionsWithoutEvidence=SECTIONS,
+            indicatedSections=indicated,
         )
     elif scope["quarter"][:4] < "2026":
         declaration = legacy_report(
@@ -311,15 +382,15 @@ def audit(path, pin, prior=None):
         )
         warnings.extend(declaration["warnings"])
     request = data["forms"][0]
-    if (
-        "coverage" in declaration
-        and not scope["quarter"].endswith("Q4")
-        and "liquidation" not in request
-    ):
-        for code, first in (("200.05", "2025"), ("200.06", "2026")):
-            section = declaration["coverage"][code]
-            if scope["quarter"][:4] >= first and section["status"] == "noEvidence":
-                section["status"] = "outsidePeriod"
+    scope_report = classify(
+        declaration,
+        request,
+        result["forms"][0],
+        parts.get("applicability", {}).get("exclusions", {}) if pin else {},
+    )
+    declaration["applicability"] = scope_report
+    if scope_report["conflicts"]:
+        warnings.append("applicabilityConflict")
     carry = (
         rollover(prior, scope, parts, evidence) if prior else dict(status="noEvidence")
     )
@@ -331,7 +402,7 @@ def audit(path, pin, prior=None):
     different = any(
         v["status"] == "different" for v in (payroll, summary, declaration, carry)
     )
-    matched = bool(
+    comparable = bool(
         not different
         and payroll["compared"]
         and summary["compared"]
@@ -339,8 +410,18 @@ def audit(path, pin, prior=None):
             payroll["unchecked"]
         )
         and "movements" in parts["balances"]
-        and not declaration["sectionsWithoutEvidence"]
+        and "coverage" in declaration
         and not any(declaration[k] for k in ("sourceIssues", "unsupported", "missing"))
+    )
+    matched = comparable and not declaration["sectionsWithoutEvidence"]
+    applicable = (
+        comparable
+        and not scope_report["conflicts"]
+        and not scope_report["unconfirmed"]
+        and all(
+            declaration["coverage"][code]["status"] == "matchedCells"
+            for code in scope_report["required"]
+        )
     )
     complete = (
         matched
@@ -357,6 +438,7 @@ def audit(path, pin, prior=None):
             artifacts=digests,
             quarter=scope["quarter"],
             computedCellsMatch=matched,
+            applicableSectionsMatch=applicable,
             endToEnd=complete,
             filingVerified=False,
             payroll={

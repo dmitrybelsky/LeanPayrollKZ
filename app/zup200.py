@@ -51,8 +51,27 @@ def reconcile_data(doc, data, gph_status, transitional, plan=None, *, require_al
     f, warnings = payroll_form(doc, quarter, data, allocated=plan is not None)
     if doc["fnoYear"] == 2027:
         warnings.append("transitional2027Using2026Layout")
-    return compare_content(
+    report = compare_content(
         c, doc["taxpayerCode"], data, f, warnings, source_issues, plan, gph_status, require_all
+    )
+    signals = {
+        "200.02": any((common.get("_10") or {}).get(k) for k in ("_4", "_5", "_6")),
+        "200.03": common.get("_11") or common.get("_13") or branch_detail(c, doc["taxpayerCode"]),
+        "200.04": common.get("_14"),
+        "200.06": common.get("_15"),
+    }
+    selected = common.get("selectedApplications") or []
+    report["indicatedSections"] = [
+        f"200.{i:02}" for i in range(1, 7)
+        if signals.get(f"200.{i:02}") or f"application_{i:02}" in selected
+        or c.get(f"application_{i:02}")
+    ]
+    return report
+
+
+def branch_detail(content, org):
+    return any(row.get("G") for row in content.get("application_05", [])) or any(
+        group["commonInfo"]["_3"] != org for group in content.get("application_06", [])
     )
 
 
