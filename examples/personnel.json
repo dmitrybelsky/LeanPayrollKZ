@@ -1,0 +1,84 @@
+{
+  "organization": "ORG",
+  "asOf": 20230331,
+  "people": [
+    {
+      "id": "A",
+      "birth": 19800501
+    }
+  ],
+  "positions": [
+    {
+      "id": "X",
+      "department": "D",
+      "start": 20230101,
+      "capacity": 10000,
+      "salary": 30000000
+    }
+  ],
+  "orders": [
+    {
+      "id": "DOC",
+      "kind": "hire",
+      "date": 20230101,
+      "person": "A",
+      "contract": "T",
+      "position": "X",
+      "fte": 10000,
+      "payFte": 10000,
+      "salary": 30000000,
+      "group": "A",
+      "grade": "1",
+      "cost": "K"
+    }
+  ],
+  "balances": [
+    {
+      "person": "A",
+      "contract": "T",
+      "kind": "annual",
+      "year": 20230101,
+      "opening": 7
+    }
+  ],
+  "routes": [
+    {
+      "department": "D",
+      "grade": "1",
+      "cost": "K",
+      "owner": "head"
+    }
+  ],
+  "requests": [
+    {
+      "id": "R",
+      "order": "V1",
+      "actor": "head",
+      "status": "approved",
+      "person": "A",
+      "contract": "T",
+      "kind": "annual",
+      "year": 20230101,
+      "start": 20230320,
+      "end": 20230329,
+      "recall": {
+        "date": 20230327,
+        "need": "N",
+        "consent": "ACK",
+        "order": "BACK",
+        "decision": "carry"
+      }
+    }
+  ],
+  "schedule": [
+    {
+      "id": "S",
+      "ack": "OK",
+      "request": "R",
+      "person": "A",
+      "contract": "T",
+      "start": 20230320,
+      "end": 20230329
+    }
+  ]
+}

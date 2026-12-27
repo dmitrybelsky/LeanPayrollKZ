@@ -338,7 +338,7 @@ def classify(declaration, request, form, exclusions):
     )
 
 
-def audit(path, pin, prior=None, *, show_bins=False):
+def audit(path, pin, prior=None, *, show_bins=False, observe=None):
     parts, scope, evidence, digest, digests = load(path, pin)
     warnings = []
     if not pin:
@@ -378,7 +378,7 @@ def audit(path, pin, prior=None, *, show_bins=False):
                 )
         return revised(deepcopy(org), corrections, [])[2]
 
-    payroll, register = convert(config, parts["snapshot"], calculate=calculate)
+    payroll, register = convert(config, parts["snapshot"], calculate=calculate, observe=observe)
     if corrections:
         warnings.append("unverifiedCorrections")
     for diff in payroll["differences"]:

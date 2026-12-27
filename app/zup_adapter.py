@@ -186,7 +186,7 @@ def fingerprint(config, data):
     return fingerprint
 
 
-def convert(config, snapshot, *, calculate=payroll):
+def convert(config, snapshot, *, calculate=payroll, observe=None):
     digest = fingerprint(config, snapshot)
     organization = identifier(config["organization"])
     employees = config["employees"]
@@ -241,9 +241,10 @@ def convert(config, snapshot, *, calculate=payroll):
                 gross[key] += sign * number(str(row[mapping["amount"]]), False)
             else:
                 for metric, field in source["metrics"].items():
-                    control[key][metric] = control[key].get(metric, 0) + sign * number(
-                        str(row[field]), False
-                    )
+                    value = sign * number(str(row[field]), False)
+                    if observe is not None:
+                        observe(key, row, metric, value)
+                    control[key][metric] = control[key].get(metric, 0) + value
         if audit[entity]["sourceLines"] != source.get(
             "expectedLines", audit[entity]["sourceLines"]
         ):

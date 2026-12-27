@@ -1,0 +1,212 @@
+{
+  "scope": {
+    "organization": "ORG",
+    "snapshot": "S1",
+    "base": "B",
+    "release": "3.1",
+    "quarter": "2023-Q1",
+    "asOf": 20230331
+  },
+  "owner": "operator",
+  "version": 1,
+  "source": "ZUP",
+  "target": "NEW",
+  "sent": [
+    {
+      "organization": "ORG",
+      "person": "A",
+      "contract": "T",
+      "month": 202301,
+      "section": "person",
+      "kind": "employee",
+      "analytics": "D",
+      "document": "DOC",
+      "line": "1",
+      "value": 1,
+      "attrs": {
+        "ref": "P1",
+        "birth": 19800501
+      }
+    },
+    {
+      "organization": "ORG",
+      "person": "A",
+      "contract": "T",
+      "month": 202301,
+      "section": "position",
+      "kind": "unit",
+      "analytics": "D",
+      "document": "DOC",
+      "line": "1",
+      "value": 10000,
+      "attrs": {
+        "ref": "X",
+        "salary": 30000000,
+        "start": 20230101
+      }
+    },
+    {
+      "organization": "ORG",
+      "person": "A",
+      "contract": "T",
+      "month": 202301,
+      "section": "history",
+      "kind": "hire",
+      "analytics": "D",
+      "document": "DOC",
+      "line": "1",
+      "value": 10000,
+      "attrs": {
+        "date": 20230101,
+        "position": "X",
+        "group": "A",
+        "salary": 30000000,
+        "payFte": 10000,
+        "grade": "1",
+        "cost": "K"
+      }
+    },
+    {
+      "organization": "ORG",
+      "person": "A",
+      "contract": "T",
+      "month": 202301,
+      "section": "leave",
+      "kind": "annual",
+      "analytics": "D",
+      "document": "DOC",
+      "line": "1",
+      "value": 7,
+      "attrs": {
+        "year": 20230101
+      }
+    },
+    {
+      "organization": "ORG",
+      "person": "A",
+      "contract": "T",
+      "month": 202301,
+      "section": "balance",
+      "kind": "debt",
+      "analytics": "D",
+      "document": "DOC",
+      "line": "1",
+      "value": -100
+    }
+  ],
+  "received": [
+    {
+      "organization": "ORG",
+      "person": "A",
+      "contract": "T",
+      "month": 202301,
+      "section": "balance",
+      "kind": "debt",
+      "analytics": "D",
+      "document": "DOC",
+      "line": "1",
+      "value": -100
+    },
+    {
+      "organization": "ORG",
+      "person": "A",
+      "contract": "T",
+      "month": 202301,
+      "section": "leave",
+      "kind": "annual",
+      "analytics": "D",
+      "document": "DOC",
+      "line": "1",
+      "value": 7,
+      "attrs": {
+        "year": 20230101
+      }
+    },
+    {
+      "organization": "ORG",
+      "person": "A",
+      "contract": "T",
+      "month": 202301,
+      "section": "history",
+      "kind": "hire",
+      "analytics": "D",
+      "document": "DOC",
+      "line": "1",
+      "value": 10000,
+      "attrs": {
+        "date": 20230101,
+        "position": "X",
+        "group": "A",
+        "salary": 30000000,
+        "payFte": 10000,
+        "grade": "1",
+        "cost": "K"
+      }
+    },
+    {
+      "organization": "ORG",
+      "person": "A",
+      "contract": "T",
+      "month": 202301,
+      "section": "position",
+      "kind": "unit",
+      "analytics": "D",
+      "document": "DOC",
+      "line": "1",
+      "value": 10000,
+      "attrs": {
+        "ref": "X",
+        "salary": 30000000,
+        "start": 20230101
+      }
+    },
+    {
+      "organization": "ORG",
+      "person": "A",
+      "contract": "T",
+      "month": 202301,
+      "section": "person",
+      "kind": "employee",
+      "analytics": "D",
+      "document": "DOC",
+      "line": "1",
+      "value": 1,
+      "attrs": {
+        "ref": "P1",
+        "birth": 19800501
+      }
+    }
+  ],
+  "control": {
+    "expected": {
+      "person": {
+        "count": 1,
+        "positive": 1,
+        "negative": 0
+      },
+      "position": {
+        "count": 1,
+        "positive": 10000,
+        "negative": 0
+      },
+      "history": {
+        "count": 1,
+        "positive": 10000,
+        "negative": 0
+      },
+      "leave": {
+        "count": 1,
+        "positive": 7,
+        "negative": 0
+      },
+      "balance": {
+        "count": 1,
+        "positive": 0,
+        "negative": -100
+      }
+    },
+    "lastReview": 20230331,
+    "closed": true,
+    "closeAct": "ACT"
+  }
+}
