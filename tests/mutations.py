@@ -5,9 +5,24 @@ import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-MODULES = [f"LeanPayrollKZ/{name}.lean" for name in
-           ("Balances", "Calendar", "Input", "Core", "Time", "Funds", "Shifts", "Settlement", "Allocation", "Family", "Extensions", "Collections", "Earnings", "TaxMatrix", "Taxes", "BenefitCore", "LeaveBook",
-            "Average", "Career", "BenefitInput", "LeaveChanges", "Benefits", "Inventory", "ConcurrentLeave", "LeaveRecovery")] + ["LeanPayrollKZ.lean", "Main.lean"]
+
+def sources(entry="Main.lean"):
+    """Follow local Lean imports once, in dependency order."""
+    seen = set()
+
+    def visit(name):
+        if name in seen:
+            return
+        seen.add(name)
+        for line in (ROOT / name).read_text().splitlines():
+            if line.startswith("import LeanPayrollKZ"):
+                yield from visit(line.split()[1].replace(".", "/") + ".lean")
+        yield name
+
+    return list(visit(entry))
+
+
+MODULES = sources()
 CHANGES = [
     ("432500, 8500000, 35", "432500, 8500000, 45", "opvr", 1350000),
     ("1025,1216]", "1025,1217]", "error", "calendarMismatch"),

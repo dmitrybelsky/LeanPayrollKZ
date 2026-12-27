@@ -1,4 +1,6 @@
+import LeanPayrollKZ.Replay
 import LeanPayrollKZ
+import LeanPayrollKZ.Rules
 open Lean Payroll
 
 def failure (reason : String) := Json.mkObj [("error", .str reason)]
@@ -6,9 +8,14 @@ def failure (reason : String) := Json.mkObj [("error", .str reason)]
 def review (ids : List String) :=
   Json.mkObj [("error", .str "reviewRequired"), ("disputes", toJson ids)]
 
-def run (input : String) : Json := Id.run do
-  let .ok json := Json.parse input | return failure "invalidInput"
+def runSingle (json : Json) : Json := Id.run do
   if let .ok mode := json.getObjVal? "mode" then
+    if mode == .str "rules" then
+      let .ok q := fromJson? (α := Rules.Request) json | return failure "invalidRule"
+      if toJson q != json then return failure "invalidRule"
+      match Rules.evaluate q.op q.data with
+      | .ok value => return Json.mkObj [("result", value)]
+      | .error e => return failure e
     if mode == .str "payBasis" then
       let .ok q := fromJson? (α := PayBasis) json | return failure "invalidPayBasis"
       if toJson q != json then return failure "invalidPayBasis"
@@ -139,8 +146,24 @@ def run (input : String) : Json := Id.run do
   | .error e => return failure e
   | .ok slip => return toJson slip
 
-def main : IO Unit := do
+def run (input : String) : Json := Id.run do
+  let .ok json := Json.parse input | return failure "invalidInput"
+  if json.getObjValD "mode" == toJson "replay" then
+    match Domain.replayLedger runSingle json with
+    | .ok result => return result
+    | .error e => return failure e
+  return runSingle json
+
+def main (args : List String) : IO Unit := do
   let stdin ← IO.getStdin
+  if args == ["--lines"] then
+    let stdout ← IO.getStdout
+    repeat
+      let line ← stdin.getLine
+      if line.isEmpty then break
+      stdout.putStrLn (run line).compress
+      stdout.flush
+    return
   let mut input := ""
   repeat
     let line ← stdin.getLine

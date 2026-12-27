@@ -1,7 +1,8 @@
 """The table spans several pages horizontally. Match fragments by row A."""
 
 import json
-from decimal import ROUND_HALF_UP, Decimal
+from decimal import Decimal
+from lean_bridge import contract_tax
 from xml.etree import ElementTree as ET
 
 from cash import require
@@ -45,8 +46,8 @@ def prepare(code, block, spec, negative, errors, strict):
                 base in fields and rate in fields and 0 <= Decimal(fields[rate]) <= 100,
                 "contractRate",
             )
-            tax = Decimal(fields[base]) * Decimal(fields[rate]) / 100
-            assign(fields, amount, tax.quantize(Decimal(1), rounding=ROUND_HALF_UP), errors, strict)
+            tax = contract_tax(Decimal(fields[base]), Decimal(fields[rate]))
+            assign(fields, amount, Decimal(tax), errors, strict)
     for key in spec:
         if key.endswith("_4") and key.startswith("field_"):
             parts = [key[:-1] + i for i in "123"]

@@ -266,6 +266,10 @@ class Personnel(unittest.TestCase):
         out = self.call()
         self.assertEqual(out["balances"][0]["remaining"], 1)
         self.assertEqual(out["schedule"][0]["deferred"], 4)
+        self.assertEqual(
+            out["statistics"],
+            [dict(department="D", worked=0, absenceDays={"annual": 4})],
+        )
         self.assertEqual(out["notices"][0]["ack"], "SIGN")
         self.assertIn("C003", {i["rule"] for i in out["issues"]})
         r["returned"]["pay"] = True

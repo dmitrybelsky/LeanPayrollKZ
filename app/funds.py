@@ -3,27 +3,8 @@
 from collections import defaultdict
 from cash import day, period, require
 from replay import invoke
-from recognition import ceilings
-from zup import identifier, total_so
-
-CASH = ("ipn", "opv", "vosms", "oosms", "opvr", "oppv")
-POSTINGS = {
-    "pay": "paid",
-    "refund": "refunded",
-    "offsetIn": "offsetIn",
-    "offsetOut": "offsetOut",
-}
-FIELDS = (
-    *POSTINGS.values(),
-    "amount",
-    "debt",
-    "overdue",
-    "overpaid",
-    "penalty",
-    "penaltyPaid",
-    "penaltyDebt",
-    "penaltyCredit",
-)
+from zup import identifier
+from lean_bridge import rule
 
 
 def number(label):
@@ -44,51 +25,41 @@ def restate_single_payments(events, versions):
     by_type = defaultdict(int)
     for e in events:
         if e["kind"] in ("payment", "return"):
-            by_type[e["person"],e["period"],e.get("incomeType")] += 1
+            by_type[e["person"], e["period"], e.get("incomeType")] += 1
     projected, log = [], []
     for e in events:
         key = e.get("person"), e.get("period")
         kind = e.get("incomeType")
         separate = kind in ("wage", "contract") and by_type[key + (kind,)] == 1
-        if e["kind"] == "payment" and (counts[key] == 1 or separate) and key in revisions:
+        if (
+            e["kind"] == "payment"
+            and (counts[key] == 1 or separate)
+            and key in revisions
+        ):
             updates = [
                 (date, doc, c) for date, doc, c in revisions[key] if date > e["date"]
             ]
             if updates:
                 before, after = updates[0][2]["before"], updates[-1][2]["after"]
-                if separate and "services" in before and "services" in after:
-                    original = ceilings(before, "company")[kind]
-                    revised = ceilings(after, "company")[kind]
-                    if (original["ipn"] != revised["ipn"]
-                            and all(e.get(k) == value for k, value in original.items())
-                            and all(original[k] == revised[k] for k in ("paidIncome", "opv"))):
-                        log.append(dict(payment=e["id"], corrections=[doc for _,doc,_ in updates],
-                                        original=original["paidIncome"], revised=revised["paidIncome"],
-                                        originalIPN=original["ipn"], revisedIPN=revised["ipn"]))
-                        e = dict(e, ipn=revised["ipn"])
-                elif counts[key] == 1 and (
-                    e.get("paidIncome") == before["gross"]
-                    and e["amount"] == before["net"]
-                    and e["ipn"] == before["ipn"]
-                    and e["opv"] == before["opv"]
-                    and after["gross"] <= before["gross"]
-                    and not any(
-                        k in r
-                        for k in ("single", "services", "collection")
-                        for r in (before, after)
-                    )
-                ):
+                projection = rule(
+                    "restatePayment",
+                    dict(
+                        event=e,
+                        before=before,
+                        after=after,
+                        separate=separate,
+                        only=counts[key] == 1,
+                    ),
+                )
+                if "log" in projection:
                     log.append(
                         dict(
+                            projection["log"],
                             payment=e["id"],
                             corrections=[doc for _, doc, _ in updates],
-                            original=before["gross"],
-                            revised=after["gross"],
                         )
                     )
-                    e = dict(
-                        e, paidIncome=after["gross"], ipn=after["ipn"], opv=after["opv"]
-                    )
+                e = projection["event"]
         projected.append(e)
     return projected, log
 
@@ -116,57 +87,21 @@ def commitments(reg, rows, events, config):
         person, label = row["person"], row["period"]
         key = person, label
         month = number(label)
-        single = "single" in row
-        # The monthly GPH accrual belongs to the signed act. Partial cash
-        # payments and returns must never recreate or reverse its SO.
-        if not single:
-            social = total_so(row)
-            for field, amount in (("so", social), ("sn", row["sn"])):
-                if amount:
-                    obligations[person, month, month, field] += amount
-        amounts = {k: row[k] for k in CASH if row[k]}
-        if single:
-            if row["single"]["due"]:
-                obligations[person, month, month, "ep"] += row["single"]["due"]
-            amounts = {k: v for k, v in amounts.items() if k == "oppv"}
-        remaining = row["gross"]
-        issued = {}
+        stream = []
         for e in lots.pop(key, []):
-            require("paidIncome" in e, "fundAllocationRequired")
-            back = e["kind"] == "return"
-            sign = -1 if back else 1
-            require(back or e["paidIncome"] <= remaining, "fundAllocationMismatch")
-            remaining -= sign * e["paidIncome"]
-            if back:
-                paid_month, original = issued[e["reference"]]
-            else:
-                paid_month = e["date"] // 100
-            part = splits.pop(e["id"], None)
-            fields = set(amounts) - {"opv", "ipn"}
-            if part is None and not back and remaining == 0:
-                part = {k: amounts[k] for k in fields}
-            require(part is not None and set(part) == fields, "fundAllocationRequired")
-            if single:
-                require(e["ipn"] == e["opv"] == 0, "duplicateSingleShares")
-            else:
-                part = dict(part, ipn=e["ipn"], opv=e["opv"])
-            if not back:
-                original = part.copy()
-                issued[e["id"]] = (paid_month, original)
-            for k, n in part.items():
-                room = original.get(k, 0) if back else amounts.get(k, 0)
-                require(type(n) is int and 0 <= n <= room, "fundAllocationMismatch")
-                if n:
-                    if back:
-                        original[k] -= n
-                    obligations[person, month, paid_month, k] += sign * n
-                    amounts[k] -= sign * n
-            require(
-                remaining > 0 or not any(amounts.values()), "fundAllocationMismatch"
-            )
-        amounts = {k: n for k, n in amounts.items() if n}
-        if amounts:
-            pending.append(dict(person=person, period=month, amounts=amounts))
+            item = {
+                k: e[k]
+                for k in ("id", "kind", "date", "reference", "paidIncome", "ipn", "opv")
+                if k in e
+            }
+            if e["id"] in splits:
+                item["allocation"] = splits.pop(e["id"])
+            stream.append(item)
+        result = rule("fundLots", dict(row=row, month=month, events=stream))
+        for entry in result["entries"]:
+            obligations[person, month, entry["month"], entry["fund"]] += entry["amount"]
+        if result["pending"]:
+            pending.append(dict(person=person, period=month, amounts=result["pending"]))
     require(not lots, "openingPaymentReview")
     require(not splits, "orphanFundAllocation")
     return obligations, pending
@@ -216,20 +151,7 @@ def fund_report(config, reg, rows, events, as_of, seen, versions):
 
 
 def summary(items):
-    groups = {"byFund": "fund", "byPerson": "person", "byPeriod": "period"}
-    totals = {k: {} for k in groups}
-    for item in items:
-        item.update(dict.fromkeys(POSTINGS.values(), 0))
-        for e in item["events"]:
-            if key := POSTINGS.get(e["kind"]):
-                item[key] += e["amount"]
-        for dimension, attr in groups.items():
-            group = totals[dimension].setdefault(
-                str(item[attr]), dict.fromkeys(FIELDS, 0)
-            )
-            for field in FIELDS:
-                group[field] += item[field]
-    return dict(items=items, **totals)
+    return rule("fundSummary", items)
 
 
 def distribute(config, obligations, as_of, seen, first):

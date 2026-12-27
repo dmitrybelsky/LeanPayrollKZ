@@ -1,7 +1,8 @@
 """KGD client-file layout. Build only derived cells, preserve source classifications."""
 
 import re
-from decimal import Decimal, ROUND_HALF_UP
+from decimal import Decimal
+from lean_bridge import contract_tax
 from uuid import UUID
 
 from cash import require
@@ -236,8 +237,7 @@ def check(doc):
             base, rate, amount = (b[k][m] for k in ("_001", "_002", "_003"))
             if any(x is not None for x in (base, rate, amount)):
                 require(base is not None and rate is not None, "contractRate")
-                tax = Decimal(base) * rate / 100
-                put(b["_003"], m, int(tax.quantize(Decimal(1), rounding=ROUND_HALF_UP)))
+                put(b["_003"], m, contract_tax(Decimal(base), rate))
         totals(b)
     for b in c["application_06"]:
         require(valid_id(b["commonInfo"]["_3"]), "singleBin")

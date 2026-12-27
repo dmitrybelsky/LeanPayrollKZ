@@ -807,3 +807,9 @@ class Card(unittest.TestCase):
         )
         s = self.call()["payroll"][0]["slip"]
         self.assertEqual((s["worked_minutes"], s["scheduled_minutes"]), (720, 960))
+
+    def test_advance_signed_half_tiyn_is_symmetric(self):
+        self.row["actual"]=[shift()]
+        for minutes,amount in [(479,-3334),(481,3334)]:
+            self.row["advance"]=dict(minutes=minutes,hour=200010)
+            self.assertEqual(self.call()["issues"][0]["amount"],amount)

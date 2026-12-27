@@ -61,14 +61,14 @@ private def civil (d : Nat) : Bool :=
   2022 ≤ y && y ≤ 2028 && 1 ≤ m && m ≤ 12 && d%100 > 0 &&
     d%100 ≤ (lengths y)[m-1]?.getD 0
 
-private def serialDay (d : Nat) :=
+def serialDay (d : Nat) :=
   let y := d/10000
   (y-2022)*365 + (if y > 2024 then 1 else 0) +
     ((lengths y).take (d/100%100-1)).sum + d%100
 
 -- Half-open intervals. Windows start on every day, including in the
 -- middle of a stay. The anniversary of Feb 29 normalizes to March 1.
-private def present (spans : List (Nat × Nat)) (lo hi : Nat) : Nat :=
+def present (spans : List (Nat × Nat)) (lo hi : Nat) : Nat :=
   spans.foldl (fun n p => n + (min p.2 hi - max p.1 lo)) 0
 
 private def presence (ym : Nat) (z : Treaty) (contract : Bool) : Except String Nat := do

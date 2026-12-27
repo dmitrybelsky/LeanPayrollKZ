@@ -1,7 +1,5 @@
 """Effective-dated HR read model. Dates are inclusive, snapshots close after exit."""
 
-from calendar import monthrange
-from datetime import timedelta
 from collections import defaultdict
 import argparse
 from pathlib import Path
@@ -17,15 +15,13 @@ from hr_common import (
     num,
     day,
     key,
-    shift,
     index,
     at,
-    merge,
-    duration,
     render,
     DAY,
 )
 from hr_leave import leave_report
+from lean_bridge import rule
 
 
 def report(data):
@@ -114,8 +110,9 @@ def report(data):
         if not day(p["start"]) <= cutoff <= day(p.get("end", 20271231)):
             continue
         at(posts, p["id"], cutoff)
-        used = sum(r["fte"] for r in active.values() if r["position"] == p["id"])
-        staff.append(dict(p, occupied=used, vacant=num(p["capacity"]) - used))
+        staff.append(p)
+    occupancy = rule("staffing", dict(positions=staff, active=list(active.values())))
+    staff = [dict(p, **counts) for p, counts in zip(staff, occupancy, strict=True)]
     active = {k: dict(v) for k, v in active.items()}
     certificates = []
     for p in staff:
@@ -184,95 +181,26 @@ def report(data):
     service = {}
     upcoming = []
     for person, profile in people.items():
-        ranges = []
-        professional = defaultdict(list)
         career = [r for k, items in spans.items() if k[0] == person for r in items]
-        for row in career + profile.get("previous", []):
-            a = day(row["date"] if "through" in row else row["start"])
-            b = min(cutoff, day(row["through"] if "through" in row else row["end"]))
-            if a > cutoff:
-                continue
-            require(a <= b)
-            if row.get("civil") is True:
-                continue
-            ranges.append((a, b))
-            if row.get("profession"):
-                professional[row["profession"]].append((a, b))
-        service[person] = dict(
-            total=duration(ranges),
-            professional={k: duration(v) for k, v in professional.items()},
-        )
+        quals = profile.get("qualifications", [])
         for row in career:
-            a = max(day(row["date"]), cutoff.replace(day=1))
-            b = day(row["through"])
-            if a > b:
-                continue
             for allowance in row.get("allowances", []):
                 kind = identifier(allowance["kind"])
-                certs = merge(
-                    [
-                        (day(q["start"]), day(q["end"]))
-                        for q in profile.get("qualifications", [])
-                        if q["kind"] == kind and identifier(q["document"])
-                    ]
-                )
-                start = max(a, day(allowance.get("start", key(a))))
-                last = min(b, day(allowance.get("end", key(b))))
-                for lo, hi in certs + [(last + DAY, last + DAY)]:
-                    if start > last:
-                        break
-                    if lo > start:
-                        flag(
-                            "V057",
-                            "qualificationGap",
-                            row,
-                            allowance=kind,
-                            start=key(start),
-                            end=key(min(last, lo - DAY)),
-                        )
-                    start = max(start, hi + DAY)
-            if not row.get("scale"):
-                continue
-            base = merge(
-                professional[row["profession"]] if row.get("profession") else ranges
-            )
-            require(base)
-            due = []
-            for level in row["scale"]:
-                years = num(level["years"])
-                require(level["when"] in ("nextMonth", "anniversary"))
-                # Company scale: full anniversary counted from first day, gaps move it forward.
-                threshold = shift(base[0][0], years)
-                for (_, end), (new, _) in zip(base, base[1:]):
-                    if end + DAY <= threshold:
-                        threshold += new - end - DAY
-                effective = threshold
-                if level["when"] == "nextMonth":
-                    effective = threshold.replace(day=1) + timedelta(
-                        days=monthrange(threshold.year, threshold.month)[1]
-                    )
-                if effective <= b:
-                    due.append((effective, num(level["bp"])))
-                elif threshold <= b and b == cutoff:
-                    upcoming.append(
-                        dict(
-                            person=person,
-                            contract=row["contract"],
-                            date=key(threshold),
-                            effective=key(effective),
-                            bp=level["bp"],
-                        )
-                    )
-            if due and max(due)[1] != row.get("appliedBP"):
-                effective, bp = max(due)
-                flag(
-                    "V058",
-                    "serviceRate",
-                    row,
-                    effective=key(effective),
-                    expected=bp,
-                    actual=row.get("appliedBP"),
-                )
+                for q in quals:
+                    if q["kind"] == kind:
+                        identifier(q["document"])
+        history = rule(
+            "service",
+            dict(
+                asOf=data["asOf"],
+                previous=profile.get("previous", []),
+                career=career,
+                qualifications=quals,
+            ),
+        )
+        issues.extend(history.pop("issues"))
+        upcoming.extend(history.pop("upcoming"))
+        service[person] = history
     leave = leave_report(data, spans, people, docs, flag)
     return dict(
         **leave,

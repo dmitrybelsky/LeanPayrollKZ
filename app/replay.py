@@ -1,4 +1,3 @@
-import copy
 import html
 import json
 import subprocess
@@ -23,43 +22,10 @@ def invoke(period):
     return decode(completed.stdout)
 
 
-def validate_correction(entry):
-    if not isinstance(entry, dict):
-        raise ValueError("correction")
-    if not all(isinstance(entry.get(k), str) and entry[k].strip() for k in ("id", "reason")):
-        raise ValueError("correction")
-    keys = set(entry)
-    fields = keys - {"id", "reason"}
-    if fields in ({"month", "amount"}, {"month", "serviceAmount"}, {"month", "amount", "segmentStart"}):
-        if any(type(entry[k]) is not int or entry[k] == 0 for k in fields):
-            raise ValueError("correction")
-    elif fields in ({"month", "funds"}, {"month", "serviceDecision"}):
-        decision = entry["serviceDecision"] if "serviceDecision" in entry else entry["funds"]
-        if type(entry["month"]) is not int or not isinstance(decision, dict) or not decision:
-            raise ValueError("decision")
-        if "serviceDecision" in entry and (set(decision) - {"facts", "review", "independent", "socialLimit"}
-                                           or "facts" not in decision):
-            raise ValueError("decision")
-    elif keys == {"id", "reason", "shifts"}:
-        if not isinstance(entry["shifts"], list):
-            raise ValueError("correction")
-    else:
-        raise ValueError("correction")
-
-
-def value_delta(before, after):
-    result = {}
-    for key, new in after.items():
-        old = before.get(key)
-        if key == "period":
-            result[key] = copy.deepcopy(new)
-        elif type(old) is int and type(new) is int:
-            result[key] = new - old
-        elif isinstance(old, dict) and isinstance(new, dict):
-            result[key] = value_delta(old, new)
-        else:
-            result[key] = copy.deepcopy(new)
-    return result
+def replay(data):
+    if not isinstance(data, dict) or set(data) != {"original", "corrections"}:
+        raise ValueError("input")
+    return invoke(dict(mode="replay", **data))
 
 
 def slip_fields(row):
@@ -68,130 +34,6 @@ def slip_fields(row):
     return dict(row["slip"], oppv=row["oppv"], additional=row["additional"],
                 service_so=row.get("services", {}).get("so", 0),
                 single_due=row.get("single", {}).get("due", 0))
-
-
-def make_changes(before, after):
-    return [
-        value_delta(slip_fields(old), slip_fields(new))
-        for old, new in zip(before["months"], after["months"])
-    ]
-
-
-def affected_quarters(before, after):
-    quarters = set()
-    for old, new in zip(before["months"], after["months"]):
-        if slip_fields(old) == slip_fields(new):
-            continue
-        period = new["slip"]["period"]
-        year, month = period.split("-", 1)
-        quarters.add(f"{year}-Q{(int(month) - 1) // 3 + 1}")
-    return sorted(quarters)
-
-
-def snapshot(period, result, previous=None, entry=None):
-    previous = result if previous is None else previous
-    return {
-        "input": copy.deepcopy(period),
-        "result": result,
-        "id": None if entry is None else entry["id"],
-        "reason": None if entry is None else entry["reason"],
-        "changes": make_changes(previous, result),
-        "quarters": affected_quarters(previous, result),
-    }
-
-
-def replay(data):
-    if (
-        not isinstance(data, dict) or set(data) != {"original", "corrections"}
-        or not isinstance(data["original"], dict)
-        or data["original"].get("mode") not in ("period", "taxes")
-        or not isinstance(data["corrections"], list)
-    ):
-        raise ValueError("input")
-
-    current = copy.deepcopy(data["original"])
-    result = invoke(current)
-    if isinstance(result, dict) and "error" in result:
-        return result
-
-    versions = [snapshot(current, result)]
-    seen = {}
-    duplicates = []
-
-    for entry in data["corrections"]:
-        validate_correction(entry)
-        identifier = entry["id"]
-        # Typed comparison: JSON false and 0 compare equal in Python dictionaries.
-        canonical = json.dumps(entry, sort_keys=True)
-        if identifier in seen:
-            if seen[identifier] != canonical:
-                return {"error": "conflictingId"}
-            duplicates.append(identifier)
-            continue
-        seen[identifier] = canonical
-
-        candidate = copy.deepcopy(current)
-        if "month" in entry:
-            if candidate["mode"] != "taxes" and ("amount" not in entry or "segmentStart" in entry):
-                return {"error": "invalidCorrection"}
-            for month in candidate.get("months", []):
-                if isinstance(month, dict) and month.get("month") == entry["month"]:
-                    if candidate["mode"] == "taxes":
-                        if "funds" in entry:
-                            if "segments" not in month:
-                                return {"error": "invalidCorrection"}
-                            month["funds"] = copy.deepcopy(entry["funds"])
-                            break
-                        if "serviceDecision" in entry:
-                            if "services" not in month:
-                                return {"error": "invalidCorrection"}
-                            # Replace the entire classification, preserving only the actual fee.
-                            month["services"] = dict(copy.deepcopy(entry["serviceDecision"]),
-                                                     fee=month["services"]["fee"])
-                            break
-                        if "serviceAmount" in entry:
-                            if "services" not in month:
-                                return {"error": "invalidCorrection"}
-                            month["services"]["fee"] += entry["serviceAmount"]
-                            if month["services"]["fee"] <= 0:
-                                return {"error": "invalidCorrection"}
-                            break
-                        if "source" in candidate:
-                            return {"error": "sourceConflict"}
-                        if "segments" in month or "segmentStart" in entry:
-                            part = next((p for p in month.get("segments", [])
-                                         if p["start"] == entry.get("segmentStart")), None)
-                            if part is None or part["gross"] + entry["amount"] < 0:
-                                return {"error": "invalidCorrection"}
-                            part["gross"] += entry["amount"]
-                        # Amount-only corrections never reclassify hazardous earnings.
-                        month["gross"] += entry["amount"]
-                        if month["gross"] < 0:
-                            return {"error": "negativeGross"}
-                        break
-                    adjustment = month.get("adjustment", 0)
-                    if type(adjustment) is not int:
-                        raise ValueError("adjustment")
-                    month["adjustment"] = adjustment + entry["amount"]
-                    if entry["amount"] and "snapshot" in candidate.get("overtimeApproval", {}):
-                        candidate.pop("overtimeApproval")
-                    break
-            else:
-                raise ValueError("month")
-        else:
-            if candidate["mode"] == "taxes":
-                return {"error": "invalidCorrection"}
-            candidate["shifts"] = copy.deepcopy(entry["shifts"])
-            if candidate["shifts"] != current["shifts"]:
-                candidate.pop("overtimeApproval", None)
-
-        updated = invoke(candidate)
-        if isinstance(updated, dict) and "error" in updated:
-            return updated
-        versions.append(snapshot(candidate, updated, result, entry))
-        current, result = candidate, updated
-
-    return {"versions": versions, "duplicates": duplicates}
 
 
 def difference_page(result):

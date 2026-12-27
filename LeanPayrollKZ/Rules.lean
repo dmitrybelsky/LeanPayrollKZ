@@ -1,0 +1,101 @@
+import LeanPayrollKZ.Registers
+import LeanPayrollKZ.EvidenceRules
+import LeanPayrollKZ.Reconciliation
+import LeanPayrollKZ.TimeTotals
+import LeanPayrollKZ.CardRules
+import LeanPayrollKZ.TimecardRules
+import LeanPayrollKZ.BranchRules
+import LeanPayrollKZ.Recognition
+import LeanPayrollKZ.ScheduleRules
+import LeanPayrollKZ.ControlRules
+import LeanPayrollKZ.LeaveRights
+import LeanPayrollKZ.Staff
+import LeanPayrollKZ.Declaration
+import LeanPayrollKZ.ResidenceRules
+import LeanPayrollKZ.Journal
+import LeanPayrollKZ.Cashflow
+import LeanPayrollKZ.Awards
+import LeanPayrollKZ.Pricing
+import LeanPayrollKZ.Attendance
+import LeanPayrollKZ.Time
+import Lean.Data.Json
+
+namespace Payroll.Rules
+open Lean
+
+structure Request where
+  mode : String
+  op : String
+  data : Json
+  deriving FromJson, ToJson
+
+def evaluate (op : String) (j : Json) : Except String Json := do
+  match op with
+  | "round" =>
+    let (n,d) ← fromJson? (α := Int × Nat) j
+    if d == 0 then throw "zeroDenominator"
+    return toJson (roundSigned n d)
+  | "attendance" => Domain.attendance j
+  | "price" => Domain.price j
+  | "awards" => Domain.awards j
+  | "cashflow" => Domain.cashflow j
+  | "cashMonth" => Domain.cashMonth j
+  | "sumFields" => Domain.sumFields j
+  | "journalSplit" => Domain.journalSplit j
+  | "trial" => Domain.trial j
+  | "journalReserve" => Domain.journalReserve j
+  | "journalLines" => Domain.journalLines j
+  | "journalPayments" => Domain.journalPayments j
+  | "presenceDays" => Domain.presenceDays j
+  | "reclassify" => Domain.reclassify j
+  | "annexCode" => Domain.annexCode j
+  | "affectedForms" => Domain.affectedForms j
+  | "formTotals" => Domain.formTotals j
+  | "formAccrual" => Domain.formAccrual j
+  | "formCash" => Domain.formCash j
+  | "contractRate" => Domain.contractRate j
+  | "service" => Staff.service j
+  | "leaveRights" => Domain.leaveRights j
+  | "leaveUse" => Domain.leaveUse j
+  | "thresholds" => Domain.thresholds j
+  | "approve" => Domain.approve j
+  | "decision" => Domain.decision j
+  | "deltas" => Domain.deltas j
+  | "controlSpans" => Domain.controlSpans j
+  | "schedulePlan" => Domain.schedulePlan j
+  | "dayType" => Domain.dayType j
+  | "workLimits" => Domain.workLimits j
+  | "incomeLots" => Domain.incomeLots j
+  | "fundSummary" => Domain.fundSummary j
+  | "recognized" => Domain.recognized j
+  | "unitTotals" => Domain.unitTotals j
+  | "paymentControls" => Domain.paymentControls j
+  | "priceLines" => Domain.priceLines j
+  | "claims" => Domain.claims j
+  | "withholdings" => Domain.withholdings j
+  | "serviceFee" => Domain.serviceFee j
+  | "timeTotals" => Domain.timeTotals j
+  | "periodCheck" => Domain.periodCheck j
+  | "averagePool" => Domain.averagePool j
+  | "journalBasis" => Domain.journalBasis j
+  | "journalCheck" => Domain.journalCheck j
+  | "recoveryLimits" => Domain.recoveryLimits j
+  | "taxReplay" => Domain.taxReplay j
+  | "leaveMovement" => Domain.leaveMovement j
+  | "leavePosting" => Domain.leavePosting j
+  | "evidenceCheck" => Domain.evidenceCheck j
+  | "fundLots" => Domain.fundLots j
+  | "restatePayment" => Domain.restatePayment j
+  | "clockMarks" => Domain.clockMarks j
+  | "registerTotals" => Domain.registerTotals j
+  | "migrationTotals" => Domain.migrationTotals j
+  | "formLedger" => Domain.formLedger j
+  | "coverage" => Domain.coverage j
+  | "controlAmounts" => Domain.controlAmounts j
+  | "writCap" => Domain.writCap j
+  | "staffing" => Domain.staffing j
+  | "leaveNet" => Domain.leaveNet j
+  | "leaveSchedule" => Domain.leaveSchedule j
+  | _ => throw "unknownRule"
+
+end Payroll.Rules

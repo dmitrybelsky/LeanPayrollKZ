@@ -81,3 +81,17 @@ open Payroll
 #guard (separationDays 20261211 "seasonalLiquidation").toOption.map List.length == some 14
 #guard (separationDays 20240131 "reduction").toOption.map List.length == some 29
 #guard (separationDays 20240131 "productionDrop").toOption.map List.length == some 60
+
+-- Reversing a correction must reverse the rounded amount, including exact halves.
+example (n : Int) (d : Nat) : roundSigned (-n) d = - roundSigned n d := by
+  by_cases h : n = 0
+  · subst n
+    have hz : roundRatio 0 d = 0 := by
+      by_cases hd : d = 0
+      · simp [roundRatio, hd]
+      unfold roundRatio
+      apply Nat.div_eq_of_lt
+      omega
+    simp [roundSigned, hz]
+  simp only [roundSigned, Int.natAbs_neg]
+  split <;> split <;> first | omega | simp_all

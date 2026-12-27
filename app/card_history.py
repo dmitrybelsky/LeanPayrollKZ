@@ -7,19 +7,16 @@ from pathlib import Path
 from control_journal import canonical, fingerprint
 from hr_common import require, day, num
 from zup import identifier
+from lean_bridge import rule
 
 
 def validate(wf, issues):
-    actors = [identifier(x["actor"]) for x in wf["decisions"]]
-    dates = [day(x["date"]) for x in wf["decisions"]]
-    if (
-        not actors
-        or actors != wf["stages"]
-        or len(set(actors)) != len(actors)
-        or dates != sorted(dates)
-        or wf.get("open")
-        or dates[-1] > day(wf["deadline"])
-    ):
+    for x in wf["decisions"]:
+        identifier(x["actor"])
+        day(x["date"])
+    if wf["decisions"]:
+        day(wf["deadline"])
+    if not rule("approve", wf):
         issues.append(dict(rule="F160", code="approvalReview"))
 
 
@@ -31,18 +28,23 @@ def differences(old, new):
     for k in sorted(before.keys() | after.keys()):
         prior, current = before.get(k, {}), after.get(k, {})
         if prior != current:
-            delta = {
-                name: current.get(name, 0) - prior.get(name, 0)
-                for name in (
-                    "minutes",
-                    "night",
-                    "special",
-                    "base",
-                    "gross",
-                    "averageBase",
-                    "reserve",
-                )
-            }
+            delta = rule(
+                "deltas",
+                dict(
+                    before=prior,
+                    after=current,
+                    zero=True,
+                    fields=[
+                        "minutes",
+                        "night",
+                        "special",
+                        "base",
+                        "gross",
+                        "averageBase",
+                        "reserve",
+                    ],
+                ),
+            )
             yield dict(person=k[0], contract=k[1], **delta)
 
 
@@ -53,11 +55,9 @@ def tax_differences(old, new):
     before, after = amounts(old), amounts(new)
     for person in sorted(before.keys() | after.keys()):
         a, b = before.get(person, {}), after.get(person, {})
-        delta = {
-            k: b.get(k, 0) - a.get(k, 0)
-            for k in a.keys() | b.keys()
-            if type(b.get(k, 0)) is int and b.get(k, 0) != a.get(k, 0)
-        }
+        delta = rule(
+            "deltas", dict(before=a, after=b, fields=sorted(a.keys() | b.keys()))
+        )
         if delta:
             yield dict(person=person, fields=delta)
 

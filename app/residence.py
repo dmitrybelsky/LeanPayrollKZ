@@ -1,8 +1,7 @@
 """Evidence for the payroll month, independent of the reporting and cash dates."""
 
 from collections import defaultdict
-from copy import deepcopy
-from datetime import date, timedelta
+from lean_bridge import rule
 from cash import day, require
 
 
@@ -14,10 +13,7 @@ def profile(m):
 
 
 def annex(status, year):
-    foreign = (
-        status["citizenship"] != "KZ" if year < 2026 else status["tax"] == "nonresident"
-    )
-    return "200.02" if foreign else "200.05"
+    return rule("annexCode", dict(status=status, year=year))
 
 
 def check_month(m, cutoff):
@@ -144,36 +140,7 @@ def audit_routes(facts, opening, routes, events, start, end, year, in_detail, wa
 
 
 def residence_days(stays, year, cutoff):
-    """Domestic test. Count both endpoints, using windows ending in the tax year."""
-
-    def parse(v):
-        require(type(v) is int and 20220101 <= v <= cutoff, "invalidPresenceDate")
-        return date(v // 10000, v // 100 % 100, v % 100)
-
-    require(isinstance(stays, list), "invalidPresence")
-    spans = []
-    for pair in stays:
-        require(isinstance(pair, list) and len(pair) == 2, "invalidPresence")
-        lo, hi = map(parse, pair)
-        require(lo <= hi and (not spans or spans[-1][1] < lo), "invalidPresence")
-        spans.append((lo, hi))
-    # Inside a stay a day gained can at most replace one lost day.
-    # Outside a stay the count can only fall.
-    first = date(year, 1, 1)
-    last = min(date(year, 12, 31), parse(cutoff))
-    require(first <= last, "futureCorrection")
-    best = 0
-    for end in [first] + [min(hi, last) for _, hi in spans if hi >= first]:
-        try:
-            prior = end.replace(year=end.year - 1)
-        except ValueError:  # 29 February
-            prior = date(end.year - 1, 2, 28)
-        begin = prior + timedelta(days=1)
-        best = max(
-            best,
-            sum(max(0, (min(hi, end) - max(lo, begin)).days + 1) for lo, hi in spans),
-        )
-    return best
+    return rule("presenceDays", dict(stays=stays, year=year, cutoff=cutoff))
 
 
 def revise_presence(months, event):
@@ -217,49 +184,7 @@ def reclassify(months, event):
         set(change) == {"fromMonth", "throughMonth", "previous", "crossBorder"},
         "invalidResidenceCorrection",
     )
-    first, last = change["fromMonth"], change["throughMonth"]
-    require(
-        type(first) is int
-        and type(last) is int
-        and first // 100 == last // 100
-        and first <= last <= event["date"] // 100,
-        "invalidResidencePeriod",
-    )
-    selected = [m for m in months if first <= m["month"] <= last]
-    require(len(selected) == last - first + 1, "missingResidenceMonth")
-    border = change["crossBorder"]
-    require(
-        isinstance(border, dict) and change["previous"] in ("resident", "nonresident"),
-        "invalidResidenceCorrection",
-    )
-    if "treaty" in border:
-        require(
-            first == last and border["treaty"]["received"] <= event["date"],
-            "futureTreatyEvidence",
-        )
-    for m in selected:
-        require(
-            profile(m)["tax"] == change["previous"]
-            and m["regime"] in ("company", "contract"),
-            "staleResidence",
-        )
-        if border.get("tax") == "resident":
-            m.get("services", {}).pop("treaty", None)
-        m["crossBorder"] = deepcopy(border)
-    # Both edges may gain or lose a transition, including a return to the old status.
-    for a, b in zip(months, months[1:]):
-        if not (first <= b["month"] <= last or a["month"] == last):
-            continue
-        before, after = profile(a)["tax"], profile(b)["tax"]
-        if before != after and (b["month"] % 100 != 1 or "residenceChange" in b):
-            b["residenceChange"] = dict(
-                previous=before,
-                effective=b["month"] * 100 + 1,
-                confirmedOn=event["date"],
-                document=event["id"],
-            )
-        else:
-            b.pop("residenceChange", None)
+    months[:] = rule("reclassify", dict(months=months, event=event))
 
 
 def changes(old, new):
@@ -282,26 +207,21 @@ def changes(old, new):
 
 def affected_returns(versions, events, cutoff, requests):
     """Include the payment quarter and annual detail when a prior route moves."""
-    affected = set()
     final = {f["quarter"][:4]: f["quarter"] for f in requests if "liquidation" in f}
-    for v in versions:
-        for change in v.get("routes", []):
-            period = change["period"]
-            year = period[:4]
-            if "200.05" in (change["before"], change["after"]) and year >= "2025":
-                if year in final or cutoff >= int(year) * 10000 + 1231:
-                    affected.add(final.get(year, year + "-Q4"))
-            if change["before"] == change["after"]:
-                continue
-            for e in events:
-                if (
-                    e.get("person") == v["person"]
-                    and e.get("period") == period
-                    and e["kind"] in ("payment", "return")
-                ):
-                    date = e["date"]
-                    affected.add(f"{date // 10000}-Q{(date // 100 % 100 - 1) // 3 + 1}")
-    return affected
+    return set(
+        rule(
+            "affectedForms",
+            dict(
+                versions=[
+                    dict(person=v.get("person"), routes=v.get("routes", []))
+                    for v in versions
+                ],
+                events=events,
+                cutoff=cutoff,
+                final=final,
+            ),
+        )
+    )
 
 
 def route_deltas(new, prior, versions):

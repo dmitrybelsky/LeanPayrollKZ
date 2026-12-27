@@ -1,7 +1,8 @@
 """Replay monetary deltas on a copy of the raw declaration. Never infer a missing zero."""
 
 from copy import deepcopy
-from decimal import Decimal, ROUND_HALF_UP
+from decimal import Decimal
+from lean_bridge import contract_tax
 
 from isna_wire import EXTRA, MONTHS, check, check_zup_rows, prepare
 
@@ -130,10 +131,10 @@ def merge(base, changes):
             lines(row, {k: v for k, v in patch.items() if k != "_002"})
             for k in MONTHS:
                 if patch.get("_001", {}).get(k) is not None:
-                    amount = Decimal(row["_001"][k]) * row["_002"][k] / 100
+                    amount = contract_tax(Decimal(row["_001"][k]), row["_002"][k])
                     ensure(
                         row["_003"][k]
-                        == amount.quantize(Decimal(1), rounding=ROUND_HALF_UP),
+                        == amount,
                         "contractRoundingReview",
                     )
         ensure(count, "emptyAmendment")

@@ -8,7 +8,8 @@ import sys
 from pathlib import Path
 
 from report import BINARY, unique
-from zup import KEYS, MONEY, MINUTES, identifier, reconcile, control_text, total_so
+from zup import KEYS, MONEY, MINUTES, identifier, reconcile, control_text
+from lean_bridge import rule
 from statement import csv_statement, page
 from employers import coordinated
 
@@ -173,46 +174,14 @@ def payroll(org, previous=None, *, control=False):
 
 
 def summary(rows):
-    totals, departments, contracts, periods = {}, {}, {}, {}
-    mixed = any("services" in row for row in rows)
-    for row in rows:
-        parts = row.get("allocations", [row])
-        for field in MONEY:
-            if sum(part[field] for part in parts) != row[field]:
-                raise ValueError("allocationMismatch")
-        for part in parts:
-            for sums in (
-                totals,
-                departments.setdefault(part["department"], {}),
-                contracts.setdefault(part["contract"], {}),
-                periods.setdefault(row["period"], {}),
-            ):
-                if mixed:
-                    sums["totalSO"] = sums.get("totalSO", 0) + total_so(part)
-                for field in MONEY:
-                    sums[field] = sums.get(field, 0) + part[field]
-    return dict(status="calculated", rows=rows, totals=totals, byDepartment=departments,
-                byContract=contracts, byPeriod=periods)
+    result = rule("registerTotals", dict(fields=list(MONEY), rows=rows))
+    del result["contracts"]
+    return dict(status="calculated", rows=rows, **result)
 
 
 def contract_rows(rows):
     """Roll transfer intervals up to the five fields available in a ZUP export."""
-    for row in rows:
-        if "allocations" not in row:
-            yield row
-            continue
-        groups = {}
-        for part in row["allocations"]:
-            key = part["contract"], part["department"]
-            if key not in groups:
-                groups[key] = dict(
-                    organization=row["organization"], person=row["person"],
-                    contract=key[0], department=key[1], period=row["period"],
-                    warnings=row["warnings"], **dict.fromkeys(MONEY, 0)
-                )
-            for field in MONEY:
-                groups[key][field] += part[field]
-        yield from groups.values()
+    yield from rule("registerTotals", dict(fields=list(MONEY), rows=rows))["contracts"]
 
 
 def main():

@@ -1,6 +1,7 @@
 """Compare controls using fixed assignments or documented department movements."""
 
-from decimal import Decimal, ROUND_HALF_UP
+from decimal import Decimal
+from lean_bridge import contract_tax
 from isna_layout import validate
 from cash import require
 from contract_tax import link_contracts, adjust_sn
@@ -200,9 +201,7 @@ def contract_lines(contracts):
             require(base is not None and rate is not None, "missingContractMonth")
             fields[1][slot] = base
             fields[2][slot] = rate
-            fields[3][slot] = int(
-                (Decimal(base) * rate / 100).quantize(Decimal(1), rounding=ROUND_HALF_UP)
-            )
+            fields[3][slot] = contract_tax(Decimal(base), rate)
         for n in (1, 3):
             fields[n]["total"] = sum(fields[n].values())
         result[key] = fields

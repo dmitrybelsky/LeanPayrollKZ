@@ -5,7 +5,8 @@ import re
 from datetime import datetime
 from itertools import groupby
 
-from replay import invoke
+from lean_bridge import rule
+from collections import defaultdict
 from zup import identifier
 
 PARTS = ("ipn", "opv", "paidIncome")
@@ -96,42 +97,13 @@ def embedded(register):
                 yield doc, (emp["person"], f"{ym // 100}-{ym % 100:02}", amount)
 
 
-def apply_recoveries(accounts, lots, events):
-    # A deduction credits the original overpayment, never a bank return.
-    used = set()
-    for (person,_), closing in accounts.items():
-        for debt in closing.get("leaveDebts", []):
-            claim = debt["claim"]
-            if not claim["paidNet"]:
-                continue
-            ref = claim["payment"]
-            payment = next((e for e in events if e["id"] == ref), None)
-            # A later return requires a new reconciliation. It cannot justify
-            # retroactively reducing the confirmed balance at the order date.
-            require(not any(e["kind"] == "return" and e["reference"] == ref
-                            and e["date"] > claim["date"] for e in events),
-                    "leaveReturnTimingReview")
-            require(ref in lots and ref not in used and payment["date"] <= claim["date"] and
-                    lots[ref][0][0] == person and lots[ref][2] == claim["paidNet"] and
-                    lots[ref][1]["amount"] == claim["paidNet"] - claim["returned"],
-                    "leavePaymentEvidence")
-            used.add(ref)
-            row = accounts[lots[ref][0]]
-            require(not row.get("opening"), "leavePaymentEvidence")
-            # Later salary tranches cannot establish a debt on an earlier date.
-            paid_at_act = sum(e["amount"] if e["kind"]=="payment" else -e["amount"]
-                              for e in events if e["kind"] in ("payment","return")
-                              and (e["person"],e["period"]) == lots[ref][0] and e["date"] <= claim["date"])
-            row["paidAtRecovery"] = min(row.get("paidAtRecovery", paid_at_act), paid_at_act)
-            row["recovered"] = row.get("recovered",0) + debt["taken"]
-            row["claimed"] = row.get("claimed",0) + debt["principal"]
-    for row in accounts.values():
-        if "claimed" in row:
-            same_month = sum(o["taken"] for o in row.get("collection",{}).get("orders",[])
-                             if o["kind"] == "recalledLeave")
-            available = min(row["paidAtRecovery"],row["paid"]-row["returned"])
-            require(row["claimed"] <= max(0, available-row["net"]-same_month),
-                    "leaveOverpaymentReview")
+def summarize(rows):
+    return rule(
+        "sumFields",
+        dict(
+            rows=rows, fields=["net", "paid", "returned", "due", "overpaid", "balance"]
+        ),
+    )
 
 
 def apply_cash(rows, register, opening, events, as_of):
@@ -143,23 +115,13 @@ def apply_cash(rows, register, opening, events, as_of):
         key = row["person"], row["period"]
         require(key not in accounts and key[1] <= cutoff, "invalidAccrual")
         # The embedded advance must be proved by a dated payment, never counted twice.
-        accounts[key] = dict(row, paid=0, returned=0, paidIncome=0, ipnPaid=0, opvPaid=0)
-        warnings.update(row["warnings"])
-    cash = {}
-
-    def bucket(label):
-        return cash.setdefault(
-            label,
-            dict(
-                paid=0,
-                returned=0,
-                ipn=0,
-                opv=0,
-                paidIncome=0,
-                remitted=0,
-                nominalDeadline=nominal(label),
-            ),
+        accounts[key] = dict(
+            row, paid=0, returned=0, paidIncome=0, ipnPaid=0, opvPaid=0
         )
+        warnings.update(row["warnings"])
+    monthly = defaultdict(list)
+    by_account = defaultdict(list)
+    claims = defaultdict(list)
 
     # Third-party transfers must never enter the employee bank account.
     expected_transfers = {}
@@ -169,7 +131,10 @@ def apply_cash(rows, register, opening, events, as_of):
                 ref = identifier(order["transferRef"])
                 require(ref not in expected_transfers, "duplicateTransfer")
                 expected_transfers[ref] = (
-                    row["person"], row["period"], order["id"], order["transferred"]
+                    row["person"],
+                    row["period"],
+                    order["id"],
+                    order["transferred"],
                 )
     transfer_dates = {}
     pay_dates = {}
@@ -182,10 +147,13 @@ def apply_cash(rows, register, opening, events, as_of):
         label = day(e["date"])
         kind = e["kind"]
         if kind == "collection":
-            require(set(e) == {"id", "date", "kind", "amount", "period", "person", "order"}
-                    and period(e["period"]) <= label
-                    and expected_transfers.pop(e["id"], None)
-                    == (e["person"], e["period"], e["order"], amount), "transferEvidence")
+            require(
+                set(e) == {"id", "date", "kind", "amount", "period", "person", "order"}
+                and period(e["period"]) <= label
+                and expected_transfers.pop(e["id"], None)
+                == (e["person"], e["period"], e["order"], amount),
+                "transferEvidence",
+            )
             transfer_dates[e["id"]] = e["date"]
             journal.append(e)
             continue
@@ -195,7 +163,7 @@ def apply_cash(rows, register, opening, events, as_of):
                 and "2023-01" <= period(e["month"]) <= label,
                 "invalidRemittance",
             )
-            bucket(e["month"])["remitted"] += amount
+            monthly[e["month"]].append(e)
             remitted[label] = remitted.get(label, 0) + amount
             journal.append(e)
             continue
@@ -211,38 +179,50 @@ def apply_cash(rows, register, opening, events, as_of):
         if not known:
             warnings.add("missingAllocation")
         vector = {k: e.get(k, 0) for k in PARTS}
-        require(all(type(v) is int and v >= 0 for v in vector.values()), "invalidAllocation")
+        require(
+            all(type(v) is int and v >= 0 for v in vector.values()), "invalidAllocation"
+        )
         if kind == "payment":
             pay_dates.setdefault(key, []).append(e["date"])
-            lots[e["id"]] = (key, dict(vector, amount=amount), amount)
+            lots[e["id"]] = (key, amount)
         else:
-            ref = identifier(e["reference"])
-            require(ref in lots and lots[ref][0] == key, "invalidReturn")
-            remaining = lots[ref][1]
-            for k, v in dict(vector, amount=amount).items():
-                require(v <= remaining[k], "returnExceedsPayment")
-                remaining[k] -= v
-            if any(vector.values()):
-                warnings.add("returnTaxReview")
-        sign = 1 if kind == "payment" else -1
-        field = "paid" if sign == 1 else "returned"
-        row[field] += amount
-        b = bucket(label)
-        b[field] += amount
-        for k, v in vector.items():
-            b[k] += sign * v
-        row["paidIncome"] += sign * vector["paidIncome"]
-        if vector["ipn"] + vector["opv"] > vector["paidIncome"] or (
-            "gross" in row and row["paidIncome"] > row["gross"]
-        ):
-            warnings.add("incomeAllocationReview")
-        row["ipnPaid"] += sign * vector["ipn"]
-        row["opvPaid"] += sign * vector["opv"]
-        journal.append(dict(e, balance=row["net"] - row["paid"] + row["returned"]))
+            identifier(e["reference"])
+        by_account[key].append(e)
+        monthly[label].append(e)
+        journal.append(e)
+    for (person, _), closing in accounts.items():
+        for debt in closing.get("leaveDebts", []):
+            c = debt["claim"]
+            if c["paidNet"]:
+                ref = c["payment"]
+                require(
+                    ref in lots and lots[ref][0][0] == person, "leavePaymentEvidence"
+                )
+                claims[lots[ref][0]].append(debt)
+    trace = {}
+    for key, account in accounts.items():
+        stream = by_account[key]
+        flow = rule(
+            "cashflow",
+            dict(
+                account,
+                events=stream,
+                claims=claims[key],
+                orders=account.get("collection", {}).get("orders", []),
+            ),
+        )
+        warnings.update(flow["warnings"])
+        account.update(flow["account"])
+        trace.update(
+            (e["id"], b) for e, b in zip(stream, flow["balances"], strict=True)
+        )
+    journal = [
+        dict(e, balance=trace[e["id"]]) if e["id"] in trace else e for e in journal
+    ]
     require(not expected_transfers, "transferEvidence")
     for doc, (person, month, amount) in embedded(register):
         require(
-            doc in lots and lots[doc][0] == (person, month) and lots[doc][2] == amount,
+            doc in lots and lots[doc][0] == (person, month) and lots[doc][1] == amount,
             "advanceEvidence",
         )
     # A single observed payday is unambiguous. Multiple tranches and
@@ -256,48 +236,27 @@ def apply_cash(rows, register, opening, events, as_of):
                 warnings.add("alimonyDateReview")
                 continue
             start = datetime.strptime(str(dates[0]), "%Y%m%d")
-            stop = datetime.strptime(str(transfer_dates.get(order.get("transferRef"), as_of)), "%Y%m%d")
+            stop = datetime.strptime(
+                str(transfer_dates.get(order.get("transferRef"), as_of)), "%Y%m%d"
+            )
             if (stop - start).days > 3 or (
-                order["unremitted"] and (datetime.strptime(str(as_of), "%Y%m%d") - start).days > 3
+                order["unremitted"]
+                and (datetime.strptime(str(as_of), "%Y%m%d") - start).days > 3
             ):
                 warnings.add("lateAlimonyReview")
-    apply_recoveries(accounts, lots, events)
     ordered = [accounts[k] for k in sorted(accounts)]
-    result = invoke(
-        dict(
-            mode="balances", items=[dict(net=r["net"] + r.get("recovered",0),
-                                         paid=r["paid"], returned=r["returned"]) for r in ordered]
-        )
-    )
-    require("error" not in result, "balanceFailure")
-    for r, pair in zip(ordered, result["items"], strict=True):
-        r.update(pair)
-        r["balance"] = r["due"] - r["overpaid"]
-        for name in ("ipn", "opv"):
-            gap = r[name] - r[name + "Paid"]
-            r[name + "Pending"] = gap
-            if gap < 0 or (gap and not r["due"]):
-                warnings.add("withholdingReview")
-        if r["overpaid"]:
-            warnings.add("overpaymentReview")
-    for item in cash.values():
-        diff = item["ipn"] - item["remitted"]
-        item.update(outstanding=max(diff, 0), excess=max(-diff, 0))
-        if diff < 0:
+    cash = {}
+    for label, stream in monthly.items():
+        item = rule("cashMonth", stream)
+        if item["excess"]:
             warnings.add("remittanceReview")
-
-    def summarize(rows):
-        return {
-            k: sum(r[k] for r in rows)
-            for k in ("net", "paid", "returned", "due", "overpaid", "balance")
-        }
+        cash[label] = dict(item, nominalDeadline=nominal(label))
 
     by_person = {
         person: summarize(list(group))
         for person, group in groupby(ordered, key=lambda row: row["person"])
     }
     totals = summarize(ordered)
-    require(all(totals[k] == result[k] for k in ("due", "overpaid")), "inconsistentTotals")
     return dict(
         remittedByDate=remitted,
         accounts=ordered,

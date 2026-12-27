@@ -3,63 +3,25 @@
 from collections import defaultdict
 from hr_common import require, num, index, day
 from zup import identifier
+from lean_bridge import rule
 
 
 def applications(t, org, ym, flag):
-    if t.get("country", "KZ") != t.get("workCountry", "KZ") and not t.get(
-        "residenceDocument"
-    ):
-        flag("C004", "residenceEvidence")
-    for a in t.get("reliefs", []):
-        if (
-            not a.get("basis")
-            or not a.get("document")
-            or a.get("payment")
-            not in ("opv", "ipn", "vosms", "sn", "so", "opvr", "oppv", "oosms")
-            or a["end"] // 100 < ym
-            or a["start"] // 100 > ym
-        ):
-            flag("C019", "reliefEvidence")
-    if "annualLimit" in t and num(t["claimed"]) + num(t["used"]) > num(
-        t["annualLimit"]
-    ):
-        flag("C020", "annualClaim")
-    active = []
     for a in index(t.get("applications", [])).values():
-        if a["kind"] != "basic":
-            flag("C019", "unknownApplication")
-            continue
-        day(a["start"])
-        if "revoked" in a:
-            require(
-                day(a["revoked"]) >= day(a["start"]) and identifier(a["withdrawal"])
-            )
-            if a["revoked"] // 100 == ym and a["revoked"] % 100 != 1:
-                flag("C020", "midMonthWithdrawal")
-            if a["revoked"] // 100 <= ym:
-                continue
-        if a["start"] // 100 <= ym:
-            active.append(identifier(a["agent"]))
-    if len(active) > 1:
-        flag("C020", "duplicateApplication")
-    return active == [org]
+        if a["kind"] == "basic":
+            if "revoked" in a:
+                identifier(a["withdrawal"])
+            if "agent" in a:
+                identifier(a["agent"])
+    result = rule("claims", dict(month=ym, org=org, tax=t))
+    for issue in result["issues"]:
+        flag(**issue)
+    return result["active"]
 
 
 def services(plan, ym):
-    schedule = plan["schedule"]
-    require(schedule in ("monthly", "final"))
-    acts = index(plan["acts"])
-    require(acts)
-    for a in acts.values():
-        day(num(a["month"]) * 100 + 1)
-        require(num(a["amount"]) and plan["facts"]["signedOn"] // 100 <= a["month"])
-    if schedule == "final":
-        day(plan["end"])
-        end = plan["end"] // 100
-        require(all(a["month"] <= end for a in acts.values()))
-        fee = sum(a["amount"] for a in acts.values()) if end == ym else 0
-    else:
-        fee = sum(a["amount"] for a in acts.values() if a["month"] == ym)
+    index(plan["acts"])
+    fee = rule("serviceFee", dict(month=ym, plan=plan))
     if not fee:
         return None
     result = dict(
@@ -74,56 +36,18 @@ def services(plan, ym):
 
 
 def deductions(t, ym, slip, flag):
-    def evidence(x):
-        if not x.get("original") or not x.get("recalculation"):
-            return False
-        identifier(x["recalculation"])
-        day(num(x["original"]) * 100 + 1)
-        return 202301 <= x["original"] <= ym
-
-    if "ipnRefund" in t:
-        refund = t["ipnRefund"]
-        if not (num(refund["amount"]) and evidence(refund) and refund.get("posting")):
-            flag("C034", "unlinkedIPN")
-    taken = 0
-    balances = {}
-    rows = []
-    for key, x in index(t.get("deductions", [])).items():
+    docs = list(index(t.get("deductions", [])).values())
+    for x in docs:
         identifier(x["document"])
-        if x["kind"] in ("union", "party", "voluntary") and not x.get("consent"):
-            flag("F168", "consent", id=key)
-        reverse = x.get("refund", False)
-        require(type(reverse) is bool)
-        if reverse and not evidence(x):
-            flag("C040", "unlinkedRefund", id=key)
-        values = []
-        for field, sign, rule in [("input", 1, "C033"), ("posted", -1, "C040")]:
-            direction = x.get(field + "Sign", sign)
-            require(
-                type(x[field]) is int
-                and type(direction) is int
-                and direction in (-1, 1)
-            )
-            value = x[field] * direction
-            if value * (-1 if reverse else 1) < 0:
-                flag(rule, "sign", id=key)
-            values.append(value)
-        raw, actual = values
-        if raw != actual and not x.get("differenceOrder"):
-            flag("F103", "withholdingDifference", id=key)
         if "cap" in x:
-            kind = identifier(x.get("accumulator", x["kind"]))
-            prior, cap = balances.setdefault(kind, (num(x["used"]), num(x["cap"])))
-            require(cap == x["cap"])
-            closing = prior + (-1 if reverse else 1) * abs(actual)
-            if x["year"] != ym // 100 or not 0 <= closing <= cap:
-                flag("C046", "annualLimit", id=key, closing=closing)
-            balances[kind] = (closing, cap)
-        taken += max(0, actual)
-        rows.append(dict(id=key, expected=raw, actual=actual))
-    if taken > slip["gross"]:
-        flag("C037", "excess", amount=taken - slip["gross"])
-    return rows
+            identifier(x.get("accumulator", x["kind"]))
+    for x in docs + [t.get("ipnRefund", {})]:
+        if x.get("recalculation"):
+            identifier(x["recalculation"])
+    result = rule("withholdings", dict(month=ym, tax=t, gross=slip["gross"]))
+    for issue in result["issues"]:
+        flag(**issue)
+    return result["rows"]
 
 
 def external(t, ym, lean, flag):

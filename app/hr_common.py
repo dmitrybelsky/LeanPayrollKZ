@@ -1,4 +1,3 @@
-from calendar import monthrange
 from datetime import date, timedelta
 from string import Template
 
@@ -25,11 +24,6 @@ def key(d):
     return d.year * 10000 + d.month * 100 + d.day
 
 
-def shift(d, years):
-    y = d.year + years
-    return date(y, d.month, min(d.day, monthrange(y, d.month)[1]))
-
-
 def index(rows):
     people = {identifier(row["id"]): row for row in rows}
     require(len(people) == len(rows))
@@ -44,21 +38,6 @@ def at(rows, code, d):
     ]
     require(len(matches) == 1)
     return matches[0]
-
-
-def merge(ranges):
-    merged = []
-    for a, b in sorted(ranges):
-        require(a <= b)
-        if merged and a <= merged[-1][1] + DAY:
-            merged[-1] = (merged[-1][0], max(merged[-1][1], b))
-        else:
-            merged.append((a, b))
-    return merged
-
-
-def duration(ranges):
-    return sum((b - a).days + 1 for a, b in merge(ranges))
 
 
 def render(data, kind, order):

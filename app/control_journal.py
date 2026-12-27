@@ -4,6 +4,7 @@ import hashlib
 import json
 import os
 import sqlite3
+from lean_bridge import rule
 from contextlib import closing
 from datetime import date, datetime, timedelta, timezone
 
@@ -330,26 +331,32 @@ def decide(db, args, request, load):
         if decision != exceptions.get(task["id"]):
             record(user, ref, "exception", decision)
         exceptions[task["id"]] = decision
-    blocked = False
+    deadlines = []
     for t in report["tasks"]:
         exc = exceptions.get(t["id"])
-        valid = exc and date.fromisoformat(exc["until"]) >= today
-        t.update(
-            resolution="exception" if valid else "open",
-            exception=exc,
-            overdue=bool(
-                not valid and t["due"] and date.fromisoformat(t["due"]) < today
-            ),
-        )
-        if not valid:
-            blocked = True
+        limits = {}
+        if exc:
+            limits["until"] = date.fromisoformat(exc["until"]).toordinal()
+        if t["due"]:
+            limits["due"] = date.fromisoformat(t["due"]).toordinal()
+        deadlines.append(limits)
+    decision = rule(
+        "decision",
+        dict(
+            action=action,
+            signs=signs,
+            user=user,
+            explained=report["explained"],
+            today=today.toordinal(),
+            tasks=deadlines,
+        ),
+    )
+    for t, state in zip(report["tasks"], decision["states"], strict=True):
+        t.update(state, exception=exceptions.get(t["id"]))
+    blocked = decision["blocked"]
+    if decision["reason"]:
+        return error(decision["reason"])
     if action in ("submit", "approve"):
-        if blocked:
-            return error("blocked")
-        if not report["explained"]:
-            return error("explanationRequired")
-        if action == "approve" and signs.get("submit") in (None, user):
-            return error("sequence")
         if action not in signs:
             record(user, ref, action)
             signs[action] = user

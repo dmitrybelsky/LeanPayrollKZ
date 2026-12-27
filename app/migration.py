@@ -14,6 +14,7 @@ from zipfile import BadZipFile
 from datetime import date
 from report import unique
 from zup import identifier
+from lean_bridge import rule
 
 KEY = "organization person contract month section kind analytics document line".split()
 
@@ -133,14 +134,9 @@ def rows_for(values):
 
 
 def totals(values):
-    out = {}
-    for key, (value, _) in values.items():
-        row = out.setdefault(key[4], dict(count=0, positive=0, negative=0, net=0))
-        row["count"] += 1
-        row["positive"] += max(0, value)
-        row["negative"] += min(0, value)
-        row["net"] += value
-    return out
+    return rule(
+        "migrationTotals", [[key[4], value] for key, (value, _) in values.items()]
+    )
 
 
 def personnel(saved):

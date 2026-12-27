@@ -2,7 +2,8 @@
 
 from collections import defaultdict
 from datetime import datetime
-from decimal import Decimal, ROUND_HALF_UP
+from decimal import Decimal
+from lean_bridge import contract_tax
 from cash import day, require
 from fno import kzt, month_end, route
 from zup import identifier
@@ -121,9 +122,9 @@ def link_contracts(data, plan, form, ledger, owners, contracts, warnings):
                 and tax >= 0,
                 "contractWorkerAmounts",
             )
-            exact = Decimal(amount) * fields[2][slots[i]] / 100
+            exact = contract_tax(Decimal(amount), fields[2][slots[i]])
             ensure(
-                exact.quantize(Decimal(1), rounding=ROUND_HALF_UP) == tax,
+                exact == tax,
                 "contractRateMismatch",
             )
             base[i] += amount

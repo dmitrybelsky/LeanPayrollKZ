@@ -3,6 +3,7 @@
 from collections import defaultdict
 from cash import PARTS, day, require
 from zup import identifier
+from lean_bridge import rule
 
 VECTOR = ("amount", *PARTS)
 
@@ -97,12 +98,7 @@ def projection(report, evidence):
         if e["kind"] == "collection" or all(e.get(k) == 0 for k in PARTS):
             tax = None
         if tax and e["kind"] in ("payment", "return"):
-            values = recognized.setdefault(tax, dict(ipn=0, opv=0, paidIncome=0))
-            for name in PARTS:
-                if name not in e:
-                    values[name] = None
-                elif values[name] is not None:
-                    values[name] += (1 if e["kind"] == "payment" else -1) * e[name]
+            recognized.setdefault(tax, []).append(e)
         timeline.append(
             dict(
                 id=e["id"],
@@ -114,25 +110,15 @@ def projection(report, evidence):
                 taxPeriod=tax,
             )
         )
-    report.update(recognition=timeline, recognized=recognized)
+    report.update(
+        recognition=timeline,
+        recognized={k: rule("recognized", v) for k, v in recognized.items()},
+    )
     return sorted(projected, key=lambda e: (e["date"], e["kind"] == "return")), prior
 
 
 def ceilings(row, regime):
-    total = dict(
-        amount=row["net"], ipn=row["ipn"], opv=row["opv"], paidIncome=row["gross"]
-    )
-    service = row.get("services")
-    if not service:
-        require(regime != "single", "singleSplitReview")
-        return {"contract" if regime == "contract" else "wage": total}
-    fee = dict(
-        amount=service["fee"] - sum(service[k] for k in ("opv", "ipn", "so", "vosms")),
-        paidIncome=service["fee"],
-        opv=service["opv"],
-        ipn=service["ipn"],
-    )
-    return {"wage": {k: total[k] - fee[k] for k in VECTOR}, "contract": fee}
+    return rule("incomeLots", dict(row=row, regime=regime))
 
 
 def allocated(rows, events, opening, reg, versions=()):
@@ -145,30 +131,12 @@ def allocated(rows, events, opening, reg, versions=()):
                 if c["before"]["gross"] == c["after"]["gross"]:
                     revisions[v["person"], c["period"]].append((v["date"], c))
     keys = {(e["person"], e["period"]) for e in events if "incomeType" in e}
-    lots = {}
+    sources = {}
     for row in opening:
-        if "components" not in row:
-            continue
-        split = row["components"]
-        require(
-            row.get("incomeType") == "mixed"
-            and isinstance(split, dict)
-            and set(split) == {"wage", "contract"}
-            and all(
-                isinstance(part, dict)
-                and set(part) == set(VECTOR)
-                and all(type(x) is int and x >= 0 for x in part.values())
-                for part in split.values()
-            ),
-            "openingComponents",
-        )
-        for k, field in (("amount", "net"), ("ipn", "ipn"), ("opv", "opv")):
-            require(
-                sum(v[k] for v in split.values()) == row[field], "openingComponents"
-            )
-        key = row["person"], row["period"]
-        keys.add(key)
-        lots[key] = {name: part.copy() for name, part in split.items()}
+        if "components" in row:
+            key = row["person"], row["period"]
+            sources[key] = row
+            keys.add(key)
     regimes = (
         {
             (emp["person"], day(m["month"] * 100 + 1)): m["regime"]
@@ -181,36 +149,30 @@ def allocated(rows, events, opening, reg, versions=()):
     for row in rows:
         key = row["person"], row["period"]
         if key in keys:
-            lots[key] = ceilings(row, regimes[key])
-    initial = {
-        k: {kind: part.copy() for kind, part in group.items()}
-        for k, group in lots.items()
-        if k in revisions
-    }
+            sources[key] = row
+    streams = defaultdict(list)
     for e in events:
         key = e.get("person"), e.get("period")
-        if key not in keys or e["kind"] not in ("payment", "return"):
-            continue
-        require("incomeType" in e and all(k in e for k in VECTOR), "incompleteSplit")
-        require(key in lots and e["incomeType"] in lots[key], "invalidIncomeType")
-        part = lots[key][e["incomeType"]]
-        sign = 1 if e["kind"] == "payment" else -1
-        for k in VECTOR:
-            part[k] -= sign * e[k]
-            if key in initial and k in ("amount", "ipn"):
-                history = revisions[key]
-                source = next(
-                    (c["before"] for d, c in history if d > e["date"]),
-                    history[-1][1]["after"],
-                )
-                kind = e["incomeType"]
-                original = ceilings(source, regimes[key]).get(kind, {})
-                paid = initial[key][kind][k] - part[k]
-                # A return can partially unwind excess already held.
-                if sign > 0 and e[k]:
-                    require(paid <= original.get(k, 0), "splitExceedsAccrual")
-            else:
-                require(part[k] >= 0, "splitExceedsAccrual")
+        if key in keys and e["kind"] in ("payment", "return"):
+            require(key in sources, "invalidIncomeType")
+            streams[key].append(e)
+    lots = {}
+    for key, row in sources.items():
+        history = [
+            dict(date=d, before=c["before"], after=c["after"])
+            for d, c in revisions[key]
+        ]
+        split = rule(
+            "incomeLots",
+            dict(
+                row=row,
+                regime=regimes.get(key, ""),
+                history=history,
+                events=streams[key],
+            ),
+        )
+        order = row.get("components", ["wage", "contract"])
+        lots[key] = {k: split[k] for k in order if k in split}
     return lots
 
 

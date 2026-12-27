@@ -9,69 +9,20 @@ from collections import defaultdict
 
 from accounting_report import export, page
 from cash import day, require
+from lean_bridge import rule
 from register import payroll
 from report import BINARY, unique
 from zup import identifier
 
 
-def chart(ym):
-    return dict(
-        gross="3350",
-        opv="3220",
-        ipn="3120",
-        vosms="3230",
-        so="3210",
-        sn="3150",
-        oppv="3220",
-        oosms="3230",
-        opvr="3250" if ym >= 202501 else "3220",
-        collected="3380",
-    )
-
-
-def costs(ym):
-    return dict(
-        admin="7030" if ym >= 202701 else "7210",
-        sales="7020" if ym >= 202701 else "7110",
-        production="8110",
-        auxiliary="8310",
-        overhead="8410",
-    )
-
-
 EMPLOYER = ("opvr", "oppv", "oosms", "so", "sn")
-HELD = ("opv", "vosms", "ipn", "collected")
-
-
-def post(entries, dimensions, kind, debit, credit, amount):
-    if not amount:
-        return
-    if amount < 0:
-        debit, credit = credit, debit
-    entries.append(
-        dict(dimensions, kind=kind, debit=debit, credit=credit, amount=abs(amount))
-    )
-
-
-def trial(entries, opening=0):
-    accounts = defaultdict(lambda: dict(debit=0, credit=0))
-    for j in entries:
-        for side in ("debit", "credit"):
-            accounts[j[side]][side] += j["amount"]
-    if opening:
-        accounts["3430"]["openingCredit"] = opening
-    for a in accounts.values():
-        a["creditMovement"] = a["credit"] - a["debit"]
-        a["creditBalance"] = a["creditMovement"] + a.get("openingCredit", 0)
-    require(sum(a["creditMovement"] for a in accounts.values()) == 0, "unbalanced")
-    return dict(accounts)
 
 
 def key(row):
     return tuple(identifier(row[k]) for k in ("person", "contract", "department"))
 
 
-def directions(rules, ym):
+def directions(rules, costs):
     result = {}
     for r in rules:
         k = key(r)
@@ -85,50 +36,16 @@ def directions(rules, ym):
         for t in r["targets"]:
             require(
                 set(t) == {"cost", "bp", "project"}
-                and t["cost"] in costs(ym)
+                and t["cost"] in costs
                 and type(t["bp"]) is int
                 and 0 < t["bp"] <= 10000,
                 "invalidDistribution",
             )
-            dest = (identifier(t["project"]), costs(ym)[t["cost"]])
+            dest = (identifier(t["project"]), costs[t["cost"]])
             require(dest not in parts, "invalidDistribution")
             parts[dest] = t["bp"]
         require(sum(parts.values()) == 10000, "invalidDistribution")
         result[k] = dict(sorted(parts.items()))
-    return result
-
-
-def split(amount, weights):
-    # Allocate residual tiyn by largest remainder, resolving ties by analytic key.
-    total = sum(weights.values())
-    require(total > 0 or amount == 0, "allocationBase")
-    if not total:
-        return {k: 0 for k in weights}
-    shares = {k: abs(amount) * w // total for k, w in weights.items()}
-    order = sorted(weights, key=lambda k: (-(abs(amount) * weights[k] % total), k))
-    for k in order[: abs(amount) - sum(shares.values())]:
-        shares[k] += 1
-    return {k: v if amount >= 0 else -v for k, v in shares.items()}
-
-
-def amounts(rows):
-    result = defaultdict(lambda: defaultdict(int))
-    for row in rows:
-        row = dict(row, collected=row.get("collection", {}).get("total", 0))
-        require(
-            sum(row[f] for f in HELD) == row["withheld"] == row["gross"] - row["net"],
-            "withholdingMismatch",
-        )
-        fields = ("gross", *EMPLOYER, *HELD)
-        parts = row.get("allocations", [row])
-        for part in parts:
-            k = key(dict(part, person=row["person"]))
-            for field in fields:
-                result[k][field] += part.get(field, 0)
-        for f in fields:
-            require(
-                sum(p.get(f, 0) for p in parts) == row.get(f, 0), "allocationMismatch"
-            )
     return result
 
 
@@ -246,81 +163,42 @@ def leave_facts(q, balances, positions):
 
 
 def reserve_shares(balances, positions, facts, basis):
-    # Use salary and contributions separately. Spread consumed amounts only
-    # over payroll credits that really exist for this contract.
     used = defaultdict(int)
     adjustments = defaultdict(list)
     for pair, (row, source) in positions.items():
-        amounts = {k: r for k, r in balances.items() if k[:2] == pair}
-        for fields, actual, applied in [
-            (("gross",), "used", "applied"),
-            (EMPLOYER, "usedCharges", "appliedCharges"),
-        ]:
-            weights = {(k, f): facts[k][f] for k in amounts for f in fields}
-            require(source[actual] == sum(weights.values()), "leaveAccrualMismatch")
-            used.update(split(row[applied], weights))
-        weights = {k: r["gross"] for k, r in amounts.items()}
-        if weights.keys() & basis.keys():
-            require(
-                weights.keys() <= basis.keys()
-                and all(type(basis[k]) is int and basis[k] >= 0 for k in weights)
-                and sum(basis[k] for k in weights) == 10000,
-                "invalidReserveDistribution",
-            )
-            weights = {k: basis[k] for k in weights}
-        if len(weights) == 1:
-            weights = {next(iter(weights)): 1}
-        for name, value in (
-            ("reservePay", row["value"] - source["opening"] + row["applied"]),
-            (
-                "reserveCharges",
-                row["burden"] - source["openingCharges"] + row["appliedCharges"],
-            ),
-        ):
-            for k, v in split(value, weights).items():
+        keys = sorted(k for k in balances if k[:2] == pair)
+        q = dict(row=row, source=source, weights=[balances[k]["gross"] for k in keys])
+        if set(keys) & basis.keys():
+            require(set(keys) <= basis.keys(), "invalidReserveDistribution")
+            q["basis"] = [basis[k] for k in keys]
+        parts = {
+            "used": [(k, "gross") for k in keys],
+            "usedCharges": sorted((k, f) for k in keys for f in EMPLOYER),
+        }
+        for name, fields in parts.items():
+            q[name] = [facts[k][f] for k, f in fields]
+        values = rule("journalReserve", q)
+        for name, fields in parts.items():
+            used.update(zip(fields, values[name], strict=True))
+        for name in ("reservePay", "reserveCharges"):
+            for k, v in zip(keys, values[name], strict=True):
                 adjustments[k].append((name, v))
     return used, adjustments
 
 
 def post_payments(entries, payments, rows, label, accounts):
-    due = {}
-    seen = set()
-    for row in rows:
-        person = row["person"]
-        due[person, "salary"] = row["net"]
-        for kind in (*EMPLOYER, "ipn", "opv", "vosms"):
-            due[person, kind] = row[kind]
     for event in payments:
         require(
             set(event) == {"person", "kind", "amount", "date", "document", "account"}
-            and day(event["date"]) == label
-            and event["account"] in ("1010", "1030")
-            and type(event["amount"]) is int
-            and event["amount"] > 0,
+            and day(event["date"]) == label,
             "invalidPayment",
         )
-        doc = identifier(event["document"])
-        require(doc not in seen, "duplicatePayment")
-        seen.add(doc)
-        person, kind = event["person"], event["kind"]
-        key = person, kind
-        require(
-            key in due and (kind == "salary" or event["account"] == "1030"),
-            "invalidPayment",
-        )
-        due[key] -= event["amount"]
-        require(due[key] >= 0, "paymentExceedsDue")
-        post(
-            entries,
-            dict(person=person, date=event["date"], document=doc),
-            "payment:" + kind,
-            "3350" if kind == "salary" else accounts[kind],
-            event["account"],
-            event["amount"],
-        )
-    for r in rows:
-        require(r["net"] - due[r["person"], "salary"] >= r["paid"], "advanceEvidence")
-    return sum(due[r["person"], "salary"] for r in rows)
+        identifier(event["document"])
+    result = rule(
+        "journalPayments", dict(payments=payments, people=rows, accounts=accounts)
+    )
+    entries.extend(result["entries"])
+    return result["payable"]
 
 
 def journal(q):
@@ -353,7 +231,6 @@ def journal(q):
     )
     ym = q["month"]
     label = day(ym * 100 + 1)
-    accounts = chart(ym)
     document = identifier(q["document"])
     rows = [x for x in payroll(q["register"]) if x["period"] == label]
     require(len(rows) == len(q["register"]["employees"]), "accountingScope")
@@ -368,8 +245,10 @@ def journal(q):
             and "familyClaim" not in month,
             "accountingProfile",
         )
-    rules = directions(q["rules"], ym)
-    balances = amounts(rows)
+    inputs = rule("journalBasis", dict(month=ym, people=rows))
+    accounts = inputs["chart"]
+    rules = directions(q["rules"], inputs["costs"])
+    balances = {key(row): row for row in inputs["balances"]}
     require(balances and set(rules) == set(balances), "costScope")
     reserves, positions = inventory_rows(q, balances)
     check_opening(q, positions)
@@ -386,44 +265,41 @@ def journal(q):
             person=person, contract=contract, department=department, document=document
         )
 
-        def expense_lines(field, value, credit, dims):
-            for (project, expense), part in split(value, rules[k]).items():
-                post(entries, dict(dims, project=project), field, expense, credit, part)
-                subtotals[department, project, expense] += part
-
         basis = dict(dimensions)
         if k[:2] in positions:
             basis["document"] = positions[k[:2]][0]["document"]
-        for field in ("gross", *EMPLOYER):
-            portion = used[k, field]
-            post(
-                entries,
-                basis,
-                "leaveUse" if field == "gross" else "chargeUse:" + field,
-                "3430",
-                accounts[field],
-                portion,
-            )
-            expense_lines(field, r[field] - portion, accounts[field], dimensions)
-        for name, change in adjustments[k]:
-            expense_lines(name, change, "3430", basis)
-        for field in HELD:
-            post(entries, dimensions, field, "3350", accounts[field], r[field])
+        targets = [dict(project=p, expense=e, bp=w) for (p, e), w in rules[k].items()]
+        result = rule(
+            "journalLines",
+            dict(
+                accounts=accounts,
+                dimensions=dimensions,
+                basis=basis,
+                amounts=r,
+                used={f: used[k, f] for f in ("gross", *EMPLOYER)},
+                adjustments=adjustments[k],
+                targets=targets,
+            ),
+        )
+        entries.extend(result["entries"])
+        for (project, expense), part in zip(rules[k], result["costs"], strict=True):
+            subtotals[department, project, expense] += part
     costs_report = [
         dict(department=d, project=p, account=a, amount=v)
         for (d, p, a), v in sorted(subtotals.items())
     ]
-    opening = sum(x["opening"] for x, _ in positions.values())
-    target = sum(x["total"] for x in reserves)
-    require(
-        sum(subtotals.values())
-        == sum(r["gross_plus_employer"] for r in rows) + target - opening,
-        "expenseMismatch",
-    )
     payable = post_payments(entries, q.get("payments", []), rows, label, accounts)
-    totals = trial(entries, opening)
-    require(totals.get("3350", {}).get("creditBalance", 0) == payable, "wageMismatch")
-    require(totals.get("3430", {}).get("creditBalance", 0) == target, "reserveMismatch")
+    totals = rule(
+        "journalCheck",
+        dict(
+            entries=entries,
+            payable=payable,
+            costs=list(subtotals.values()),
+            expenses=[r["gross_plus_employer"] for r in rows],
+            targets=[x["total"] for x in reserves],
+            openings=[x["opening"] for x, _ in positions.values()],
+        ),
+    )
     ready = all(r["status"] == "ready" for r in reserves)
     return dict(
         organization=q["register"]["organization"],

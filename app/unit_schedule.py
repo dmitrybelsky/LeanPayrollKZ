@@ -3,7 +3,8 @@
 from collections import defaultdict
 from decimal import Decimal
 from cash import day, require
-from fno import kzt, displayed
+from fno import kzt
+from lean_bridge import rule
 from zup import identifier
 from recognition import ceilings
 
@@ -203,53 +204,35 @@ def schedule(routing, org, form, ledger, warnings, register):
 
 
 def monthly_controls(bins, codes, raw, ep, form, warnings):
-    rows = []
-    for index, b in enumerate(bins):
-        lines = {}
-        for n in sorted(codes):
-            if n == ep and ep not in raw[b]:
-                continue
-            amounts = (
-                [Decimal(x) / 100 for x in raw[b][n]]
-                if n == ep
-                else [
-                    displayed(
-                        form["roundingAudit"], f"200.00.{n:03}", slot, v, unit=index
-                    )
-                    for slot, v in zip(("I", "II", "III"), raw[b][n], strict=True)
-                ]
-            )
-            lines[f"200.00.{n:03}"] = amounts + [sum(amounts)]
-        rows.append(
-            dict(
-                unit=index,
-                netMovement=list(map(kzt, raw[b]["movement"])),
-                gross=list(map(kzt, raw[b][0])),
-                lines=lines,
-            )
+    expected = {
+        k: [int(Decimal(x) * 100) for x in values[:3]]
+        for k, values in form["lines"].items()
+        if k.startswith("200.00.")
+    }
+    units = [
+        {f"200.00.{n:03}": raw[b][n] for n in sorted(codes) if n != ep or ep in raw[b]}
+        for b in bins
+    ]
+    controls = rule(
+        "unitTotals",
+        dict(year=int(form["quarter"][:4]), units=units, expected=expected),
+    )
+    rows = {}
+    for index, (b, unit) in enumerate(zip(bins, controls["units"], strict=True)):
+        form["roundingAudit"].extend(dict(item, unit=index) for item in unit["audit"])
+        lines = unit["lines"]
+        for code, values in unit["exact"].items():
+            lines[code] = [Decimal(v) / 100 for v in values]
+        rows[b] = dict(
+            unit=index,
+            netMovement=list(map(kzt, raw[b]["movement"])),
+            gross=list(map(kzt, raw[b][0])),
+            lines=lines,
         )
-    for key, amounts in form["lines"].items():
-        if not key.startswith("200.00."):
-            continue
-        for slot in range(3):
-            n = int(key[-3:])
-            total = sum(raw[b][n][slot] for b in bins)
-            if n == ep:
-                require(Decimal(total) / 100 == amounts[slot], "routingMismatch")
-                continue
-            require(kzt(total) == amounts[slot], "routingMismatch")
-            rounded = sum(r["lines"][key][slot] for r in rows)
-            if rounded != amounts[slot]:
-                form.setdefault("branchRounding", []).append(
-                    dict(
-                        line=key,
-                        slot=("I", "II", "III")[slot],
-                        consolidated=amounts[slot],
-                        byUnit=rounded,
-                    )
-                )
-                warnings.append("branchRoundingReview")
-    return dict(zip(bins, rows, strict=True))
+    for gap in controls["gaps"]:
+        form.setdefault("branchRounding", []).append(gap)
+        warnings.append("branchRoundingReview")
+    return rows
 
 
 def resolve_flags(routing, form, flags, warnings):

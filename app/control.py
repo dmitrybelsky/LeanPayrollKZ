@@ -10,6 +10,7 @@ from pathlib import Path
 
 from control_evidence import evidence, labour
 from control_journal import run
+from lean_bridge import rule as evaluate
 from control_limits import tasks, threshold_checks
 from control_report import page
 from register import contract_rows, payroll
@@ -28,24 +29,6 @@ def key(row):
     ym = row["month"]
     require(type(ym) is int and 202301 <= ym <= 202712 and 1 <= ym % 100 <= 12)
     return tuple(ym if k == "month" else identifier(row[k]) for k in KEYS)
-
-
-TAX = dict(
-    ipn="KZ02",
-    taxable="KZ02",
-    basic_deduction="KZ03",
-    opv="KZ05",
-    opvr="KZ06",
-    oppv="KZ07",
-    so="KZ08",
-    vosms="KZ09",
-    oosms="KZ10",
-    sn="KZ11",
-    net="C028",
-    gross="C031",
-    balance="C032",
-    paid="C028",
-)
 
 
 def expected_rows(plan):
@@ -283,106 +266,44 @@ def audit(plan, actual, conflicts, pending, access):
         sums["policyVersion"] = threshold_checks(g, entry, fact, flag)
         labour(entry, fact, row, flag, compare, shift_ends)
         evidence(entry, fact, row, flag, compare, leave_dates)
-        slip = row["assessment"]["slip"]
         require(type(entry["revision"]) is int and entry["revision"] > 0)
-        compare(flag, "version", slip["version"], fact.get("version"), "KZ01")
-        compare(flag, "revision", entry["revision"], fact.get("revision"), "KZ24")
-        objects = row["assessment"].get("matrix", {}).get("totals")
-        if not objects or "bases" not in fact:
-            flag("missingBases", "V001")
-        else:
-            for field, amount in objects.items():
-                compare(
-                    flag, "bases." + field, amount, fact["bases"].get(field), TAX[field]
-                )
-        for field, value in slip["closing"].items():
-            observed = fact.get("closing", {}).get(field)
-            compare(flag, "closing." + field, value, observed, "V013")
-            if type(observed) is int and observed < 0:
-                flag("negativeAccumulator", "V042", field=field, actual=observed)
+        checks = evaluate(
+            "controlAmounts",
+            dict(
+                fact=fact,
+                assessment=row["assessment"],
+                revision=entry["revision"],
+                part=part,
+                fields=list(MONEY),
+            ),
+        )
+        assignments[-1]["netState"] = checks["netState"]
+        for issue in checks["issues"]:
+            flag(**issue)
         for msg in sorted(set(fact.get("messages", [])) & set(g.get("messages", []))):
             flag("payrollMessage", "C045", field=identifier(msg))
         for warning in sorted(set(row["warnings"])):
             flag("leanReview", "C045", field=warning)
-        money = fact.get("money", {})
-        net = money.get("net")
-        if net is None:
-            state = "missingNet"
-        elif net == 0:
-            state = "zeroGross" if money.get("gross") == 0 else "withheld"
-        elif money.get("paid") == net:
-            state = (
-                "settledByAdvance" if fact.get("advanceApplied") == net else "settled"
-            )
-        else:
-            state = "open"
-        assignments[-1]["netState"] = state
-        if "net" not in fact.get("money", {}):
-            flag("noNet", "C028")
-        if fact.get("money", {}).get("gross", 0) < 0:
-            flag("negativeGross", "C031")
-        if fact.get("money", {}).get("balance", 0) < 0:
-            flag("debt", "C032")
         for field in MONEY:
             value = fact.get("money", {}).get(field)
-            compare(flag, field, part[field], value, TAX.get(field, "PCC05"))
             if type(value) is int:
                 sums["actual"][field] += value
                 account["actual"][field] += value
             else:
                 account["complete"] = sums["complete"] = False
-        applied = {f"KZ{n:02d}" for n in range(1, 12)} | {
-            "KZ24",
-            "V013",
-            "C028",
-            "C031",
-            "C032",
-            "C045",
-        }
-        if "work" in entry and not any(
-            issue["kind"] == "invalidNorms" for issue in issues[start:]
-        ):
-            applied.update(["KZ12", "KZ13", "KZ14"])
-            if entry["work"]["exit"]:
-                applied.add("KZ17")
-        if "time" in row["assessment"]:
-            applied.update(["KZ13", "KZ14"])
-        for feature, code in [
-            ("intervals", "KZ23"),
-            ("collection", "KZ18"),
-            ("average", "KZ15"),
-            ("leave", "KZ16"),
-        ]:
-            if entry.get(feature):
-                applied.add(code)
-        if entry.get("changes"):
-            applied.update(["V008", "V009"])
-        checks = set(g.get("checks", []))
-        for code in sorted(checks - applied):
+        execution = evaluate(
+            "coverage",
+            dict(
+                policy=g,
+                entry=entry,
+                issues=issues[start:],
+                hasTime="time" in row["assessment"],
+                hasBases=checks["hasBases"],
+            ),
+        )
+        for code in execution.pop("gaps"):
             flag("missingInput", "V001", field=identifier(code))
-        failed = {i["rule"] for i in issues[start:]}
-        missing = {i.get("field") for i in issues[start:] if i["rule"] == "V001"}
-        if not objects or "bases" not in fact:
-            missing.update(
-                TAX[f]
-                for f in ["ipn", "opv", "opvr", "oppv", "so", "sn", "vosms", "oosms"]
-            )
-        required = checks | set(g.get("receipts", [])) | set(g.get("disabled", []))
-        if required:
-            absent = sorted(required & missing)
-            assignments[-1]["ruleCoverage"] = dict(
-                required=len(required),
-                executed=len(required) - len(absent),
-                missing=absent,
-            )
-        assignments[-1]["checks"] = {
-            code: "missing"
-            if code in missing
-            else "failed"
-            if code in failed
-            else "passed"
-            for code in sorted(applied | failed | required)
-        }
+        assignments[-1].update(execution)
     for (org, ym, group), total in totals.items():
         total["people"] = len(
             {k[2] for k in roster if (k[0], k[1], k[5]) == (org, ym, group)}

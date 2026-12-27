@@ -8,7 +8,7 @@ import operator
 import re
 from collections import Counter
 from datetime import date, datetime
-from decimal import ROUND_HALF_UP
+from lean_bridge import decimal_round
 from decimal import Decimal as D
 from functools import lru_cache
 
@@ -247,9 +247,7 @@ def execute(doc, path, errors, typenp_u):
                         got = b["fields"][key]
                         if isinstance(result, D):
                             scale = SCHEMA[page]["fields"][key][2]
-                            equal = numeric(got) == result.quantize(
-                                D(1).scaleb(-scale), rounding=ROUND_HALF_UP
-                            )
+                            equal = numeric(got) == decimal_round(result, scale)
                         else:
                             equal = got == str(result)
                         if not equal:
