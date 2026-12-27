@@ -1,0 +1,47 @@
+{
+  "asOf": 20260330,
+  "opening": [],
+  "corrections": [],
+  "forms": [
+    {
+      "quarter": "2026-Q1",
+      "confirmed": true,
+      "liquidation": 20260330
+    }
+  ],
+  "events": [
+    {
+      "id": "P1",
+      "kind": "payment",
+      "date": 20260120,
+      "person": "900101300017",
+      "period": "2026-01",
+      "amount": 23760000,
+      "ipn": 2640000,
+      "opv": 3000000,
+      "paidIncome": 30000000
+    },
+    {
+      "id": "P2",
+      "kind": "payment",
+      "date": 20260220,
+      "person": "900101300017",
+      "period": "2026-02",
+      "amount": 23760000,
+      "ipn": 2640000,
+      "opv": 3000000,
+      "paidIncome": 30000000
+    },
+    {
+      "id": "P3",
+      "kind": "payment",
+      "date": 20260320,
+      "person": "900101300017",
+      "period": "2026-03",
+      "amount": 23760000,
+      "ipn": 2640000,
+      "opv": 3000000,
+      "paidIncome": 30000000
+    }
+  ]
+}

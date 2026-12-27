@@ -241,7 +241,7 @@ def build_form(request, as_of, reg, rows, opening, events, *, exact_ep=False):
     lines = {}
     rounding = {}
     for code, values in sorted(monthly.items()):
-        if exact_ep and code == "200.00.015":
+        if exact_ep and code == ("200.00.015" if year >= 2026 else "200.00.014"):
             exact = [Decimal(n) / 100 for n in values]
             lines[code] = exact + [sum(exact)]
             continue
@@ -273,7 +273,7 @@ def build_form(request, as_of, reg, rows, opening, events, *, exact_ep=False):
             category=c,
             columns={
                 k: Decimal(v) / 100
-                if exact_ep and year >= 2026 and f == "200.06" and k in "FGHIJKLM"
+                if exact_ep and f == "200.06" and k in "FGHIJKLM"
                 else kzt(v)
                 for k, v in x.items()
             },

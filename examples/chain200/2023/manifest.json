@@ -1,0 +1,78 @@
+{
+  "product": "ZUP-KZ-3.1",
+  "evidence": "synthetic",
+  "files": {
+    "config": {
+      "scope": {
+        "base": "DEMO",
+        "organization": "990140000017",
+        "quarter": "2023-Q2",
+        "snapshot": "test-2023",
+        "release": "synthetic-3",
+        "asOf": 20230630
+      },
+      "file": "config.json",
+      "sha256": "42244563e95e8f6f993de639f026c0911040a07a69d2307738bba112d4a89e28"
+    },
+    "snapshot": {
+      "scope": {
+        "base": "DEMO",
+        "organization": "990140000017",
+        "quarter": "2023-Q2",
+        "snapshot": "test-2023",
+        "release": "synthetic-3",
+        "asOf": 20230630
+      },
+      "file": "snapshot.json",
+      "sha256": "12cd4c140ebd6080ff38464bc9be072f4278d7dc94c0e359f44e3894f883c142"
+    },
+    "payments": {
+      "scope": {
+        "base": "DEMO",
+        "organization": "990140000017",
+        "quarter": "2023-Q2",
+        "snapshot": "test-2023",
+        "release": "synthetic-3",
+        "asOf": 20230630
+      },
+      "file": "payments.json",
+      "sha256": "fab746fa77593c0037a4590a6be8987b52c69f86b4bf105f9c4f122b09e3034f"
+    },
+    "balances": {
+      "scope": {
+        "base": "DEMO",
+        "organization": "990140000017",
+        "quarter": "2023-Q2",
+        "snapshot": "test-2023",
+        "release": "synthetic-3",
+        "asOf": 20230630
+      },
+      "file": "balances.json",
+      "sha256": "5f6d7e969d808c4ead52b775ae587630e59595af69b37462e0e55a251a7e9510"
+    },
+    "allocations": {
+      "scope": {
+        "base": "DEMO",
+        "organization": "990140000017",
+        "quarter": "2023-Q2",
+        "snapshot": "test-2023",
+        "release": "synthetic-3",
+        "asOf": 20230630
+      },
+      "file": "allocations.json",
+      "sha256": "01b93934f0b62b9b3c43e7054a1667de1f557571302aea4cda0aef04071cdc21"
+    },
+    "declaration": {
+      "scope": {
+        "base": "DEMO",
+        "organization": "990140000017",
+        "quarter": "2023-Q2",
+        "snapshot": "test-2023",
+        "release": "synthetic-3",
+        "asOf": 20230630
+      },
+      "file": "declaration.xml",
+      "sha256": "e03e701b841ddc0aae85feeab9158bfe9a7364743189016ab7678c85e512b61d"
+    }
+  }
+}

@@ -1,0 +1,46 @@
+{
+  "asOf": 20240331,
+  "opening": [],
+  "corrections": [],
+  "forms": [
+    {
+      "quarter": "2024-Q1",
+      "confirmed": true
+    }
+  ],
+  "events": [
+    {
+      "id": "P1",
+      "kind": "payment",
+      "date": 20240120,
+      "person": "900101300017",
+      "period": "2024-01",
+      "amount": 23760000,
+      "ipn": 2640000,
+      "opv": 3000000,
+      "paidIncome": 30000000
+    },
+    {
+      "id": "P2",
+      "kind": "payment",
+      "date": 20240220,
+      "person": "900101300017",
+      "period": "2024-02",
+      "amount": 23760000,
+      "ipn": 2640000,
+      "opv": 3000000,
+      "paidIncome": 30000000
+    },
+    {
+      "id": "P3",
+      "kind": "payment",
+      "date": 20240320,
+      "person": "900101300017",
+      "period": "2024-03",
+      "amount": 23760000,
+      "ipn": 2640000,
+      "opv": 3000000,
+      "paidIncome": 30000000
+    }
+  ]
+}

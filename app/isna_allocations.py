@@ -104,11 +104,12 @@ def allocate(data, plan, content, form, warnings, compare, unsupported):
                 form["lines"].update({k: v for k, v in lines.items() if k.startswith("200.00.")})
                 continue
             result = {}
-            for n, source in BRANCH.items():
+            mapping = BRANCH if quarter[:4] >= "2026" else {**BRANCH, 9: 14}
+            for n, source in mapping.items():
                 line = f"200.00.{source:03}"
                 if line in lines:
                     result[n] = dict(zip((*MONTHS, "total"), lines[line], strict=True))
-            if any(k in lines for k in ("200.00.006", "200.00.007", "200.00.015")):
+            if any(k in lines for k in ("200.00.006", "200.00.007", "200.00.014", "200.00.015")):
                 warnings.append("branchRegimeReview")
             branches[key] = result
     compare_sections(

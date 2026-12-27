@@ -154,7 +154,20 @@ def attach(employees, gross, organization):
         raise ImportFault("unmappedAccrual")
 
 
-def convert(config, snapshot):
+def fingerprint(config, data):
+    digest = hashlib.sha256()
+    for chunk in json.JSONEncoder(
+        sort_keys=True, separators=(",", ":"), allow_nan=False
+    ).iterencode(data):
+        digest.update(chunk.encode())
+    fingerprint = digest.hexdigest()
+    if "expectedSHA256" in config and config["expectedSHA256"] != fingerprint:
+        raise ImportFault("snapshotChanged")
+    return fingerprint
+
+
+def convert(config, snapshot, *, calculate=payroll):
+    digest = fingerprint(config, snapshot)
     organization = identifier(config["organization"])
     employees = config["employees"]
     refs = {}
@@ -217,8 +230,9 @@ def convert(config, snapshot):
             raise ImportFault("sourceLineMismatch")
     attach(employees, gross, organization)
     org = dict(organization=organization, employees=employees)
-    rows = payroll(org)
+    rows = calculate(org)
     result = summary(rows)
+    result.update(sourceSHA256=digest, sourcePinned="expectedSHA256" in config)
     result.update(
         compare_rows(
             list(contract_rows(rows)), control, [k for k in MONEY if k in fields]
@@ -266,17 +280,7 @@ def main():
                 object_pairs_hook=unique,
             )
         )
-        digest = hashlib.sha256()
-        for chunk in json.JSONEncoder(
-            sort_keys=True, separators=(",", ":"), allow_nan=False
-        ).iterencode(data):
-            digest.update(chunk.encode())
-        fingerprint = digest.hexdigest()
-        if "expectedSHA256" in config and config["expectedSHA256"] != fingerprint:
-            raise ImportFault("snapshotChanged")
         result, org = convert(config, data)
-        result["sourceSHA256"] = fingerprint
-        result["sourcePinned"] = "expectedSHA256" in config
         if args.live and not result["sourcePinned"]:
             result["snapshotReview"] = True
             if result["status"] == "matched":

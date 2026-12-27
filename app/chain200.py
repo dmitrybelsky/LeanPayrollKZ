@@ -1,0 +1,414 @@
+"""Single-cutoff payroll, settlements and tax return audit. Read-only."""
+
+import argparse
+import json
+import sys
+from copy import deepcopy
+from decimal import InvalidOperation
+from hashlib import sha256
+from pathlib import Path
+from subprocess import SubprocessError
+from xml.etree.ElementTree import ParseError
+
+from cash import documents
+from fno import span
+from isna import encode, read
+from odata import ImportFault
+from register import payroll as calculate_payroll
+from replay import decode
+from report import unique
+from settlement import revised, settle
+from sono_chain import legacy_report
+from zup import CORE, identifier
+from zup200 import MissingGphStatus, reconcile_data
+from zup_adapter import convert, validate
+
+ACCOUNT = "net paid returned due overpaid balance ipnPaid opvPaid paidIncome".split()
+CASH = "paid returned paidIncome ipn opv remitted".split()
+SECTIONS = [f"200.0{i}" for i in range(7)]
+
+
+def balances(result, control):
+    def indexed(rows):
+        by_key = {(r["person"], r["period"]): r for r in rows}
+        require(len(by_key) == len(rows), "duplicateBalance")
+        return by_key
+
+    differences = []
+    compared = 0
+    for name, a, b, fields in [
+        (
+            "accounts",
+            indexed(result["accounts"]),
+            indexed(control["accounts"]),
+            ACCOUNT,
+        ),
+        ("cash", result["cash"], control["cash"], CASH),
+    ]:
+        for i, key in enumerate(sorted(a.keys() | b.keys()), 1):
+            ref = dict(section=name, row=i, period=key if name == "cash" else key[1])
+            for k in fields:
+                expected = a.get(key, {}).get(k)
+                actual = b.get(key, {}).get(k)
+                if type(actual) is not int or type(expected) is not int:
+                    differences.append(dict(ref, field=k, reason="missingOrInvalid"))
+                else:
+                    compared += 1
+                    if expected != actual:
+                        differences.append(
+                            dict(
+                                ref,
+                                field=k,
+                                expected=expected,
+                                actual=actual,
+                                delta=actual - expected,
+                            )
+                        )
+    movement_count = 0
+    if "movements" in control:
+
+        def movements(rows):
+            by_id = {identifier(x["id"]): x for x in rows}
+            require(len(by_id) == len(rows), "duplicateMovement")
+            return by_id
+
+        left, right = movements(result["journal"]), movements(control["movements"])
+        for i, key in enumerate(sorted(left.keys() | right.keys()), 1):
+            if key not in left or key not in right:
+                differences.append(
+                    dict(section="movements", row=i, field="missingMovement")
+                )
+                continue
+            movement_count += 1
+            a, b = left[key], right[key]
+            for field in sorted((a.keys() - {"balance"}) | b.keys()):
+                if (
+                    field not in a
+                    or field not in b
+                    or type(a[field]) is not type(b[field])
+                    or a[field] != b[field]
+                ):
+                    differences.append(dict(section="movements", row=i, field=field))
+    return dict(
+        compared=compared,
+        movementRows=movement_count,
+        differences=differences,
+        status="different" if differences else "matched",
+        totals=result["totals"],
+    )
+
+
+class BundleError(ValueError):
+    pass
+
+
+def require(ok, code):
+    if not ok:
+        raise BundleError(code)
+
+
+def load(path, pin):
+    raw = path.read_bytes()
+    digest = sha256(raw).hexdigest()
+    require(pin is None or pin == digest, "changedManifest")
+    manifest = decode(raw)
+    files = manifest["files"]
+    mandatory = {"config", "snapshot", "payments", "balances"}
+    require(
+        mandatory <= files.keys() <= mandatory | {"declaration", "allocations"},
+        "invalidRoles",
+    )
+    require(
+        manifest["product"] == "ZUP-KZ-3.1"
+        and manifest["evidence"] in ("synthetic", "export"),
+        "invalidProduct",
+    )
+    scope = files["config"]["scope"]
+    require(
+        set(scope)
+        == {"base", "organization", "quarter", "snapshot", "release", "asOf"},
+        "invalidScope",
+    )
+    for field in ("base", "organization", "snapshot", "release"):
+        identifier(scope[field])
+    parts = {}
+    if "gphStatus" in manifest:
+        require(
+            scope["quarter"][:4] >= "2026" and manifest["gphStatus"] in ("2", "12"),
+            "invalidGphStatus",
+        )
+        parts["gphStatus"] = manifest["gphStatus"]
+    digests = {}
+    for name, artifact in files.items():
+        require(artifact["scope"] == scope, "mixedScope")
+        file = artifact["file"]
+        source = path.parent / file
+        require(
+            file == source.name and not source.is_symlink() and source.is_file(),
+            "unsafeArtifact",
+        )
+        content = source.read_bytes()
+        h = sha256(content).hexdigest()
+        require(h == artifact["sha256"], "changedArtifact")
+        require(h not in digests.values(), "reusedArtifact")
+        digests[name] = h
+        parts[name] = (
+            content
+            if name == "declaration"
+            else read(content)
+            if name == "allocations"
+            else (
+                json.loads(content, parse_float=str, object_pairs_hook=unique)
+                if name == "snapshot"
+                else decode(content)
+            )
+        )
+    config, pay = parts["config"], parts["payments"]
+    require(
+        all(scope[k] == config[k] for k in ("organization", "release", "snapshot")),
+        "wrongConfig",
+    )
+    require(
+        set(pay) == {"asOf", "opening", "events", "corrections", "forms"}
+        and pay["asOf"] == scope["asOf"]
+        and len(pay["forms"]) == 1
+        and pay["forms"][0]["quarter"] == scope["quarter"],
+        "wrongCutoff",
+    )
+    year, q, months, last = span(pay["forms"][0], pay["asOf"])
+    require(
+        last == pay["asOf"]
+        and config["stop"] == last // 100
+        and config["start"] <= year * 100 + 3 * q - 2,
+        "wrongCutoff",
+    )
+    return parts, scope, manifest["evidence"], digest, digests
+
+
+def debts(rows):
+    result = {}
+    for row in rows:
+        key = row["person"], row["period"]
+        require(key not in result, "duplicateDebt")
+        result[key] = {k: row.get(k) for k in ("net", "ipn", "opv", "incomeType")}
+    return result
+
+
+def closing(data, result):
+    kinds = {(x["person"], x["period"]): x.get("incomeType") for x in data["opening"]}
+    for emp in data["register"]["employees"]:
+        for m in emp["ledger"]["months"]:
+            kind = {"single": "single", "contract": "contract"}.get(m["regime"], "wage")
+            if (
+                m.get("crossBorder", {}).get("tax") == "nonresident"
+                and kind != "single"
+            ):
+                kind = "nonresident"
+            kinds[emp["person"], f"{m['month'] // 100}-{m['month'] % 100:02}"] = kind
+    return debts(
+        dict(
+            person=r["person"],
+            period=r["period"],
+            net=r["balance"],
+            ipn=r["ipnPending"],
+            opv=r["opvPending"],
+            incomeType=kinds[r["person"], r["period"]],
+        )
+        for r in result["accounts"]
+        if r["balance"] or r["ipnPending"] or r["opvPending"]
+    )
+
+
+def rollover(prior, scope, parts, evidence):
+    report, old, items = prior
+    y, q = int(old["quarter"][:4]), int(old["quarter"][-1])
+    start = y * 100 + q * 3 + 1 if q < 4 else (y + 1) * 100 + 1
+    require(
+        scope["base"] == old["base"]
+        and scope["organization"] == old["organization"]
+        and report["evidence"] == evidence
+        and parts["config"]["start"] == start
+        and scope["quarter"] == f"{start // 100}-Q{q % 4 + 1}",
+        "wrongPriorScope",
+    )
+    current = debts(parts["payments"]["opening"])
+    differences = []
+    for i, key in enumerate(sorted(items.keys() | current.keys()), 1):
+        if key not in items or key not in current:
+            differences.append(dict(row=i, period=key[1], field="missingDebt"))
+            continue
+        for k, v in items[key].items():
+            if v is None or current[key][k] != v:
+                differences.append(dict(row=i, period=key[1], field=k))
+    return dict(
+        status="different" if differences else "matched",
+        differences=differences,
+        prior=report["manifestSHA256"],
+        priorStatus=report["status"],
+        compared=len(items.keys() & current.keys()),
+    )
+
+
+def audit(path, pin, prior=None):
+    parts, scope, evidence, digest, digests = load(path, pin)
+    warnings = []
+    if not pin:
+        warnings.append("unpinnedManifest")
+    if evidence == "synthetic":
+        warnings.append("synthetic")
+    config = parts["config"]
+    if any(
+        not {"expectedRows", "expectedLines"} <= spec.keys()
+        for spec in config["sources"]
+    ):
+        warnings.append("unconfirmedSourceCounts")
+    validate(config)
+    pay = parts["payments"]
+    corrections = documents(pay["corrections"], pay["asOf"], {}, [])
+
+    def calculate(org):
+        if not corrections:
+            return calculate_payroll(org)
+        require(
+            all(
+                set(c) == {"id", "person", "reason", "amount", "month", "date"}
+                for c in corrections
+            ),
+            "invalidCorrection",
+        )
+        return revised(deepcopy(org), corrections, [])[2]
+
+    payroll, register = convert(config, parts["snapshot"], calculate=calculate)
+    if corrections:
+        warnings.append("unverifiedCorrections")
+    for diff in payroll["differences"]:
+        for name in ("organization", "person", "department", "contract"):
+            diff.pop(name, None)
+    data = dict(parts["payments"], register=register)
+    result = settle(data, exact_ep=True)
+    require(not result["duplicates"], "duplicatePayment")
+    summary = balances(result, parts["balances"])
+    if "movements" not in parts["balances"]:
+        warnings.append("missingPaymentControls")
+    if "declaration" not in parts:
+        warnings.append("missingDeclaration")
+        declaration = dict(
+            status="noEvidence", compared=0, sectionsWithoutEvidence=SECTIONS
+        )
+    elif scope["quarter"][:4] < "2026":
+        declaration = legacy_report(
+            parts["declaration"], data, result, parts.get("allocations")
+        )
+        warnings.extend(declaration["warnings"])
+    else:
+        declaration = reconcile_data(
+            read(parts["declaration"]),
+            data,
+            parts.get("gphStatus"),
+            True,
+            parts.get("allocations"),
+            require_all=True,
+        )
+        warnings.extend(declaration["warnings"])
+    request = data["forms"][0]
+    if (
+        "coverage" in declaration
+        and not scope["quarter"].endswith("Q4")
+        and "liquidation" not in request
+    ):
+        for code, first in (("200.05", "2025"), ("200.06", "2026")):
+            section = declaration["coverage"][code]
+            if scope["quarter"][:4] >= first and section["status"] == "noEvidence":
+                section["status"] = "outsidePeriod"
+    carry = (
+        rollover(prior, scope, parts, evidence) if prior else dict(status="noEvidence")
+    )
+    if prior and carry["priorStatus"] != "matched":
+        warnings.append("priorReview")
+    if not prior and pay["opening"]:
+        warnings.append("unverifiedOpening")
+    warnings = sorted(set(warnings + result["warnings"]))
+    different = any(
+        v["status"] == "different" for v in (payroll, summary, declaration, carry)
+    )
+    matched = bool(
+        not different
+        and payroll["compared"]
+        and summary["compared"]
+        and not set(CORE + config.get("requiredMetrics", [])).intersection(
+            payroll["unchecked"]
+        )
+        and "movements" in parts["balances"]
+        and not declaration["sectionsWithoutEvidence"]
+        and not any(declaration[k] for k in ("sourceIssues", "unsupported", "missing"))
+    )
+    complete = (
+        matched
+        and not warnings
+        and payroll["status"] == "matched"
+        and summary["status"] == "matched"
+        and declaration["status"] == "matchedCells"
+    )
+    return (
+        dict(
+            status="different" if different else "matched" if complete else "review",
+            evidence=evidence,
+            manifestSHA256=digest,
+            artifacts=digests,
+            quarter=scope["quarter"],
+            computedCellsMatch=matched,
+            endToEnd=complete,
+            filingVerified=False,
+            payroll={
+                k: payroll[k]
+                for k in (
+                    "status",
+                    "compared",
+                    "checked",
+                    "unchecked",
+                    "differences",
+                    "audit",
+                )
+            },
+            settlement=summary,
+            declaration=declaration,
+            warnings=warnings,
+            carry=carry,
+        ),
+        scope,
+        closing(data, result),
+    )
+
+
+def main():
+    p = argparse.ArgumentParser()
+    p.add_argument("manifest", type=Path)
+    p.add_argument("--pin")
+    p.add_argument("--previous", type=Path)
+    p.add_argument("--previous-pin")
+    args = p.parse_args()
+    try:
+        require(bool(args.previous) == bool(args.previous_pin), "missingPreviousPin")
+        prior = audit(args.previous, args.previous_pin) if args.previous else None
+        report, _, _ = audit(args.manifest, args.pin, prior)
+    except (BundleError, ImportFault, MissingGphStatus) as exc:
+        print(json.dumps({"error": str(exc)}))
+        return 2
+    except (
+        ValueError,
+        TypeError,
+        KeyError,
+        AttributeError,
+        OSError,
+        ParseError,
+        InvalidOperation,
+        SubprocessError,
+    ):
+        print(json.dumps({"error": "invalidBundle"}))
+        return 2
+    print(encode(report))
+    return 0 if report["endToEnd"] else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

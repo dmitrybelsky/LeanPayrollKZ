@@ -10,7 +10,17 @@ from isna_layout import validate
 from isna_wire import MONTHS, check, check_zup_rows, payroll_form, prepare
 
 
+class MissingGphStatus(ValueError):
+    pass
+
+
 def reconcile(doc, path, gph_status, transitional, plan=None, *, require_all=False):
+    return reconcile_data(
+        doc, decode(path.read_bytes()), gph_status, transitional, plan, require_all=require_all
+    )
+
+
+def reconcile_data(doc, data, gph_status, transitional, plan=None, *, require_all=False):
     c = doc["fnoContent"]
     require(
         doc.get("currencyCode") == "KZT"
@@ -38,8 +48,18 @@ def reconcile(doc, path, gph_status, transitional, plan=None, *, require_all=Fal
         check(deepcopy(doc))
     except (ValueError, KeyError, TypeError, AttributeError) as exc:
         source_issues.append(str(exc) if isinstance(exc, ValueError) else "incompleteSource")
-    data = decode(path.read_bytes())
     f, warnings = payroll_form(doc, quarter, data, allocated=plan is not None)
+    if doc["fnoYear"] == 2027:
+        warnings.append("transitional2027Using2026Layout")
+    return compare_content(
+        c, doc["taxpayerCode"], data, f, warnings, source_issues, plan, gph_status, require_all
+    )
+
+
+def compare_content(
+    c, org, data, f, warnings, source_issues, plan, gph_status, require_all, *, legacy=False
+):
+    quarter = f["quarter"]
     differences, missing, unsupported = [], [], []
     coverage = {
         f"200.0{i}": dict(compared=0, missing=0, unsupported=0, different=0) for i in range(7)
@@ -95,11 +115,12 @@ def reconcile(doc, path, gph_status, transitional, plan=None, *, require_all=Fal
     for item in f["persons"]:
         line = item["form"]
         status = item["category"] if line == "200.05" else None
-        if status == "2":
-            require(gph_status, "gphStatusRequiresConfirmation")
+        if not legacy and status == "2":
+            if not gph_status:
+                raise MissingGphStatus("gphStatusRequiresConfirmation")
             status = gph_status
             warnings.append("statusDictionaryReview")
-        owner = owners.get(item["person"], doc["taxpayerCode"])
+        owner = owners.get(item["person"], org)
         key = line, item["person"], status, owner if line == "200.06" else None
         require(key not in used, "ambiguousPayrollPerson")
         used.add(key)
@@ -109,14 +130,14 @@ def reconcile(doc, path, gph_status, transitional, plan=None, *, require_all=Fal
         if index and line == "200.05" and c.get("application_03"):
             compare(
                 dict(line=line, row=index, status=status, slot="G"),
-                owner != doc["taxpayerCode"],
+                owner != org,
                 row.get("G"),
             )
         for col, value in item["columns"].items():
             compare(dict(line=line, row=index, status=status, slot=col), value, row.get(col))
         detail_fields = {"200.05": ("IJ", "MN", "OP", "E"), "200.06": ("D",)}
         for col in detail_fields.get(line, ()):
-            if row.get(col):
+            if not legacy and row.get(col):
                 unsupported.append(dict(line=line, row=index, slot=col, reason="notComputed"))
         for col, value in row.items():
             if (
@@ -129,8 +150,6 @@ def reconcile(doc, path, gph_status, transitional, plan=None, *, require_all=Fal
     for (line, _, status, _), (index, _) in actual.items():
         unsupported.append(dict(line=line, row=index, status=status, reason="unmatchedZupPerson"))
     warnings = sorted(set(warnings))
-    if doc["fnoYear"] == 2027:
-        warnings.append("transitional2027Using2026Layout")
     for name, entries in (
         ("different", differences),
         ("missing", missing),

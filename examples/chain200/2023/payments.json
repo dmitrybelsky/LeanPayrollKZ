@@ -1,0 +1,46 @@
+{
+  "asOf": 20230630,
+  "opening": [],
+  "corrections": [],
+  "forms": [
+    {
+      "quarter": "2023-Q2",
+      "confirmed": true
+    }
+  ],
+  "events": [
+    {
+      "id": "P1",
+      "kind": "payment",
+      "date": 20230420,
+      "person": "900101300017",
+      "period": "2023-04",
+      "amount": 23760000,
+      "ipn": 2640000,
+      "opv": 3000000,
+      "paidIncome": 30000000
+    },
+    {
+      "id": "P2",
+      "kind": "payment",
+      "date": 20230520,
+      "person": "900101300017",
+      "period": "2023-05",
+      "amount": 23760000,
+      "ipn": 2640000,
+      "opv": 3000000,
+      "paidIncome": 30000000
+    },
+    {
+      "id": "P3",
+      "kind": "payment",
+      "date": 20230620,
+      "person": "900101300017",
+      "period": "2023-06",
+      "amount": 23760000,
+      "ipn": 2640000,
+      "opv": 3000000,
+      "paidIncome": 30000000
+    }
+  ]
+}

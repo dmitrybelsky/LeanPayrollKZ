@@ -1,0 +1,213 @@
+{
+  "organization": "990140000017",
+  "organizationRef": "O1",
+  "release": "synthetic-3",
+  "snapshot": "test-2024",
+  "start": 202401,
+  "stop": 202403,
+  "employees": [
+    {
+      "person": "900101300017",
+      "department": "A",
+      "contract": "C1",
+      "refs": {
+        "E1": {
+          "contract": "C1",
+          "department": "A"
+        }
+      },
+      "ledger": {
+        "mode": "taxes",
+        "birthYear": 1990,
+        "opening": {
+          "tax": 0,
+          "taxable": 0,
+          "basic": 0,
+          "unused": 0
+        },
+        "months": [
+          {
+            "month": 202401,
+            "regime": "company",
+            "basic": false,
+            "status": "ordinary",
+            "employmentChange": false
+          },
+          {
+            "month": 202402,
+            "regime": "company",
+            "basic": false,
+            "status": "ordinary",
+            "employmentChange": false
+          },
+          {
+            "month": 202403,
+            "regime": "company",
+            "basic": false,
+            "status": "ordinary",
+            "employmentChange": false
+          }
+        ]
+      }
+    },
+    {
+      "person": "850101400011",
+      "department": "D",
+      "contract": "ext-foreign",
+      "ledger": {
+        "mode": "taxes",
+        "birthYear": 1990,
+        "opening": {
+          "tax": 0,
+          "taxable": 0,
+          "basic": 0,
+          "unused": 0
+        },
+        "months": [
+          {
+            "month": 202401,
+            "regime": "company",
+            "status": "ordinary",
+            "basic": false,
+            "employmentChange": false,
+            "crossBorder": {
+              "tax": "nonresident",
+              "citizenship": "UZ",
+              "social": "temporary",
+              "workCountry": "KZ",
+              "taxProof": "residence",
+              "socialProof": "coverage"
+            }
+          },
+          {
+            "month": 202402,
+            "regime": "company",
+            "status": "ordinary",
+            "basic": false,
+            "employmentChange": false,
+            "crossBorder": {
+              "tax": "nonresident",
+              "citizenship": "UZ",
+              "social": "temporary",
+              "workCountry": "KZ",
+              "taxProof": "residence",
+              "socialProof": "coverage"
+            }
+          },
+          {
+            "month": 202403,
+            "regime": "company",
+            "status": "ordinary",
+            "basic": false,
+            "employmentChange": false,
+            "crossBorder": {
+              "tax": "nonresident",
+              "citizenship": "UZ",
+              "social": "temporary",
+              "workCountry": "KZ",
+              "taxProof": "residence",
+              "socialProof": "coverage"
+            }
+          }
+        ]
+      },
+      "refs": {
+        "E2": {
+          "contract": "ext-foreign",
+          "department": "D"
+        }
+      }
+    },
+    {
+      "person": "870101300019",
+      "department": "D",
+      "contract": "tax-single",
+      "ledger": {
+        "mode": "taxes",
+        "birthYear": 1990,
+        "opening": {
+          "tax": 0,
+          "taxable": 0,
+          "basic": 0,
+          "unused": 0
+        },
+        "months": [
+          {
+            "month": 202401,
+            "regime": "single",
+            "status": "ordinary",
+            "basic": false,
+            "employmentChange": false,
+            "evidence": "EP-01"
+          },
+          {
+            "month": 202402,
+            "regime": "single",
+            "status": "ordinary",
+            "basic": false,
+            "employmentChange": false,
+            "evidence": "EP-01"
+          },
+          {
+            "month": 202403,
+            "regime": "single",
+            "status": "ordinary",
+            "basic": false,
+            "employmentChange": false,
+            "evidence": "EP-01"
+          }
+        ]
+      },
+      "refs": {
+        "E3": {
+          "contract": "tax-single",
+          "department": "D"
+        }
+      }
+    }
+  ],
+  "sources": [
+    {
+      "entity": "Document_НачислениеЗарплаты",
+      "table": "Начисления",
+      "fields": {
+        "org": "Организация_Key",
+        "month": "МесяцНачисления",
+        "employee": "Сотрудник_Key",
+        "amount": "Результат"
+      },
+      "order": [
+        "Ref_Key"
+      ],
+      "expectedRows": 9,
+      "expectedLines": 12
+    },
+    {
+      "entity": "AccumulationRegister_Расчеты",
+      "fields": {
+        "org": "Организация_Key",
+        "month": "МесяцНачисления",
+        "employee": "Сотрудник_Key"
+      },
+      "metrics": {
+        "gross": "Начислено",
+        "opv": "ОПВ",
+        "vosms": "ВОСМС",
+        "ipn": "ИПН",
+        "net": "НаРуки",
+        "opvr": "ОПВР",
+        "oppv": "ОППВ",
+        "oosms": "ООСМС",
+        "so": "СО",
+        "sn": "СН",
+        "gross_plus_employer": "Затраты"
+      },
+      "order": [
+        "Recorder",
+        "LineNumber"
+      ],
+      "expectedRows": 9,
+      "expectedLines": 9
+    }
+  ]
+}
