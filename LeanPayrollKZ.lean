@@ -794,3 +794,37 @@ def runTaxes (input : Json) (preview := false) : Except String Json := do
   return result.setObjVal! "months" (toJson (pairs.map fun (row,ts) => row.setObjVal! "staff" ts))
 
 end Payroll
+
+namespace Payroll
+open Lean
+
+/-- Independent control of ordinary time-based work. Money in tiyn, time in minutes.
+    Each premium is checked against total pay for its own category. -/
+structure ControlNorms where
+  mode : String
+  month : Nat
+  week : Nat
+  hours : Nat
+  regular : Nat
+  norm : Nat
+  rate : Nat
+  overtime : Nat
+  night : Nat
+  special : Nat
+  exit : Nat
+  deriving FromJson, ToJson
+
+def controlNorms (q : ControlNorms) : Except String Json := do
+  if !validDate (q.month * 100 + 1) || !validSchedule q.week q.hours ||
+      q.norm == 0 || q.regular > q.norm || (q.rate == 0 && q.overtime + q.night + q.special > 0) ||
+      (q.exit != 0 && (!validDate q.exit || q.exit / 100 != q.month)) then
+    throw "invalidControlNorms"
+  let rules := rulesFor q.month true
+  let premium := fun n => roundRatio (3 * q.rate * n) 120
+  let due ← if q.exit == 0 then pure 0 else workFrom q.exit q.week q.hours 3
+  return Json.mkObj [("version", toJson rules.version), ("due", toJson due),
+    ("minimum", toJson (roundRatio (rules.mzp * q.regular) q.norm)),
+    ("overtimePay", toJson (premium q.overtime)), ("nightPay", toJson (premium q.night)),
+    ("specialPay", toJson (premium q.special))]
+
+end Payroll

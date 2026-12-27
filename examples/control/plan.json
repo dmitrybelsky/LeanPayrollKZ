@@ -1,0 +1,125 @@
+{
+  "run": "KZ-2026-01",
+  "timesheet": "T1",
+  "orders": "O1",
+  "policy": "P1",
+  "source": "HR",
+  "organizations": [
+    {
+      "organization": "KZ",
+      "employees": [
+        {
+          "person": "A",
+          "department": "D",
+          "contract": "CA",
+          "ledger": {
+            "mode": "taxes",
+            "birthYear": 1990,
+            "opening": {
+              "tax": 0,
+              "taxable": 0,
+              "basic": 0,
+              "unused": 0
+            },
+            "months": [
+              {
+                "month": 202601,
+                "gross": 30000000,
+                "regime": "company",
+                "status": "ordinary",
+                "basic": false,
+                "employmentChange": false
+              }
+            ]
+          }
+        },
+        {
+          "person": "B",
+          "department": "D",
+          "contract": "CB",
+          "ledger": {
+            "mode": "taxes",
+            "birthYear": 1990,
+            "opening": {
+              "tax": 0,
+              "taxable": 0,
+              "basic": 0,
+              "unused": 0
+            },
+            "months": [
+              {
+                "month": 202601,
+                "gross": 30000000,
+                "regime": "company",
+                "status": "ordinary",
+                "basic": false,
+                "employmentChange": false
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "roster": [
+    {
+      "organization": "KZ",
+      "month": 202601,
+      "department": "D",
+      "person": "A",
+      "contract": "CA",
+      "group": "G",
+      "revision": 1
+    },
+    {
+      "organization": "KZ",
+      "month": 202601,
+      "department": "D",
+      "person": "B",
+      "contract": "CB",
+      "group": "G",
+      "revision": 1
+    }
+  ],
+  "groups": [
+    {
+      "organization": "KZ",
+      "group": "G",
+      "owner": "accountant",
+      "deputy": "deputy",
+      "close": "2026-01-30",
+      "lead": 2,
+      "previous": {
+        "people": 1,
+        "gross": 30000000
+      },
+      "checks": [
+        "KZ01",
+        "KZ02",
+        "KZ05",
+        "KZ08",
+        "KZ09",
+        "KZ10",
+        "KZ11",
+        "KZ24"
+      ],
+      "receipts": [
+        "KZ06",
+        "KZ08"
+      ],
+      "required": [
+        "C026"
+      ],
+      "thresholds": [
+        {
+          "start": 202601,
+          "end": 202612,
+          "version": "T1",
+          "limits": {
+            "C026": 35000000
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -101,7 +101,7 @@ def check_leave_openings(rows, previous):
         raise ValueError("leavePriorMismatch")
 
 
-def payroll(org, previous=None):
+def payroll(org, previous=None, *, control=False):
     if not isinstance(org, dict) or set(org) != {"organization", "employees"}:
         raise ValueError("invalidOrganization")
     employees = org["employees"]
@@ -162,6 +162,9 @@ def payroll(org, previous=None):
                 row["overtimePremium"] = item["time"]["overtimePremium"]
                 if trip := item["time"].get("trip"):
                     row.update(tripMinutes=trip["minutes"], tripBasePay=trip["basePay"])
+            if control:
+                row["assessment"] = item
+                row["controlSource"] = month
             rows.append(row)
         if "leaveDebts" in result:
             rows[-1]["leaveDebts"] = result["leaveDebts"]

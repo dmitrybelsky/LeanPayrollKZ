@@ -1,0 +1,107 @@
+{
+  "source": "EXT",
+  "rows": [
+    {
+      "organization": "KZ",
+      "month": 202601,
+      "department": "D",
+      "person": "A",
+      "contract": "CA",
+      "group": "G",
+      "state": "done",
+      "document": "PAY-1",
+      "version": "kz-2026-v2",
+      "revision": 1,
+      "money": {
+        "gross": 30000000,
+        "opv": 3000000,
+        "vosms": 600000,
+        "basic_deduction": 0,
+        "taxable": 26400000,
+        "ipn": 2640000,
+        "net": 23760000,
+        "opvr": 1050000,
+        "oppv": 0,
+        "oosms": 900000,
+        "so": 1350000,
+        "sn": 1584000,
+        "gross_plus_employer": 34884000,
+        "paid": 0,
+        "balance": 23760000,
+        "withheld": 6240000,
+        "employer": 4884000
+      },
+      "bases": {
+        "ipn": 30000000,
+        "opv": 30000000,
+        "oppv": 0,
+        "opvr": 30000000,
+        "so": 30000000,
+        "sn": 30000000,
+        "vosms": 30000000,
+        "oosms": 30000000
+      },
+      "closing": {
+        "unused": 0,
+        "taxable": 26400000,
+        "tax": 2640000,
+        "basic": 0
+      },
+      "executed": {
+        "KZ06": "ok",
+        "KZ08": "ok"
+      }
+    },
+    {
+      "organization": "KZ",
+      "month": 202601,
+      "department": "D",
+      "person": "B",
+      "contract": "CB",
+      "group": "G",
+      "state": "done",
+      "document": "PAY-2",
+      "version": "kz-2026-v2",
+      "revision": 1,
+      "money": {
+        "gross": 30000000,
+        "opv": 3000000,
+        "vosms": 600000,
+        "basic_deduction": 0,
+        "taxable": 26400000,
+        "ipn": 2640000,
+        "net": 23760000,
+        "opvr": 1050000,
+        "oppv": 0,
+        "oosms": 900000,
+        "so": 1350000,
+        "sn": 1584000,
+        "gross_plus_employer": 34884000,
+        "paid": 0,
+        "balance": 23760000,
+        "withheld": 6240000,
+        "employer": 4884000
+      },
+      "bases": {
+        "ipn": 30000000,
+        "opv": 30000000,
+        "oppv": 0,
+        "opvr": 30000000,
+        "so": 30000000,
+        "sn": 30000000,
+        "vosms": 30000000,
+        "oosms": 30000000
+      },
+      "closing": {
+        "unused": 0,
+        "taxable": 26400000,
+        "tax": 2640000,
+        "basic": 0
+      },
+      "executed": {
+        "KZ06": "ok",
+        "KZ08": "ok"
+      }
+    }
+  ]
+}
