@@ -137,11 +137,11 @@ private def sicknessPay (job : LeaveJob) (b : Benefits) (blocked : List Nat)
   -- Only days actually granted as leave remain excluded from sick pay.
   let exclusions := b.absences ++ blocked.filter (!b.absences.contains ·)
   let terms := {b with events := illnesses, absences := exclusions, historical? := none, leaveChange? := none}
-  let some history := job.sickDays? | return ← eventResults terms earlier
+  let some history := job.sickDays? | return ← eventResults terms earlier b.leaveChange?
   -- Ordinary sick leave uses days even where the leave balance uses minutes.
   let money := fun (h : History) => (h.month,h.gross,h.excluded,h.salary)
   if history.map money != b.history.map money then throw "sickHistoryMismatch"
-  eventResults {terms with basis := "day", history} earlier
+  eventResults {terms with basis := "day", history} earlier b.leaveChange?
 
 -- The notice for a January 2023 vacation may be dated in December 2022.
 private def hasNotice (notice start : Nat) :=
@@ -262,6 +262,31 @@ private def pricePart (job : LeaveJob) (original : EventResult) (days : Nat)
   return ⟨job,original,span,recall,moved,kept,released,event,pay,compensation,sick,lines ++ zero⟩
 
 private def LeavePart.available (p : LeavePart) := if p.pay then 0 else p.released.length
+
+-- Separate the calendar entitlement from money. A transferred day may
+-- replace vacation pay by exactly the same amount of sickness pay.
+private def LeavePart.movements (p : LeavePart) : List Json :=
+  let months : List Nat := ((p.lines.map BenefitLine.month) ++ p.span.map (·/100)).eraseDups.mergeSort
+  months.map fun month =>
+    let sum := fun (lines : List BenefitLine) =>
+      ((lines.filter (fun (l : BenefitLine) => l.month == month)).map BenefitLine.amount).sum
+    let vacation := sum p.event.lines
+    let sickness := sum (p.sick.flatMap EventResult.lines)
+    Json.mkObj [("month",toJson month), ("event",toJson p.event.id),
+      ("dates",toJson (p.kept.filter (·/100 == month))),
+      ("released",toJson (p.released.filter (·/100 == month))),
+      ("leave",toJson vacation), ("sickness",toJson sickness),
+      ("compensation",toJson (sum p.lines - vacation - sickness))]
+
+private def orderBalance (granted : Nat) (parts : List LeavePart) (applied : List (String × Nat)) :
+    Except String Json := do
+  let used := (parts.map (·.kept.length)).sum
+  let compensated := ((parts.filter (·.pay)).map (·.released.length)).sum
+  let deferred := (parts.map fun p => p.available - (applied.lookup p.event.id).getD 0).sum
+  if used + compensated + deferred != granted then throw "invalidLeaveChain"
+  return Json.mkObj [("granted",toJson granted), ("used",toJson used),
+    ("compensated",toJson compensated), ("deferred",toJson deferred),
+    ("parts",toJson (parts.flatMap LeavePart.movements))]
 
 private def LeavePart.report (p : LeavePart) (applied : Nat) : Json := Id.run do
   let mut row := Json.mkObj [("event",toJson p.event)]
@@ -391,6 +416,7 @@ private def priceJobs (worker : LeaveJob) (b : EventResult) (sideDays start days
     payments := (job.contract,parts.flatMap (·.lines)) :: payments
     let render := fun (p : LeavePart) => p.report ((applied.lookup p.event.id).getD 0)
     let mut row := ((render root).setObjVal! "contract" (toJson job.contract)).setObjVal! "employer" (toJson job.employer)
+    row := row.setObjVal! "orderBalance" (← orderBalance daysHere parts applied)
     row := row.setObjVal! "loadBP" (toJson (terms.loadBP?.getD 10000))
     if job.chain?.isSome then
       row := row.setObjVal! "chain" (toJson ((steps.zip parts.tail).map fun (step,p) =>

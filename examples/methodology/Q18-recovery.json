@@ -1,0 +1,364 @@
+{
+  "register": {
+    "organization": "A",
+    "employees": [
+      {
+        "person": "A",
+        "department": "D",
+        "contract": "C1",
+        "ledger": {
+          "mode": "taxes",
+          "birthYear": 1990,
+          "opening": {
+            "tax": 0,
+            "taxable": 0,
+            "basic": 0,
+            "unused": 0
+          },
+          "months": [
+            {
+              "month": 202612,
+              "gross": 30000000,
+              "regime": "company",
+              "status": "ordinary",
+              "basic": false,
+              "employmentChange": false
+            },
+            {
+              "month": 202701,
+              "gross": 4000000,
+              "regime": "company",
+              "status": "ordinary",
+              "basic": false,
+              "employmentChange": false
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "asOf": 20270131,
+  "opening": [],
+  "events": [
+    {
+      "id": "P1",
+      "kind": "payment",
+      "person": "A",
+      "period": "2026-12",
+      "date": 20261209,
+      "amount": 7920000,
+      "ipn": 880000,
+      "opv": 1000000,
+      "paidIncome": 10000000
+    },
+    {
+      "id": "P2",
+      "kind": "payment",
+      "person": "A",
+      "period": "2026-12",
+      "date": 20261209,
+      "amount": 3960000,
+      "ipn": 440000,
+      "opv": 500000,
+      "paidIncome": 5000000
+    },
+    {
+      "id": "salary",
+      "kind": "payment",
+      "person": "A",
+      "period": "2026-12",
+      "date": 20261209,
+      "amount": 23760000,
+      "ipn": 2640000,
+      "opv": 3000000,
+      "paidIncome": 30000000
+    },
+    {
+      "id": "return",
+      "kind": "return",
+      "date": 20261230,
+      "period": "2026-12",
+      "person": "A",
+      "reference": "P2",
+      "amount": 1000000,
+      "paidIncome": 0,
+      "opv": 0,
+      "ipn": 0
+    }
+  ],
+  "corrections": [
+    {
+      "person": "A",
+      "id": "R",
+      "leaveId": "O1",
+      "leave": {
+        "mode": "concurrentLeave",
+        "main": {
+          "employer": "A",
+          "contract": "C1",
+          "benefits": {
+            "mode": "benefits",
+            "week": 5,
+            "hours": 40,
+            "basis": "day",
+            "confirmed": true,
+            "hired": 202611,
+            "salary": 22000000,
+            "indexSalary": 0,
+            "history": [
+              {
+                "month": 202611,
+                "gross": 20000000,
+                "excluded": 0,
+                "worked": 20,
+                "norm": 20,
+                "salary": 20000000
+              }
+            ],
+            "bonuses": [],
+            "events": [
+              {
+                "leave": {
+                  "id": "L",
+                  "start": 20261214,
+                  "days": 14,
+                  "granted": 0
+                }
+              }
+            ],
+            "absences": [],
+            "used": [],
+            "account": null
+          },
+          "book": {
+            "mode": "leaveBook",
+            "start": 20261101,
+            "asOf": 20270228,
+            "annual": 24,
+            "rounding": "nearest",
+            "evidence": "POL-1",
+            "absences": [],
+            "vacations": []
+          },
+          "recall": {
+            "date": 20261221,
+            "consent": "C",
+            "order": "O",
+            "decision": "carry",
+            "necessity": "N",
+            "age": 35,
+            "pregnancyCertificate": false,
+            "hazardous": false
+          }
+        },
+        "secondary": {
+          "employer": "A",
+          "contract": "C2",
+          "benefits": {
+            "mode": "benefits",
+            "week": 5,
+            "hours": 40,
+            "basis": "day",
+            "confirmed": true,
+            "hired": 202611,
+            "salary": 10000000,
+            "indexSalary": 0,
+            "history": [
+              {
+                "month": 202611,
+                "gross": 10000000,
+                "excluded": 0,
+                "worked": 20,
+                "norm": 20,
+                "salary": 20000000
+              }
+            ],
+            "bonuses": [],
+            "events": [
+              {
+                "leave": {
+                  "id": "L",
+                  "start": 20261214,
+                  "days": 14,
+                  "granted": 0
+                }
+              }
+            ],
+            "absences": [],
+            "used": [],
+            "account": null,
+            "loadBP": 5000
+          },
+          "book": {
+            "mode": "leaveBook",
+            "start": 20261101,
+            "asOf": 20270228,
+            "annual": 24,
+            "rounding": "nearest",
+            "evidence": "POL-1",
+            "absences": [],
+            "vacations": []
+          },
+          "recall": {
+            "date": 20261221,
+            "consent": "C",
+            "order": "O",
+            "decision": "carry",
+            "necessity": "N",
+            "age": 35,
+            "pregnancyCertificate": false,
+            "hazardous": false
+          }
+        }
+      },
+      "reason": "Отзыв по двум договорам",
+      "date": 20261223
+    },
+    {
+      "person": "A",
+      "id": "H",
+      "date": 20270106,
+      "reason": "Удержание по акту с учётом возврата",
+      "leaveId": "O1",
+      "supersedes": "R",
+      "recover": [
+        {
+          "id": "D1",
+          "contract": "C1",
+          "event": "L",
+          "order": "O",
+          "expectedGross": 6000000,
+          "paidNet": 7920000,
+          "revisedNet": 3168000,
+          "returned": 0,
+          "withheld": 0,
+          "payment": "P1",
+          "act": "A1",
+          "notice": "N1",
+          "date": 20270106
+        },
+        {
+          "id": "D2",
+          "contract": "C2",
+          "event": "L",
+          "order": "O",
+          "expectedGross": 3000000,
+          "paidNet": 3960000,
+          "revisedNet": 1584000,
+          "returned": 1000000,
+          "withheld": 0,
+          "payment": "P2",
+          "act": "A2",
+          "notice": "N2",
+          "date": 20270106
+        }
+      ]
+    }
+  ],
+  "leaves": [
+    {
+      "person": "A",
+      "id": "O1",
+      "leave": {
+        "mode": "concurrentLeave",
+        "main": {
+          "employer": "A",
+          "contract": "C1",
+          "benefits": {
+            "mode": "benefits",
+            "week": 5,
+            "hours": 40,
+            "basis": "day",
+            "confirmed": true,
+            "hired": 202611,
+            "salary": 22000000,
+            "indexSalary": 0,
+            "history": [
+              {
+                "month": 202611,
+                "gross": 20000000,
+                "excluded": 0,
+                "worked": 20,
+                "norm": 20,
+                "salary": 20000000
+              }
+            ],
+            "bonuses": [],
+            "events": [
+              {
+                "leave": {
+                  "id": "L",
+                  "start": 20261214,
+                  "days": 14,
+                  "granted": 0
+                }
+              }
+            ],
+            "absences": [],
+            "used": [],
+            "account": null
+          },
+          "book": {
+            "mode": "leaveBook",
+            "start": 20261101,
+            "asOf": 20270228,
+            "annual": 24,
+            "rounding": "nearest",
+            "evidence": "POL-1",
+            "absences": [],
+            "vacations": []
+          }
+        },
+        "secondary": {
+          "employer": "A",
+          "contract": "C2",
+          "benefits": {
+            "mode": "benefits",
+            "week": 5,
+            "hours": 40,
+            "basis": "day",
+            "confirmed": true,
+            "hired": 202611,
+            "salary": 10000000,
+            "indexSalary": 0,
+            "history": [
+              {
+                "month": 202611,
+                "gross": 10000000,
+                "excluded": 0,
+                "worked": 20,
+                "norm": 20,
+                "salary": 20000000
+              }
+            ],
+            "bonuses": [],
+            "events": [
+              {
+                "leave": {
+                  "id": "L",
+                  "start": 20261214,
+                  "days": 14,
+                  "granted": 0
+                }
+              }
+            ],
+            "absences": [],
+            "used": [],
+            "account": null,
+            "loadBP": 5000
+          },
+          "book": {
+            "mode": "leaveBook",
+            "start": 20261101,
+            "asOf": 20270228,
+            "annual": 24,
+            "rounding": "nearest",
+            "evidence": "POL-1",
+            "absences": [],
+            "vacations": []
+          }
+        }
+      }
+    }
+  ]
+}

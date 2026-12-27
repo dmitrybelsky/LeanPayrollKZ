@@ -141,12 +141,23 @@ def transition_section(result):
               f"<p>Работа в праздничные и выходные дни. До 8 июня — {t['before']} мин, "
               f"с 8 июня — {t['after']} мин. Норма едина для всех вариантов.</p>"
               "<table><tr><th>Расчёт</th><th>Переработка</th><th>Доплата</th></tr>")
-    for key, label in [("old", "По прежнему правилу"), ("byDate", "По датам работы"),
-                       ("atClose", "По правилу на конец периода")]:
+    labels = {"old": "По прежнему правилу", "byDate": "По датам работы",
+              "atClose": "По правилу на конец периода"}
+    for key, label in labels.items():
         detail += (f"<tr><td>{label}</td><td>{t[key]} мин</td>"
                    f"<td>{amount(t[key+'Premium'])} ₸</td></tr>")
-    detail += ("</table><p>В ведомости применены даты работы. Разница с расчётом на конец периода "
-               f"составляет {amount(t['premiumDifference'])} ₸ до удержаний.</p>")
+    method = t.get("method", "byDate")
+    difference = t[method + "Premium"] - t["atClosePremium"]
+    status = "Предварительно" if "overtimeTransitionReview" in result["warnings"] else "Применено"
+    detail += (f"</table><p>{status} {labels[method].lower()}. Разница с расчётом на конец периода "
+               f"составляет {amount(difference)} ₸ до удержаний.</p>")
+    if "pre" in t:
+        for label, part in (("До 8 июня", t["pre"]), ("С 8 июня", t["post"])):
+            detail += (f"<p>{label} · факт {part['actual']} мин, ночные {part['night']} мин, "
+                       f"из ночных в праздники и выходные {part['overlap']} мин.</p>")
+        detail += f"<p>Исключено из расчёта сверхурочных {t['excluded']} мин.</p>"
+    if t.get("basis"):
+        detail += f"<p>Обоснование · {html.escape(t['basis'])}</p>"
     if t["approval"]:
         detail += f"<p>Основание выбора · {html.escape(t['approval'])}</p>"
     elif "overtimeTransitionReview" in result["warnings"]:
@@ -264,6 +275,12 @@ def interruption_section(job):
                     f"пособие {amount(e['gross'])} ₸.</p>")
         if e["excludedDates"]:
             rows.append("<p>Исключены из пособия · " + ", ".join(map(date_text, e["excludedDates"])) + "</p>")
+        if trace := e.get("sickIndex"):
+            rows.append("<h4>Повышение при расчёте пособия</h4>")
+            for part in trace:
+                n, d = part["index"]
+                rows.append(f"<p>{date_text(part['date'])} · коэффициент {n}/{d} · "
+                            f"до лимита {amount(part['beforeLimit'])} ₸.</p>")
         for line in e["lines"]:
             rows.append(f"<p>{line['month']} · до лимита {amount(line['beforeLimit'])} ₸ · "
                         f"после лимита {amount(line['amount'])} ₸.</p>")
@@ -313,6 +330,10 @@ td:first-child,th:first-child{text-align:left}strong{color:#126354}
                     rows.append(rounding_note(e))
             if "roundedHoursGross" in event:
                 rows.append(rounding_note(event))
+            balance = job["orderBalance"]
+            rows.append(f"<h3>Остаток по приказу · {balance['deferred']} дн.</h3>"
+                        f"<p>Из {balance['granted']} дн. использовано {balance['used']}, "
+                        f"компенсировано {balance['compensated']}.</p>")
             if "book" in job:
                 rows.append(leave_section(job["book"], amount))
         if result["unpaidDates"]:

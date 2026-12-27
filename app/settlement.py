@@ -67,9 +67,28 @@ def leave_amounts(leave, organization):
     if "error" in priced:
         raise ValueError(priced["error"])
     require("previews" not in priced, "leaveReview")
-    return {
+    movements = {
+        (x["month"], job["contract"], x["event"]): x
+        for job in priced["jobs"] for x in job["orderBalance"]["parts"]
+    }
+    return movements, {
         (m["month"], c["contract"]): c["gross"] for m in priced["months"] for c in m["contracts"]
     }
+
+
+def leave_changes(previous, current, date):
+    """Preserve the changed dates even if leave and sickness cancel in money."""
+    for key in sorted(previous.keys() | current.keys()):
+        before, after = previous.get(key, {}), current.get(key, {})
+        if before == after:
+            continue
+        ym, contract, event = key
+        require(ym <= date // 100, "futureCorrection")
+        yield dict(period=day(ym * 100 + 1), contract=contract, event=event,
+                   before=before.get("dates", []), after=after.get("dates", []),
+                   releasedDays=len(after.get("released", [])) - len(before.get("released", [])),
+                   **{k: after.get(k, 0) - before.get(k, 0)
+                      for k in ("leave", "sickness", "compensation")})
 
 
 def accrue(emp, before, after, contracts):
@@ -94,9 +113,30 @@ def accrue(emp, before, after, contracts):
         target["gross"] += after.get(key, 0) - before.get(key, 0)
 
 
+def leave_net_limits(organization, emp, rows, movements, contracts):
+    """Reprice one reversal at a time while keeping all other contracts corrected."""
+    def before_orders(row):
+        return row["net"] + row.get("collection", {}).get("total", 0)
+
+    corrected = {r["period"]: before_orders(r) for r in rows}
+    for item in movements:
+        amount = -item["leave"] - item["sickness"] - item["compensation"]
+        item["netLimit"] = 0
+        if amount <= 0 or item["leave"] >= 0:
+            continue
+        copy = deepcopy(emp)
+        pair = int(item["period"].replace("-", "")), item["contract"]
+        accrue(copy, {}, {pair: amount}, contracts)
+        priced = payroll(dict(organization=organization, employees=[copy]))
+        restored = next(r for r in priced if r["period"] == item["period"])
+        delta = before_orders(restored) - corrected[item["period"]]
+        item["netLimit"] = min(amount, max(0, delta))
+
+
 def revised(reg, corrections, leaves):
     require(isinstance(leaves, list), "invalidLeaveSource")
     orders, last, roots, sources = {}, {}, {}, {}
+    movements = {}
     used = set()
     for item in leaves:
         require(set(item) == {"id", "person", "leave"}, "invalidLeaveSource")
@@ -104,7 +144,7 @@ def revised(reg, corrections, leaves):
         require(key not in orders, "duplicateLeaveSource")
         emp = next((e for e in reg["employees"] if e["person"] == key[0]), None)
         require(emp is not None, "unknownEmployee")
-        amounts = leave_amounts(item["leave"], reg["organization"])
+        movements[key], amounts = leave_amounts(item["leave"], reg["organization"])
         sources[key] = item["leave"]
         roots[key] = leave_identity(item["leave"])
         local = {(key[0], root) for root in roots[key] if root[0] == reg["organization"]}
@@ -123,6 +163,7 @@ def revised(reg, corrections, leaves):
         emp = next((x for x in reg["employees"] if x["person"] == name), None)
         require(emp is not None, "unknownEmployee")
         routes = []
+        leave_delta = []
         presence = None
         if any(set(event) == base | {k} for k in ("presence","treatyChange","residence")):
             months = emp["ledger"]["months"]
@@ -141,17 +182,12 @@ def revised(reg, corrections, leaves):
             require(event.get("supersedes") == last.get(key), "staleLeaveSource")
             require("leaveRecovery" not in emp["ledger"], "leaveRecoveryReview")
             last[key] = event["id"]
-            amounts = leave_amounts(event["leave"], reg["organization"])
+            current, amounts = leave_amounts(event["leave"], reg["organization"])
             require(leave_identity(event["leave"]) == roots[key], "leaveIdentity")
-            for pair in amounts.keys() | orders[key].keys():
-                if amounts.get(pair, 0) != orders[key].get(pair, 0):
-                    require(pair[0] <= event["date"] // 100, "futureCorrection")
-            accrue(
-                emp,
-                orders[key],
-                amounts,
-                {c for org, c, _ in roots[key] if org == reg["organization"]},
-            )
+            leave_delta = list(leave_changes(movements[key], current, event["date"]))
+            movements[key] = current
+            contracts = {c for org, c, _ in roots[key] if org == reg["organization"]}
+            accrue(emp, orders[key], amounts, contracts)
             orders[key] = amounts
             sources[key] = event["leave"]
         elif set(event) == base | {"leaveId", "supersedes", "recover"}:
@@ -189,6 +225,8 @@ def revised(reg, corrections, leaves):
             require(event["month"] <= event["date"] // 100, "futureCorrection")
             month["gross"] += event["amount"]
         changed = payroll(dict(organization=reg["organization"], employees=[emp]))
+        if leave_delta:
+            leave_net_limits(reg["organization"], emp, changed, leave_delta, contracts)
         old = [x for x in rows if x["person"] == name]
         require([x["period"] for x in old] == [x["period"] for x in changed], "changedPeriodSet")
         if "ledger" in event:
@@ -225,8 +263,8 @@ def revised(reg, corrections, leaves):
                         if a.get(unit) != b.get(unit)
                     }
             changes.append(change)
-        require(changes, "emptyCorrection")
-        require(changes[0]["period"] <= day(event["date"]), "futureCorrection")
+        require(changes or leave_delta, "emptyCorrection")
+        require(not changes or changes[0]["period"] <= day(event["date"]), "futureCorrection")
         versions.append(
             dict(
                 id=event["id"],
@@ -241,6 +279,8 @@ def revised(reg, corrections, leaves):
             versions[-1]["presence"] = presence
         if routes:
             versions[-1]["routes"] = routes
+        if leave_delta:
+            versions[-1]["leaveChanges"] = leave_delta
         if "leaveId" in event:
             versions[-1]["leaveId"] = event["leaveId"]
         updated = iter(changed)
@@ -251,7 +291,12 @@ def revised(reg, corrections, leaves):
 def tax_replay(versions):
     """Accruals, including dependent months. These deltas are not bank entries."""
     for version in versions:
-        for change in version["changes"]:
+        # Display a zero delta without feeding fictitious corrections to funds or forms.
+        periods = {item["period"] for item in version.get("leaveChanges", [])}
+        neutral = periods - {c["period"] for c in version["changes"]}
+        zero = [dict(period=p, before={}, after={}, delta=dict.fromkeys(MONEY, 0))
+                for p in sorted(neutral)]
+        for change in sorted(version["changes"] + zero, key=lambda c: c["period"]):
             before, after = change["before"], change["after"]
             delta = change["delta"]
 
@@ -288,9 +333,13 @@ def tax_replay(versions):
             )
 
 
-def check_recovery_limits(corrections, events, replay):
+def check_recovery_limits(corrections, events, replay, versions):
     """Never fund an order from an unrelated credit on the same employee."""
     payments = {e["id"]: e for e in events if e["kind"] == "payment"}
+    reductions = {
+        (v["id"], v["person"], c["period"], c["contract"], c["event"]): c["netLimit"]
+        for v in versions for c in v.get("leaveChanges", []) if c["leave"] < 0
+    }
     limits = {
         (x["document"], x["person"], x["period"]): max(0, -x["netBeforeOrders"]) for x in replay
     }
@@ -308,6 +357,11 @@ def check_recovery_limits(corrections, events, replay):
             key = change["supersedes"], change["person"], payment["period"]
             amount = max(0, claim["paidNet"] - claim["revisedNet"])
             require(key in limits and limits[key] >= amount, "leaveTaxDeltaReview")
+            # The employee-level tax delta is only an outer bound. No other
+            # contract or earlier recall may supply this event's principal.
+            source = key + (claim["contract"], claim["event"])
+            require(not amount or source in reductions, "leaveDebtSource")
+            require(reductions.get(source, 0) >= amount, "leaveNetSourceReview")
             limits[key] -= amount
 
 
@@ -327,7 +381,7 @@ def settle(data):
     initial, original, rows, versions = revised(reg, corrections, data.get("leaves", []))
     check_dates(reg, data["asOf"])
     replay = list(tax_replay(versions))
-    check_recovery_limits(corrections, events, replay)
+    check_recovery_limits(corrections, events, replay, versions)
     r = apply_cash(rows, reg, data["opening"], events, data["asOf"])
     statuses = {
         (e["person"], day(m["month"] * 100 + 1)): profile(m)

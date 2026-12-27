@@ -160,6 +160,16 @@ strong{display:inline-block;background:#dcf2ed;padding:12px}aside{background:#ff
               ["Квартал","Версия","Строка","Лицо","Графа","Было","Изменение","Стало"],
               [[x[k] for k in ("quarter","revision","line","person","slot","before","delta","after")]
                for x in report["revisionAudit"]])
+    moves = [
+        [v["id"], v["person"], c["contract"], c["event"], c["period"],
+         len(c["before"]), len(c["after"]), c["releasedDays"],
+         *[amount(c[k]) for k in ("leave", "sickness", "compensation", "netLimit")]]
+        for v in report["versions"] for c in v.get("leaveChanges", [])
+    ]
+    if moves:
+        block("Движение отпуска по договорам",
+              ["Документ", "Лицо", "Договор", "Событие", "Период", "Дней до", "Дней после",
+               "Δ освобождено", "Δ отпускные", "Δ пособие", "Δ компенсация", "Предел по событию"], moves)
     if report["versions"]:
         block(
             "Перерасчёты",

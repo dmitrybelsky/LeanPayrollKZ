@@ -173,6 +173,8 @@ def replay(data):
                     if type(adjustment) is not int:
                         raise ValueError("adjustment")
                     month["adjustment"] = adjustment + entry["amount"]
+                    if entry["amount"] and "snapshot" in candidate.get("overtimeApproval", {}):
+                        candidate.pop("overtimeApproval")
                     break
             else:
                 raise ValueError("month")

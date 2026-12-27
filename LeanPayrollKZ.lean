@@ -35,6 +35,12 @@ structure Transition where
   atClosePremium : Nat
   premiumDifference : Nat
   approval : Option String
+  method : String
+  excluded : Nat
+  basis? : Option String
+  snapshot : Json
+  pre : Totals
+  post : Totals
   deriving ToJson
 
 theorem transition_order (actual norm pre post : Nat) :
@@ -94,10 +100,11 @@ def payMonth (p : Period) (terms : MonthTerms) (prev : Opening) (t : Totals)
   return { toTotals := t, month := terms.month, norm, fullNorm := full, opening := prev,
            weightedHalfMinutes := weighted, overtimePremium := earned - before, slip }
 
-def transitionFor (p : Period) (closed : Bool) (t : Totals) (norm post : Nat)
+def transitionFor (p : Period) (closed : Bool) (t : Totals) (norm : Nat) (after : Totals)
     (pieces : List Piece) : Except String (Option Transition) := do
   if !closed || p.first ≥ 20260608 || p.untilDate < 20260608 then
     return none
+  let post := after.special
   let old := overtimeMinutes t.actual norm 0
   let byDate := overtimeMinutes t.actual norm post
   let atClose := overtimeMinutes t.actual norm t.special
@@ -106,8 +113,17 @@ def transitionFor (p : Period) (closed : Bool) (t : Totals) (norm post : Nat)
   let denominator := 2 * monthNorm m.month p.week p.hours
   let gross := fun minutes => roundRatio (m.salary * (units + minutes)) denominator
   let premium := fun minutes => gross minutes - gross 0
+  let method := (p.overtimeApproval?.bind (·.method?)).getD "byDate"
+  let basis := p.overtimeApproval?.bind (·.basis?)
+  let snapshot := toJson {p with overtimeApproval? := none}
+  let excluded ← match method with
+    | "old" => pure 0
+    | "byDate" => pure post
+    | "atClose" => pure t.special
+    | _ => throw "invalidTransitionApproval"
   return some ⟨t.special - post, post, old, byDate, atClose, premium old, premium byDate,
-               premium atClose, premium byDate - premium atClose, p.overtimeApproval?.map (·.document)⟩
+               premium atClose, premium byDate - premium atClose, p.overtimeApproval?.map (·.document),
+               method, excluded, basis, snapshot, totals (pieces.filter (·.date < 20260608)), after⟩
 
 def calculatePeriod (p : Period) : Except String PeriodResult := do
   let dates ← p.dates
@@ -117,12 +133,20 @@ def calculatePeriod (p : Period) : Except String PeriodResult := do
   let closed := p.close || p.termination != 0
   -- Article 75(10) applies from 8 June 2026. A period spanning the
   -- amendment still has a single balance. Classify each piece by work date.
-  let excluded := (totals (pieces.filter (fun x => x.date ≥ 20260608))).special
+  let after := totals (pieces.filter (fun x => x.date ≥ 20260608))
+  let post := after.special
+  let transition? ← transitionFor p closed t norms.sum after pieces
+  let excluded := (transition?.map (·.excluded)).getD post
+  if let some a := p.overtimeApproval? then
+    -- Legacy approvals bind only totals and can only select the work-date default.
+    if a.method?.isSome || a.basis?.isSome || a.snapshot?.isSome then
+      let some scenario := transition? | throw "invalidTransitionApproval"
+      if a.method?.isNone || (a.basis?.getD "").trim.isEmpty || a.snapshot? != some scenario.snapshot then
+        throw "invalidTransitionApproval"
   let repeated := (p.shifts.map (fun s => s.rollbackMinutes?.getD 0)).sum
   let extra := if closed then max repeated (overtimeMinutes t.actual norms.sum excluded) else 0
   if extra + p.priorOvertime > 7200 then throw "annualOvertimeLimit"
   let mut warnings := []
-  let transition? ← transitionFor p closed t norms.sum excluded pieces
   let disputed := transition?.any (fun scenario => scenario.old != scenario.atClose)
   let early := p.termination != 0 && p.termination < p.last && p.termination < 20230701
   let approval? := p.overtimeApproval?.map (·.document)
@@ -149,7 +173,7 @@ def calculatePeriod (p : Period) : Except String PeriodResult := do
   if let some saved := p.overtimeApproval? then
     let premium := (months.map (·.overtimePremium)).sum
     let expected : OvertimeApproval := ⟨saved.document.trim, p.first, p.untilDate, t.actual,
-        norms.sum, t.special - excluded, excluded, extra, premium⟩
+        norms.sum, t.special - post, post, extra, premium, saved.method?, saved.basis?, saved.snapshot?⟩
     if !(early || disputed) || saved.document.isEmpty || saved != expected then
       throw "invalidTransitionApproval"
   let mut rotation? := none
@@ -205,12 +229,19 @@ structure TimeSummary where
 def monthEvidence (p : Period) (time : PeriodResult) (m : MonthResult) : Json :=
   let journey := p.rotation?.map fun r =>
     ((r.travel.filter (fun j => j.date/100 == m.month)).map (fun j => j.stop-j.start)).sum
-  Json.mkObj [("month",toJson m.month), ("scheduled_minutes",toJson m.norm),
+  let evidence := Json.mkObj [("month",toJson m.month), ("scheduled_minutes",toJson m.norm),
     ("worked_minutes",toJson m.actual), ("special",toJson m.special),
     ("night",toJson m.night), ("holiday",toJson m.holiday), ("overlap",toJson m.overlap),
     ("overtimePremium",toJson m.overtimePremium), ("travel",toJson journey),
     ("overtime",toJson (if m.month == p.untilDate/100 then time.overtime else none)),
     ("warnings",toJson time.warnings)]
+  match time.transition? with
+  | some t => if m.month == p.untilDate / 100 then
+      evidence.setObjVal! "transitionDecision" (Json.mkObj [
+        ("method",toJson t.method), ("basis",toJson t.basis?),
+        ("document",toJson t.approval), ("excluded",toJson t.excluded)])
+    else evidence
+  | none => evidence
 
 -- Only gross components from the time engine are added to the final assessment.
 -- Intermediate tax estimates must not be exposed as another payable settlement.

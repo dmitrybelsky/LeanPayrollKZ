@@ -32,6 +32,9 @@ structure OvertimeApproval where
   after : Nat
   overtime : Nat
   premium : Nat
+  method? : Option String := none
+  basis? : Option String := none
+  snapshot? : Option Json := none
   deriving FromJson, ToJson, BEq
 
 structure RotationBlock where

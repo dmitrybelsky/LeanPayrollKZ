@@ -1,0 +1,153 @@
+{
+  "mode": "close",
+  "period": {
+    "mode": "period",
+    "first": 20260607,
+    "last": 20260613,
+    "termination": 0,
+    "week": 5,
+    "hours": 40,
+    "schedule": "standard",
+    "offDays": [],
+    "confirmed": true,
+    "close": true,
+    "priorOvertime": 0,
+    "birthYear": 1990,
+    "profile": "ordinary-resident",
+    "opening": {
+      "taxable": 0,
+      "tax": 0,
+      "basic": 0,
+      "unused": 0
+    },
+    "disputes": [],
+    "months": [
+      {
+        "month": 202606,
+        "version": "kz-2026-v2",
+        "salary": 35200000,
+        "deduction": "no",
+        "adjustment": 0,
+        "relief": 1920
+      }
+    ],
+    "shifts": [
+      {
+        "date": 20260607,
+        "start": 720,
+        "stop": 810,
+        "breaks": []
+      },
+      {
+        "date": 20260609,
+        "start": 480,
+        "stop": 930,
+        "breaks": []
+      },
+      {
+        "date": 20260613,
+        "start": 600,
+        "stop": 660,
+        "breaks": []
+      }
+    ],
+    "overtimeApproval": {
+      "document": "KZ-JUN-26",
+      "first": 20260607,
+      "through": 20260613,
+      "actual": 600,
+      "norm": 480,
+      "before": 90,
+      "after": 60,
+      "overtime": 60,
+      "premium": 100000,
+      "method": "byDate",
+      "basis": "Учебное решение по датам работы. С 08.06.2026 применён пункт 10 статьи 75 ТК РК. Основание для разграничения дат — статья 43 Закона о правовых актах.",
+      "snapshot": {
+        "week": 5,
+        "termination": 0,
+        "shifts": [
+          {
+            "stop": 810,
+            "start": 720,
+            "date": 20260607,
+            "breaks": []
+          },
+          {
+            "stop": 930,
+            "start": 480,
+            "date": 20260609,
+            "breaks": []
+          },
+          {
+            "stop": 660,
+            "start": 600,
+            "date": 20260613,
+            "breaks": []
+          }
+        ],
+        "schedule": "standard",
+        "profile": "ordinary-resident",
+        "priorOvertime": 0,
+        "opening": {
+          "unused": 0,
+          "taxable": 0,
+          "tax": 0,
+          "basic": 0
+        },
+        "offDays": [],
+        "months": [
+          {
+            "version": "kz-2026-v2",
+            "salary": 35200000,
+            "relief": 1920,
+            "month": 202606,
+            "deduction": "no",
+            "adjustment": 0
+          }
+        ],
+        "mode": "period",
+        "last": 20260613,
+        "hours": 40,
+        "first": 20260607,
+        "disputes": [],
+        "confirmed": true,
+        "close": true,
+        "birthYear": 1990
+      }
+    }
+  },
+  "benefits": {
+    "mode": "benefits",
+    "week": 5,
+    "hours": 40,
+    "basis": "summed",
+    "confirmed": true,
+    "hired": 202605,
+    "salary": 22000000,
+    "indexSalary": 0,
+    "history": [
+      {
+        "month": 202605,
+        "gross": 32000000,
+        "excluded": 0,
+        "worked": 9600,
+        "norm": 9600,
+        "salary": 20000000
+      }
+    ],
+    "bonuses": [],
+    "events": [
+      {
+        "average": {
+          "id": "A",
+          "date": 20260608
+        }
+      }
+    ],
+    "absences": [],
+    "used": [],
+    "account": null
+  },
+  "advances": []
+}

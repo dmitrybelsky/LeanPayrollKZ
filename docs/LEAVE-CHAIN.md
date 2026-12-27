@@ -10,6 +10,8 @@ python3 app/report.py < examples/leave-chain.json > chain.html
 python3 app/report.py < examples/leave-recovery.json > recovery.html
 ```
 
+[Расчёт по одному приказу при повышении оклада, болезни и возврате денег](TRANSITION-LEAVE.md)
+
 ## Что произошло с днями
 
 [Первоначальный отпуск L](../examples/leave-chain.json) оформлен по двум трудовым договорам. У каждого свой расчёт среднего и свой остаток.

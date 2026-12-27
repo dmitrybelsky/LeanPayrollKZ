@@ -110,6 +110,7 @@ structure EventResult where
   hourBasis? : Option Json := none
   taxDocument? : Option String := none
   sickDocument? : Option String := none
+  sickIndex? : Option (List Json) := none
   sickBasis? : Option (List Json) := none
   deriving ToJson
 
@@ -286,38 +287,57 @@ def leaveLines (b : Benefits) (a : Average) (start : Nat) (ds : List Nat)
     prev := total
   return lines.reverse
 
+private def sickUnits (b : Benefits) (dates : List Nat) (missed : List (Nat × Nat)) :=
+  dates.map fun d => (d, if b.basis == "day" then
+    if dayNorm d b.week b.hours > 0 then 1 else 0
+    else (missed.lookup d).getD 0)
+
 def sickLines (b : Benefits) (a : Average) (ds : List Nat) (injury : Bool)
-    (missed used priorMinutes : List (Nat × Nat)) : List BenefitLine := Id.run do
+    (missed used priorMinutes : List (Nat × Nat)) (change : Option LeaveChange) :
+    List BenefitLine × List Json := Id.run do
   let mut lines := []
+  let mut trace := []
   for ym in (ds.map (· / 100)).eraseDups do
-    let dates := ds.filter (fun d => d/100 == ym)
+    let days := sickUnits b (ds.filter (fun d => d/100 == ym)) missed
     let counted := ((priorMinutes.filter (fun x => x.1 == ym)).map Prod.snd).sum
-    let units := if b.basis == "day" then
-        (dates.filter fun d => dayNorm d b.week b.hours > 0).length
-      else
-        let roster := ((missed.filter (fun x => dates.contains x.1)).map Prod.snd).sum
-        if ym < 202401 then roster else min (monthNorm ym b.week b.hours - counted) roster
-    let requested := paidFor a units
+    let full := (days.map Prod.snd).sum
+    let units := if b.basis == "day" || ym < 202401 then full
+      else min (monthNorm ym b.week b.hours - counted) full
+    let (requested,details) := match change with
+      | some q => q.indexedPay a days units
+      | none => (paidFor a units, [])
+    trace := trace ++ details
     let prior := ((used.filter (fun x => x.1 == ym)).map Prod.snd).sum
     let amount := sickLimit (rulesFor ym true).mrp prior requested injury ym
     let line : BenefitLine := ⟨ym, units, requested, amount⟩
     lines := line :: lines
-  return lines.reverse
+  return (lines.reverse,trace)
 
 -- The alternate week is informational. Only missed shifts consume the sick-pay ceiling.
 private def sickHours (b : Benefits) (a : Average) (ds : List Nat) (injury : Bool)
-    (missed used : List (Nat × Nat)) (lines : List BenefitLine) : List Json :=
+    (missed used : List (Nat × Nat)) (lines : List BenefitLine) (change : Option LeaveChange) : List Json :=
   lines.map fun line =>
     let ym := line.month
     let days := ds.filter (fun d => d/100 == ym)
     let roster := ((missed.filter (fun x => days.contains x.1)).map Prod.snd).sum
     let prior := ((used.filter (fun x => x.1 == ym)).map Prod.snd).sum
     let mrp := (rulesFor ym true).mrp
-    let week := eventPay {b with basis := "hour"} a (ym*100+1) days
+    let (week,full,weighted) := match change with
+      | none => (eventPay {b with basis := "hour"} a (ym*100+1) days,paidFor a roster,weightedMinutes b days)
+      | some q =>
+        let plan := days.map fun d =>
+          let initial := b.loadBP?.getD 10000
+          let load := if q.decision?.any (·.method == "effective") then
+              (q.changes.filter (·.date ≤ d)).foldl (fun bp x => x.loadBP?.getD bp) initial
+            else initial
+          (d, dayNorm d b.week b.hours * load)
+        let weighted := (plan.map Prod.snd).sum
+        ((q.indexedPay a plan weighted 10000).1,
+         (q.indexedPay a (sickUnits b days missed) roster).1, weighted)
     -- Compare an event-window cap against the monthly cap with the same prior payments.
-    let alternate := sickLimit mrp prior (min week (paidFor a roster)) injury ym
+    let alternate := sickLimit mrp prior (min week full) injury ym
     Json.mkObj [("month",toJson ym), ("rosterMinutes",toJson roster),
-      ("weekMinutes",toJson (roundRatio (weightedMinutes b days) 10000)),
+      ("weekMinutes",toJson (roundRatio weighted 10000)),
       ("minutes",toJson line.units), ("prior",toJson prior),
       ("limit",if injury then Json.null else toJson (sickCap ym mrp)),
       ("weekAmount",toJson (sickLimit mrp prior week injury ym)), ("amount",toJson line.amount),
@@ -342,7 +362,8 @@ private def checkCareerLeave (b : Benefits) (id : String) (start last : Nat) : E
       toJson ((change.map (·.changes)).getD []) != toJson expected.reverse then
     throw "careerLeaveAmendment"
 
-def eventResults (b : Benefits) (earlier : List EventResult := []) : Except String (List EventResult) := do
+def eventResults (b : Benefits) (earlier : List EventResult := [])
+    (sickChange : Option LeaveChange := none) : Except String (List EventResult) := do
   let skip ← b.validate
   let prior := (earlier.filter (·.kind == "sick")).flatMap (·.lines)
   let mut used := b.used ++ prior.map (fun l => (l.month,l.amount))
@@ -393,9 +414,17 @@ def eventResults (b : Benefits) (earlier : List EventResult := []) : Except Stri
       let span := dates.filter (· ≤ last)
       let pending := dates.filter (· > last)
       let eligible := span.filter (!skip.contains ·)
-      let lines := sickLines b a eligible injury missed used priorMinutes
+      let change := sickChange.filter fun q => q.changes.any fun x =>
+        x.reason? == some "raise" && eligible.any (· ≥ x.date)
+      -- A raise already inside the certificate's historical window cannot be
+      -- applied to the full average again from a month-only earnings record.
+      if change.any (fun q => q.changes.any fun x => x.reason? == some "raise" &&
+          (x.date/100 < start/100 || (b.career?.isSome && x.date ≤ start))) then
+        throw "sickSalaryHistoryReview"
+      let (lines,trace) := sickLines b a eligible injury missed used priorMinutes change
+      let sickIndex? := if trace.isEmpty then none else some trace
       let sickBasis? := if b.basis == "summed" then
-        some (sickHours b a eligible injury missed used lines) else none
+        some (sickHours b a eligible injury missed used lines sickChange) else none
       let reviewed := (b.sickReviews?.getD []).find? (fun x => x.id == e.key)
       if let some review := reviewed then
         if review.roster?.any (· != missed) || review.last != span.getLast?.getD start ||
@@ -403,7 +432,7 @@ def eventResults (b : Benefits) (earlier : List EventResult := []) : Except Stri
             review.amount != (lines.map (·.amount)).sum then throw "invalidSickReview"
       priorMinutes := priorMinutes ++ lines.map (fun l => (l.month, l.units))
       if !injury then used := used ++ lines.map (fun l => (l.month, l.amount))
-      results := {base with sickBasis?, kind := if injury then "injury" else "sick",
+      results := {base with sickBasis?, sickIndex?, kind := if injury then "injury" else "sick",
                             last := span.getLast?.getD start, lines, gross := (lines.map (·.amount)).sum,
                             excludedDates := span.filter skip.contains,
                             sickDocument? := reviewed.map (·.document),

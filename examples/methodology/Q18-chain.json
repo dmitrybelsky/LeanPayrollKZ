@@ -1,0 +1,517 @@
+{
+  "mode": "concurrentLeave",
+  "main": {
+    "employer": "A",
+    "contract": "C1",
+    "benefits": {
+      "mode": "benefits",
+      "week": 5,
+      "hours": 40,
+      "basis": "day",
+      "confirmed": true,
+      "hired": 202301,
+      "salary": 22000000,
+      "indexSalary": 0,
+      "history": [
+        {
+          "month": 202301,
+          "gross": 20000000,
+          "excluded": 0,
+          "worked": 20,
+          "norm": 20,
+          "salary": 20000000
+        }
+      ],
+      "bonuses": [],
+      "events": [
+        {
+          "leave": {
+            "id": "L",
+            "start": 20230201,
+            "days": 14,
+            "granted": 0
+          }
+        }
+      ],
+      "absences": [],
+      "used": [],
+      "account": null
+    },
+    "book": {
+      "mode": "leaveBook",
+      "start": 20230101,
+      "asOf": 20230531,
+      "annual": 24,
+      "rounding": "nearest",
+      "evidence": "POL-1",
+      "absences": [],
+      "vacations": []
+    },
+    "recall": {
+      "date": 20230208,
+      "consent": "C",
+      "order": "O",
+      "decision": "carry",
+      "necessity": "N",
+      "age": 35,
+      "pregnancyCertificate": false,
+      "hazardous": false
+    },
+    "chain": [
+      {
+        "parent": "L",
+        "order": "O-B",
+        "benefits": {
+          "mode": "benefits",
+          "week": 5,
+          "hours": 40,
+          "basis": "day",
+          "confirmed": true,
+          "hired": 202301,
+          "salary": 22000000,
+          "indexSalary": 0,
+          "history": [
+            {
+              "month": 202301,
+              "gross": 20000000,
+              "excluded": 0,
+              "worked": 20,
+              "norm": 20,
+              "salary": 20000000
+            },
+            {
+              "month": 202302,
+              "gross": 20000000,
+              "excluded": 0,
+              "worked": 20,
+              "norm": 20,
+              "salary": 20000000
+            }
+          ],
+          "bonuses": [],
+          "events": [
+            {
+              "leave": {
+                "id": "B",
+                "start": 20230306,
+                "days": 5,
+                "granted": 0
+              }
+            }
+          ],
+          "absences": [],
+          "used": [],
+          "account": null
+        },
+        "recall": {
+          "date": 20230309,
+          "consent": "C",
+          "order": "RB",
+          "decision": "carry",
+          "necessity": "N",
+          "age": 35,
+          "pregnancyCertificate": false,
+          "hazardous": false
+        }
+      },
+      {
+        "parent": "B",
+        "order": "O-C",
+        "benefits": {
+          "mode": "benefits",
+          "week": 5,
+          "hours": 40,
+          "basis": "day",
+          "confirmed": true,
+          "hired": 202301,
+          "salary": 22000000,
+          "indexSalary": 0,
+          "history": [
+            {
+              "month": 202301,
+              "gross": 20000000,
+              "excluded": 0,
+              "worked": 20,
+              "norm": 20,
+              "salary": 20000000
+            },
+            {
+              "month": 202302,
+              "gross": 20000000,
+              "excluded": 0,
+              "worked": 20,
+              "norm": 20,
+              "salary": 20000000
+            },
+            {
+              "month": 202303,
+              "gross": 20000000,
+              "excluded": 0,
+              "worked": 20,
+              "norm": 20,
+              "salary": 20000000
+            }
+          ],
+          "bonuses": [],
+          "events": [
+            {
+              "leave": {
+                "id": "C",
+                "start": 20230401,
+                "days": 3,
+                "granted": 0
+              }
+            },
+            {
+              "sick": {
+                "id": "S",
+                "start": 20230401,
+                "days": 2,
+                "certificate": "doc-S",
+                "injury": false,
+                "act": "",
+                "missed": []
+              }
+            }
+          ],
+          "absences": [],
+          "used": [],
+          "account": null
+        },
+        "transfer": {
+          "kind": "sick",
+          "date": 20230401,
+          "order": "TC",
+          "request": "R"
+        }
+      },
+      {
+        "parent": "C",
+        "order": "O-D",
+        "benefits": {
+          "mode": "benefits",
+          "week": 5,
+          "hours": 40,
+          "basis": "day",
+          "confirmed": true,
+          "hired": 202301,
+          "salary": 22000000,
+          "indexSalary": 0,
+          "history": [
+            {
+              "month": 202301,
+              "gross": 20000000,
+              "excluded": 0,
+              "worked": 20,
+              "norm": 20,
+              "salary": 20000000
+            },
+            {
+              "month": 202302,
+              "gross": 20000000,
+              "excluded": 0,
+              "worked": 20,
+              "norm": 20,
+              "salary": 20000000
+            },
+            {
+              "month": 202303,
+              "gross": 20000000,
+              "excluded": 0,
+              "worked": 20,
+              "norm": 20,
+              "salary": 20000000
+            },
+            {
+              "month": 202304,
+              "gross": 20000000,
+              "excluded": 0,
+              "worked": 20,
+              "norm": 20,
+              "salary": 20000000
+            }
+          ],
+          "bonuses": [],
+          "events": [
+            {
+              "leave": {
+                "id": "D",
+                "start": 20230504,
+                "days": 2,
+                "granted": 0
+              }
+            }
+          ],
+          "absences": [],
+          "used": [],
+          "account": null
+        }
+      }
+    ]
+  },
+  "secondary": {
+    "employer": "A",
+    "contract": "C2",
+    "benefits": {
+      "mode": "benefits",
+      "week": 5,
+      "hours": 40,
+      "basis": "day",
+      "confirmed": true,
+      "hired": 202301,
+      "salary": 10000000,
+      "indexSalary": 0,
+      "history": [
+        {
+          "month": 202301,
+          "gross": 10000000,
+          "excluded": 0,
+          "worked": 20,
+          "norm": 20,
+          "salary": 20000000
+        }
+      ],
+      "bonuses": [],
+      "events": [
+        {
+          "leave": {
+            "id": "L",
+            "start": 20230201,
+            "days": 14,
+            "granted": 0
+          }
+        }
+      ],
+      "absences": [],
+      "used": [],
+      "account": null,
+      "loadBP": 5000,
+      "leaveChange": {
+        "event": "L",
+        "fullSalary": 20000000,
+        "changes": [
+          {
+            "date": 20230205,
+            "fullSalary": 30000000,
+            "reason": "raise",
+            "document": "A-20230205"
+          }
+        ]
+      }
+    },
+    "book": {
+      "mode": "leaveBook",
+      "start": 20230101,
+      "asOf": 20230531,
+      "annual": 24,
+      "rounding": "nearest",
+      "evidence": "POL-1",
+      "absences": [],
+      "vacations": []
+    },
+    "recall": {
+      "date": 20230208,
+      "consent": "C",
+      "order": "O",
+      "decision": "carry",
+      "necessity": "N",
+      "age": 35,
+      "pregnancyCertificate": false,
+      "hazardous": false
+    },
+    "chain": [
+      {
+        "parent": "L",
+        "order": "O-B",
+        "benefits": {
+          "mode": "benefits",
+          "week": 5,
+          "hours": 40,
+          "basis": "day",
+          "confirmed": true,
+          "hired": 202301,
+          "salary": 15000000,
+          "indexSalary": 0,
+          "history": [
+            {
+              "month": 202301,
+              "gross": 10000000,
+              "excluded": 0,
+              "worked": 20,
+              "norm": 20,
+              "salary": 20000000
+            },
+            {
+              "month": 202302,
+              "gross": 10000000,
+              "excluded": 0,
+              "worked": 20,
+              "norm": 20,
+              "salary": 20000000
+            }
+          ],
+          "bonuses": [],
+          "events": [
+            {
+              "leave": {
+                "id": "B",
+                "start": 20230306,
+                "days": 5,
+                "granted": 0
+              }
+            }
+          ],
+          "absences": [],
+          "used": [],
+          "account": null,
+          "loadBP": 5000
+        },
+        "recall": {
+          "date": 20230309,
+          "consent": "C",
+          "order": "RB",
+          "decision": "carry",
+          "necessity": "N",
+          "age": 35,
+          "pregnancyCertificate": false,
+          "hazardous": false
+        }
+      },
+      {
+        "parent": "B",
+        "order": "O-C",
+        "benefits": {
+          "mode": "benefits",
+          "week": 5,
+          "hours": 40,
+          "basis": "day",
+          "confirmed": true,
+          "hired": 202301,
+          "salary": 15000000,
+          "indexSalary": 0,
+          "history": [
+            {
+              "month": 202301,
+              "gross": 10000000,
+              "excluded": 0,
+              "worked": 20,
+              "norm": 20,
+              "salary": 20000000
+            },
+            {
+              "month": 202302,
+              "gross": 10000000,
+              "excluded": 0,
+              "worked": 20,
+              "norm": 20,
+              "salary": 20000000
+            },
+            {
+              "month": 202303,
+              "gross": 10000000,
+              "excluded": 0,
+              "worked": 20,
+              "norm": 20,
+              "salary": 20000000
+            }
+          ],
+          "bonuses": [],
+          "events": [
+            {
+              "leave": {
+                "id": "C",
+                "start": 20230401,
+                "days": 3,
+                "granted": 0
+              }
+            },
+            {
+              "sick": {
+                "id": "S",
+                "start": 20230401,
+                "days": 2,
+                "certificate": "doc-S",
+                "injury": false,
+                "act": "",
+                "missed": []
+              }
+            }
+          ],
+          "absences": [],
+          "used": [],
+          "account": null,
+          "loadBP": 5000
+        },
+        "transfer": {
+          "kind": "sick",
+          "date": 20230401,
+          "order": "TC",
+          "request": "R"
+        }
+      },
+      {
+        "parent": "C",
+        "order": "O-D",
+        "benefits": {
+          "mode": "benefits",
+          "week": 5,
+          "hours": 40,
+          "basis": "day",
+          "confirmed": true,
+          "hired": 202301,
+          "salary": 15000000,
+          "indexSalary": 0,
+          "history": [
+            {
+              "month": 202301,
+              "gross": 10000000,
+              "excluded": 0,
+              "worked": 20,
+              "norm": 20,
+              "salary": 20000000
+            },
+            {
+              "month": 202302,
+              "gross": 10000000,
+              "excluded": 0,
+              "worked": 20,
+              "norm": 20,
+              "salary": 20000000
+            },
+            {
+              "month": 202303,
+              "gross": 10000000,
+              "excluded": 0,
+              "worked": 20,
+              "norm": 20,
+              "salary": 20000000
+            },
+            {
+              "month": 202304,
+              "gross": 10000000,
+              "excluded": 0,
+              "worked": 20,
+              "norm": 20,
+              "salary": 20000000
+            }
+          ],
+          "bonuses": [],
+          "events": [
+            {
+              "leave": {
+                "id": "D",
+                "start": 20230504,
+                "days": 2,
+                "granted": 0
+              }
+            }
+          ],
+          "absences": [],
+          "used": [],
+          "account": null,
+          "loadBP": 5000
+        }
+      }
+    ]
+  }
+}

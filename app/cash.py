@@ -106,6 +106,11 @@ def apply_recoveries(accounts, lots, events):
                 continue
             ref = claim["payment"]
             payment = next((e for e in events if e["id"] == ref), None)
+            # A later return requires a new reconciliation. It cannot justify
+            # retroactively reducing the confirmed balance at the order date.
+            require(not any(e["kind"] == "return" and e["reference"] == ref
+                            and e["date"] > claim["date"] for e in events),
+                    "leaveReturnTimingReview")
             require(ref in lots and ref not in used and payment["date"] <= claim["date"] and
                     lots[ref][0][0] == person and lots[ref][2] == claim["paidNet"] and
                     lots[ref][1]["amount"] == claim["paidNet"] - claim["returned"],

@@ -50,6 +50,42 @@ private def ExactPay.add (x y : ExactPay) : ExactPay :=
 
 private def ExactPay.money (x : ExactPay) := roundRatio x.n x.d
 
+-- One comparable full-time salary path for both leave and related sickness.
+private structure SalaryIndex where
+  reference : Nat
+  factor : ExactPay := ⟨1,1⟩
+
+private def SalaryIndex.apply (s : SalaryIndex) (x : LeaveAmendment) : SalaryIndex := Id.run do
+  let some value := x.fullSalary? | return s
+  if x.reason? == some "raise" then
+    if value > s.reference then return ⟨value, s.factor.scale value s.reference⟩
+    return s
+  if x.reason? == some "decrease" then return s
+  return {s with reference := value}
+
+-- Days and roster minutes already reflect the employee's schedule. Accumulate
+-- unrounded amounts in date order and round once per certificate and month.
+def LeaveChange.indexedPay (q : LeaveChange) (a : Average) (days : List (Nat × Nat))
+    (limit : Nat) (divisor := 1) : Nat × List Json := Id.run do
+  let mut remaining := limit
+  let mut total : ExactPay := {}
+  let mut details := []
+  let mut state : SalaryIndex := {reference := q.fullSalary}
+  let mut pending := q.changes
+  for (date,count) in days do
+    let units := min remaining count
+    if units == 0 then continue
+    let changes := pending.takeWhile (·.date ≤ date)
+    state := changes.foldl SalaryIndex.apply state
+    pending := pending.drop changes.length
+    let factor := state.factor
+    let prior := total.money
+    total := total.add (factor.scale (units * a.numerator) (divisor * a.denominator))
+    remaining := remaining - units
+    details := Json.mkObj [("date",toJson date),("units",toJson units),
+      ("index",toJson (factor.n,factor.d)),("beforeLimit",toJson (total.money-prior))] :: details
+  return (total.money,details.reverse)
+
 private def validateAmendments (q : LeaveChange) (start last loadBP : Nat) : Except String Unit := do
   if q.fullSalary == 0 || q.changes.isEmpty then throw "invalidLeaveChange"
   let mut prev := start - 1
@@ -98,11 +134,10 @@ def reviseLeave (q : LeaveChange) (a : Average) (basis : String) (start last wee
   let hours100 := roundRatio (yearMinutes * 100) (60 * yearDays)
   let mut rosterPay : ExactPay := {}
   let mut rounded : ExactPay := {}
-  let mut factor : ExactPay := ⟨1,1⟩
+  let mut state : SalaryIndex := {reference := q.fullSalary}
   let mut total : ExactPay := {}
   let mut initial : ExactPay := {}
   let mut effective : ExactPay := {}
-  let mut reference := q.fullSalary
   let mut salary := q.fullSalary
   let mut load := loadBP
   let mut minutes := 0
@@ -116,13 +151,10 @@ def reviseLeave (q : LeaveChange) (a : Average) (basis : String) (start last wee
       if first/100 != line.month then continue
       let change := q.changes.find? (·.date == first)
       if let some x := change then
-        if let some value := x.fullSalary? then
-          if x.reason? == some "raise" then
-            if value > reference then factor := factor.scale value reference
-            reference := max reference value
-          else if x.reason? != some "decrease" then reference := value
-          salary := value
+        state := state.apply x
+        salary := x.fullSalary?.getD salary
         load := x.loadBP?.getD load
+      let factor := state.factor
       -- Changes during an interruption still affect subsequent paid dates.
       let dates := (kept?.getD span).filter fun d => first ≤ d && d < next
       if dates.isEmpty then continue
