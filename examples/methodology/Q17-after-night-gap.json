@@ -1,0 +1,139 @@
+{
+  "mode": "close",
+  "period": {
+    "mode": "period",
+    "first": 20260607,
+    "last": 20260611,
+    "termination": 0,
+    "week": 5,
+    "hours": 40,
+    "schedule": "standard",
+    "offDays": [],
+    "confirmed": true,
+    "close": true,
+    "priorOvertime": 0,
+    "birthYear": 1990,
+    "profile": "ordinary-resident",
+    "opening": {
+      "taxable": 0,
+      "tax": 0,
+      "basic": 0,
+      "unused": 0
+    },
+    "disputes": [],
+    "months": [
+      {
+        "month": 202606,
+        "version": "kz-2026-v2",
+        "salary": 35200000,
+        "deduction": "no",
+        "adjustment": 0,
+        "relief": 345,
+        "reliefDays": [
+          [
+            20260609,
+            345
+          ]
+        ]
+      }
+    ],
+    "shifts": [
+      {
+        "date": 20260607,
+        "start": 1320,
+        "stop": 1890,
+        "breaks": [
+          [
+            1425,
+            1455
+          ]
+        ]
+      }
+    ],
+    "periodEnds": [
+      20260607
+    ]
+  },
+  "benefits": {
+    "mode": "benefits",
+    "week": 5,
+    "hours": 40,
+    "basis": "summed",
+    "confirmed": true,
+    "hired": 202605,
+    "salary": 22000000,
+    "indexSalary": 0,
+    "history": [
+      {
+        "month": 202605,
+        "gross": 32000000,
+        "excluded": 0,
+        "worked": 9600,
+        "norm": 9600,
+        "salary": 20000000
+      }
+    ],
+    "bonuses": [],
+    "events": [
+      {
+        "sick": {
+          "id": "S",
+          "start": 20260609,
+          "days": 2,
+          "certificate": "doc-S",
+          "injury": false,
+          "act": "",
+          "missed": [
+            [
+              20260609,
+              345
+            ],
+            [
+              20260610,
+              0
+            ]
+          ]
+        }
+      }
+    ],
+    "absences": [],
+    "used": [],
+    "account": null
+  },
+  "advances": [],
+  "afterNight": {
+    "visits": [
+      {
+        "id": "S",
+        "certificate": "doc-S",
+        "shiftDate": 20260607,
+        "date": 20260608,
+        "minute": 540
+      }
+    ],
+    "plan": [
+      {
+        "date": 20260607,
+        "start": 1320,
+        "stop": 1890,
+        "breaks": [
+          [
+            1425,
+            1455
+          ]
+        ]
+      },
+      {
+        "date": 20260608,
+        "start": 1320,
+        "stop": 1800,
+        "breaks": [
+          [
+            1425,
+            1455
+          ]
+        ]
+      }
+    ]
+  }
+}

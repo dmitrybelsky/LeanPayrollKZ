@@ -133,6 +133,26 @@ def exit_section(result):
 
 def boundary_section(result):
     rows = []
+    for v in result.get("afterNight", []):
+        rows.append(f"<h2>После ночной смены · {html.escape(v['id'])}</h2>"
+                    f"<p>Смена завершена {date_text(v['date'])} в {duration(v['finish'])}. "
+                    f"Обращение в {duration(v['minute'])}. "
+                    f"После полуночи отработано {v['worked']} мин.</p>"
+                    f"<p>Освобождение по листу {date_text(v['start'])}, "
+                    f"по п. {v['rule']} ожидается {date_text(v['expected'])}. "
+                    f"Пропущено по графику в пределах листа {v['missed']} мин до ограничений.</p>")
+        if v["rule"] == 18:
+            rows.append("<p><strong>Госпитализация в день окончания смены. "
+                        "Сверьте часы работы и дату поступления в стационар.</strong></p>")
+        if v["start"] != v["expected"]:
+            rows.append("<p><strong>Сверьте дату освобождения и основание выдачи листа. "
+                        "Дата сохранена. Окончательный расчёт приостановлен.</strong></p>")
+        if v["afterRelease"]:
+            rows.append(f"<p><strong>За пределами листа остаётся {v['afterRelease']} мин "
+                        "утренней части смены. Сверьте выход на работу или продолжение листа.</strong></p>")
+        if v["uncovered"]:
+            rows.append(f"<p><strong>До начала освобождения пропущено {v['uncovered']} мин. "
+                        "Для этих минут требуется отдельное основание. Пособие за них не начислено.</strong></p>")
     for shift in result.get("boundaryShifts", []):
         reason = ["граница учётных периодов" if shift["periodEnd"] else "один учётный период"]
         if shift["amendment"]:

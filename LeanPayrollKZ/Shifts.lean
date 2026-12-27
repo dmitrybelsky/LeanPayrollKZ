@@ -285,7 +285,12 @@ private def sevenWorkedDates (pieces : List Piece) : Bool := Id.run do
       previous := some day
   return false
 
-def checkRotation (p : Period) (r : Rotation) (pieces : List Piece) :
+-- A partial absence can only follow a verified completed shift. Its end
+-- is also a boundary in the original plan, so a piece cannot straddle it.
+def Rotation.absent (r : Rotation) (cuts : List (Nat × Nat)) (x : Piece) : Bool :=
+  r.absences.contains x.date && x.stop > (cuts.lookup x.date).getD 0
+
+def checkRotation (p : Period) (r : Rotation) (pieces : List Piece) (cuts : List (Nat × Nat)) :
     Except String (Json × List String × List Piece) := do
   let mut flags ← blockChecks p r
   if r.plan.isEmpty then throw "missingRotationPlan"
@@ -314,13 +319,16 @@ def checkRotation (p : Period) (r : Rotation) (pieces : List Piece) :
     previous := b
   if r.absences.eraseDups != r.absences ||
       r.absences.any (fun d => !validDate d || d < p.first || d > p.untilDate) ||
-      pieces.any (fun x => r.absences.contains x.date) then throw "invalidRotationAbsence"
-  let missed := plan.filter fun x => r.absences.contains x.date
+      pieces.any (r.absent cuts) then throw "invalidRotationAbsence"
+  let missed := plan.filter (r.absent cuts)
   for m in p.months do
     if (totals (missed.filter (fun x => x.date/100 == m.month))).actual != m.relief then
       throw "rotationReliefMismatch"
+    if let some days := m.reliefDays? then
+      for (d,n) in days do
+        if (totals (missed.filter (·.date == d))).actual != n then throw "rotationReliefMismatch"
   let coordinates := fun (x : Piece) => (x.date,x.start,x.stop)
-  let expected := plan.filter (fun x => !r.absences.contains x.date)
+  let expected := plan.filter (fun x => !r.absent cuts x)
   if expected.map coordinates != pieces.map coordinates then
     flags := "rotationDeviation" :: flags
   let planned := (totals plan).actual

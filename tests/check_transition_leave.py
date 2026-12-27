@@ -107,6 +107,45 @@ def check_sickness():
     return count
 
 
+def check_after_night():
+    from test_after_night import night_case
+
+    def parts(start, stop, pause):
+        minutes = [x for x in range(start, stop) if not pause <= x < pause + 30]
+        return sum(x < 1440 for x in minutes), sum(x >= 1440 for x in minutes)
+
+    count = 0
+    for end, first_break, start, pause, same_day in product(
+        (1740, 1800, 1890, 1920),
+        (1410, 1425, 1440),
+        (1260, 1320, 1380),
+        (1410, 1430, 1440, 1560),
+        (False, True),
+    ):
+        q = night_case()
+        before, worked = parts(1320, end, first_break)
+        left, right = parts(start, 1800, pause)
+        completed = shift(20260607, 1320, end, [[first_break, first_break + 30]])
+        following = shift(20260608, start, 1800, [[pause, pause + 30]])
+        q["period"]["shifts"] = [completed]
+        q["afterNight"]["plan"] = [completed, following]
+        days = [[20260609, right]]
+        if same_day:
+            days.insert(0, [20260608, left])
+        q["period"]["months"][0].update(relief=sum(z for _, z in days), reliefDays=days)
+        q["benefits"]["events"] = [sick(days[0][0], len(days), missed=days)]
+        r = compute(q)
+        check = r["time"]["afterNight"][0]
+        assert check["worked"] == worked and check["uncovered"] == (
+            0 if same_day else left
+        )
+        expected = rounded(Fraction(200000 * (right + (left if same_day else 0)), 60))
+        assert r["settlements"] == [] and r["previews"][0]["benefits"] == expected
+        assert r["previews"][0]["slip"]["worked_minutes"] == before + worked
+        count += 1
+    return count
+
+
 if __name__ == "__main__":
     total, split = check_night()
     print(
@@ -115,5 +154,7 @@ if __name__ == "__main__":
         split,
         "separate closes,",
         check_sickness(),
-        "interrupted leave cases",
+        "interrupted leave cases,",
+        check_after_night(),
+        "certificates after night shifts",
     )

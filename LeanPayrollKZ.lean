@@ -155,7 +155,7 @@ def transitionFor (p : Period) (first last : Nat) (t : Totals) (norm : Nat) (aft
 private def postedMinutes (postings : List (Nat × Nat)) (month : Nat) :=
   ((postings.filter (·.1 == month)).map Prod.snd).sum
 
-def calculatePeriod (p : Period) : Except String PeriodResult := do
+private def calculateWithCuts (p : Period) (cuts : List (Nat × Nat)) : Except String PeriodResult := do
   let dates ← p.dates
   let (pieces, shortRest) ← splitShifts p
   let norms ← p.months.mapM (balance p dates)
@@ -168,7 +168,7 @@ def calculatePeriod (p : Period) : Except String PeriodResult := do
   let (rotation?, rotationFlags, plan) ← match p.rotation? with
     | none => pure (none,[],[])
     | some r => do
-      let (summary,flags,plan) ← checkRotation p r pieces
+      let (summary,flags,plan) ← checkRotation p r pieces cuts
       pure (some summary,flags,plan)
   let mut windows : List AccountingWindow := []
   let mut postings : List (Nat × Nat) := []
@@ -193,7 +193,7 @@ def calculatePeriod (p : Period) : Except String PeriodResult := do
     let planned? := p.rotation?.map fun _ =>
       (totals (plan.filter (fun x => first ≤ x.date && x.date ≤ last))).actual
     if let some r := p.rotation? then
-      let missed := plan.filter (fun x => first ≤ x.date && x.date ≤ last && r.absences.contains x.date)
+      let missed := plan.filter (fun x => first ≤ x.date && x.date ≤ last && r.absent cuts x)
       if (totals missed).actual != relief then throw "rotationReliefMismatch"
       if planned?.getD 0 > norm + relief && (!final || p.termination == 0) then
         warnings := "rotationPlanExcess" :: warnings
@@ -288,7 +288,92 @@ end Payroll
 namespace Payroll
 open Lean
 
+def calculatePeriod (p : Period) : Except String PeriodResult := calculateWithCuts p []
+
+structure NightVisit where
+  kind? : Option String := none
+  id : String
+  certificate : String
+  shiftDate : Nat
+  date : Nat
+  minute : Nat
+  deriving FromJson, ToJson
+
+structure AfterNight where
+  visits : List NightVisit
+  plan? : Option (List Shift) := none
+  deriving FromJson, ToJson
+
+structure NightCheck extends NightVisit where
+  finish : Nat
+  expected : Nat
+  rule : Nat
+  start : Nat
+  worked : Nat
+  missed : Nat
+  uncovered : Nat
+  afterRelease : Nat
+  deriving ToJson
+
+-- Extra work elsewhere cannot compensate for an uncovered part of a shift.
+private def notWorked (plan actual : List Piece) : Nat :=
+  (plan.map fun x =>
+    let covered := (actual.filter (·.date == x.date)).map fun y =>
+      min x.stop y.stop - max x.start y.start
+    x.stop - x.start - covered.sum).sum
+
+-- Rule 17 concerns the release date, not the date the document was issued.
+-- The actual shift must be complete. The medical certificate stays unchanged.
+private def nightChecks (p : Period) (b : Benefits) (pieces : List Piece)
+    (input : Option AfterNight) : Except String (List NightCheck) := do
+  let some info := input | return []
+  if info.visits.isEmpty || !distinctKeys (info.visits.map (·.id)) then
+    throw "invalidNightVisit"
+  let plan ← match p.rotation?, info.plan? with
+    | some r, none => pure r.plan
+    | none, some shifts => pure shifts
+    | _, _ => throw "invalidNightPlan"
+  let (roster, _) ← splitShifts {p with shifts := plan, termination := 0}
+  let mut rows := []
+  for v in info.visits do
+    let some (.sick _ start count cert _ _ missed) := b.events.find? (·.key == v.id)
+      | throw "invalidNightVisit"
+    let some s := p.shifts.find? (fun x => x.date == v.shiftDate && x.stop > 1440)
+      | throw "invalidNightVisit"
+    let finish := s.stop - 1440
+    if v.certificate != cert || allDates[ordinal s.date + 1]? != some v.date ||
+        v.minute ≤ finish || v.minute ≥ 1440 ||
+        (p.shifts ++ plan).any (fun x => x.date == v.date && x.start ≤ v.minute) then
+      throw "invalidNightVisit"
+    let (rule,expected) ← match v.kind?.getD "outpatient" with
+      | "outpatient" => do
+        let some next := allDates[ordinal v.date + 1]? | throw "invalidNightVisit"
+        pure (17,next)
+      | "hospital" => pure (18,v.date)
+      | _ => throw "invalidNightVisit"
+    if start != expected && start != v.date then throw "nightCertificateReview"
+    if !plan.any (fun x => toJson x == toJson s) then throw "invalidNightPlan"
+    let tail := totals (pieces.filter (fun x => x.date == v.date && x.stop ≤ finish))
+    for (date, minutes) in missed do
+      let completed := if date == v.date then tail.actual else 0
+      if (totals (roster.filter (·.date == date))).actual != minutes + completed then
+        throw "nightRosterMismatch"
+    let evening := roster.filter fun x => x.date == v.date && x.start ≥ finish && x.date < start
+    let uncovered := notWorked evening pieces
+    let ds ← calendarSpan start count
+    let last := ds.getLast?.getD start
+    let mut afterRelease := 0
+    if let some night := plan.find? (fun x => x.date == last && x.stop > 1440) then
+      let some next := allDates[ordinal last + 1]? | throw "invalidNightPlan"
+      if next ≤ p.untilDate then
+        let morning := roster.filter fun x => x.date == next && x.stop ≤ night.stop - 1440
+        afterRelease := notWorked morning pieces
+    rows := {toNightVisit := v, finish, expected, rule, start, uncovered, afterRelease, worked := tail.actual,
+             missed := (missed.map Prod.snd).sum} :: rows
+  return rows.reverse
+
 structure Close where
+  afterNight? : Option AfterNight := none
   mode : String
   period : Period
   benefits : Benefits
@@ -342,7 +427,12 @@ def closeBenefits (c : Close) : Except String Json := do
     | .termination _ date .. => some date
     | _ => none
   if stops != (if p.termination == 0 then [] else [p.termination]) then throw "terminationMismatch"
-  let time ← calculatePeriod p
+  let checks ← if c.afterNight?.isNone then pure [] else do
+    let _ ← p.dates
+    let (pieces, _) ← splitShifts p
+    nightChecks p b pieces c.afterNight?
+  let cuts := (checks.filter (fun v => v.start == v.date)).map fun v => (v.date,v.finish)
+  let time ← calculateWithCuts p cuts
   let events ← eventResults b
   if let some rotation := p.rotation? then
     let (plan, _) ← splitShifts {p with shifts := rotation.plan, termination := 0}
@@ -355,7 +445,8 @@ def closeBenefits (c : Close) : Except String Json := do
           pure (roster.getD (span.map fun d => (d,(totals (plan.filter (·.date == d))).actual)))
         | _ => pure []
       for (d,n) in days do
-        if d ≤ p.untilDate && ((totals (plan.filter (·.date == d))).actual != n ||
+        let done := (checks.find? (fun v => v.id == event.key && v.date == d)).map (·.worked)
+        if d ≤ p.untilDate && ((totals (plan.filter (·.date == d))).actual != n + done.getD 0 ||
             (n > 0 && !rotation.absences.contains d)) then throw "rotationEventMismatch"
   if b.splitAtTermination? == some true then throw "postTerminationReview"
   if !time.closed then throw "openPeriod"
@@ -363,7 +454,9 @@ def closeBenefits (c : Close) : Except String Json := do
   for e in events do
     if e.start < p.first || e.last > p.untilDate then throw "eventOutsidePeriod"
     if e.kind == "leave" || e.kind == "sick" || e.kind == "injury" then
-      if time.pieces.any (fun x => e.start ≤ x.date && x.date ≤ e.last) then
+      let check := checks.find? (·.id == e.id)
+      if time.pieces.any (fun x => e.start ≤ x.date && x.date ≤ e.last &&
+          !check.any (fun v => x.date == v.date && x.stop ≤ v.finish)) then
         throw "workedDuringAbsence"
   if time.pieces.any (fun x => b.absences.contains x.date) then throw "workedDuringAbsence"
   if !distinctKeys (c.advances.map Prod.fst) ||
@@ -378,15 +471,20 @@ def closeBenefits (c : Close) : Except String Json := do
     {item with slip := {item.slip with scheduled_minutes := m.norm, worked_minutes := m.actual}}
   let times := time.months.map fun m =>
     ((monthEvidence p time m).setObjVal! "gross" (toJson m.slip.gross)).setObjVal! "minutes" (toJson m.actual)
-  let summary : TimeSummary := ⟨time.closed, time.overtime, time.warnings ++ b.reviewFlags, time.approval?, time.transition?, times,
+  let flags := if checks.any (fun v => v.start != v.expected) then ["nightCertificateReview"] else []
+  let flags := if checks.any (·.rule == 18) then "nightHospitalReview" :: flags else flags
+  let flags := if checks.any (·.uncovered > 0) then "nightGapReview" :: flags else flags
+  let flags := if checks.any (·.afterRelease > 0) then "nightReturnReview" :: flags else flags
+  let summary : TimeSummary := ⟨time.closed, time.overtime, flags ++ time.warnings ++ b.reviewFlags, time.approval?, time.transition?, times,
     time.windows?, time.boundaryShifts?⟩
   let detail := match time.exitAudit? with
     | none => toJson summary
     | some audit => (toJson summary).setObjVal! "exitAudit" audit
+  let detail := if checks.isEmpty then detail else detail.setObjVal! "afterNight" (toJson checks)
   let result := Json.mkObj [("time",detail), ("events",toJson events)]
-  if p.rotation?.isSome && time.warnings.any (fun w => w.startsWith "rotation" ||
+  if !flags.isEmpty || (p.rotation?.isSome && time.warnings.any (fun w => w.startsWith "rotation" ||
       ["planRestReview","shortRest","weeklyRestReview","seaConsentReview","emergencyReview",
-        "replacementRestReview"].contains w) then
+        "replacementRestReview"].contains w)) then
     return (result.setObjVal! "settlements" (.arr #[])).setObjVal! "previews" (toJson final)
   return withPayments result summary.warnings (toJson final)
 
