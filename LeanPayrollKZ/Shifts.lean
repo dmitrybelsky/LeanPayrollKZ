@@ -59,7 +59,14 @@ structure Rotation where
   absences : List Nat
   deriving FromJson, ToJson
 
+-- Contractual working time, before absences. It is independent of attended shifts.
+structure IndividualNorm where
+  document : String
+  days : List (Nat × Nat)
+  deriving FromJson, ToJson
+
 structure Period where
+  individualNorm? : Option IndividualNorm := none
   mode : String
   first : Nat
   last : Nat
@@ -107,6 +114,12 @@ def Period.dates (p : Period) : Except String (List Nat) := do
     throw "invalidSchedule"
   let dates := allDates.filter fun d => p.first ≤ d && d ≤ p.untilDate
   if (dates.map (· / 100)).eraseDups != p.months.map (·.month) then throw "monthMismatch"
+  if let some plan := p.individualNorm? then
+    let supplied := plan.days.map Prod.fst
+    let full := allDates.filter fun d => p.first ≤ d && d ≤ p.last
+    if plan.document.trim.isEmpty || plan.document.trim != plan.document ||
+        (supplied != dates && supplied != full) ||
+        plan.days.any (fun x => x.2 > dayNorm x.1 p.week p.hours) then throw "invalidIndividualNorm"
   return dates
 
 def splitShifts (p : Period) : Except String (List Piece × Bool) := do
@@ -220,9 +233,13 @@ def checkRotation (p : Period) (r : Rotation) (pieces : List Piece) (norm : Nat)
     Except String (Json × List String) := do
   let mut flags ← blockChecks p r
   if r.plan.isEmpty then throw "missingRotationPlan"
-  let (plan, short) ← splitShifts {p with shifts := r.plan}
-  let all := p.shifts ++ r.plan
-  for s in all do
+  -- Validate the original rota, then cut by civil day, including an overnight shift.
+  let (whole, _) ← splitShifts {p with shifts := r.plan, termination := 0}
+  let plan := whole.filter (·.date ≤ p.untilDate)
+  let active := r.plan.filter (·.date ≤ p.untilDate)
+  let (_, short) ← splitShifts {p with shifts := active, termination := 0}
+  let all := p.shifts ++ active
+  for s in p.shifts ++ r.plan do
     let endDay := ordinal s.date + (s.stop-1)/1440
     if !r.blocks.any (fun b => b.first ≤ s.date && endDay ≤ ordinal b.last) then
       throw "outsideRotation"
@@ -256,6 +273,8 @@ def checkRotation (p : Period) (r : Rotation) (pieces : List Piece) (norm : Nat)
   if plan.any (fun x => p.offDays.contains x.date) then flags := "rotationOffPlan" :: flags
   let body := Json.mkObj [("document",toJson r.document), ("planned",toJson planned),
       ("missed",toJson relief), ("travel",toJson (r.travel.map (fun j => j.stop - j.start)).sum)]
+  let body := if p.termination == 0 then body else
+    body.setObjVal! "outsidePlan" (toJson ((totals whole).actual-planned))
   return (body,flags)
 
 end Payroll

@@ -117,6 +117,20 @@ td{{border-radius:4px;background:#eef4f6;padding:3px}}small{{display:block;font-
     return "".join(parts) + "</main></html>"
 
 
+def exit_section(result):
+    a = result.get("exitAudit")
+    if not a:
+        return ""
+    note = "Согласование требуется" if a["requiresApproval"] else "Основание закрытия учтено"
+    doc = html.escape(a["document"] or "баланс недели")
+    plan = (f'<p>План вахты {a["planned"]} мин. Вне периода {a["outsidePlan"]} мин.</p>'
+            if "planned" in a else "")
+    return (f'<h2>Закрытие по {date_text(a["through"])} включительно</h2>'
+            f'<p>По календарю {a["calendar"]} мин. Индивидуальная норма {a["individual"]} мин ({doc}). '
+            f'Исключено {a["relief"]} мин. Осталось {a["norm"]} мин. Явка {a["actual"]} мин.</p>'
+            f'{plan}<p>Сверхурочные {a["overtime"]} мин. Доплата {amount(a["premium"])} ₸. {note}.</p>')
+
+
 def transition_section(result):
     t = result.get("transition")
     if not t:
@@ -150,7 +164,7 @@ def period_page(result, data):
         r = result["rotation"]
         intro += (f"<p>Вахта · график {html.escape(r['document'])} · план {duration(r['planned'])}"
                   f" · пропущено {duration(r['missed'])} · путь отдельно {duration(r['travel'])}.</p>")
-    intro += transition_section(result)
+    intro += exit_section(result) + transition_section(result)
     if warnings:
         intro += f"<p><strong>Требуется проверка · {html.escape(warnings)}</strong></p>"
     if not result["closed"] or warnings:
@@ -332,7 +346,7 @@ td:first-child,th:first-child{text-align:left}strong{color:#126354}
     if "time" in result:
         data = data["benefits"]
         summary = result["time"]
-        rows.append(transition_section(summary))
+        rows.append(exit_section(summary) + transition_section(summary))
         rows.append(f"<p>Сверхурочные за период · {summary['overtime']} мин</p>")
         if summary["warnings"]:
             rows.append("<strong>Требуется проверка · " +
@@ -365,9 +379,25 @@ td:first-child,th:first-child{text-align:left}strong{color:#126354}
             rows.append("<p><strong>Дни после прекращения договора требуют отдельного решения. "
                         "Они не включены в предварительную сумму.</strong> " +
                         ", ".join(map(date_text, e["pendingDates"])) + "</p>")
+        if h := e.get("hourBasis"):
+            rows.append(f'<p>Баланс за год · {amount(h["annualMinutes"] * 100 // 60)} ч / {h["annualDays"]} дн. '
+                        f'За {h["days"]} дн. примерно {amount(100*h["balanceMinutes"])} мин. '
+                        f'По балансу {amount(h["balanceAmount"])} ₸.</p>')
+            if "weekMinutes" in h:
+                rows.append(f'<p>По рабочим дням недели ({h["week"]} дн.) · {amount(100*h["weekMinutes"])} мин, '
+                            f'{amount(h["weekAmount"])} ₸.</p>')
+        for x in e.get("sickBasis", []):
+            ceiling = "без денежного лимита" if x["limit"] is None else f'предел {amount(x["limit"])} ₸'
+            rows.append(f'<p>{x["month"]} · Пропущено по графику {x["rosterMinutes"]} мин. '
+                        f'Учтено {x["minutes"]} мин, {ceiling}. Для сравнения по рабочей неделе '
+                        f'{x["weekMinutes"]} мин, {amount(x["weekAmount"])} ₸.</p>')
+            if x["month"] >= 202401 and x["windowDelta"]:
+                rows.append(f'<p>Проверьте период ограничения часов. Если ограничить пропущенные часы '
+                            f'нормой за дни болезни, пособие составит {amount(x["eventCapAmount"])} ₸. '
+                            f'Разница с месячным расчётом {amount(x["windowDelta"])} ₸.</p>')
         if e.get("comparison"):
             c = e["comparison"]
-            method = "по графику" if c["method"] == "roster" else "по годовому балансу"
+            method = {"roster":"по графику", "week":"по рабочим дням недели", "balance":"по годовому балансу"}[c["method"]]
             rows.append(f"<p>График за 2023 год · {c['minutes']} мин, {amount(c['roster'])} ₸. "
                         f"Годовой баланс · {amount(c['balance'])} ₸. "
                         f"График минус баланс · {amount(c['difference'])} ₸.</p>"
@@ -660,6 +690,10 @@ def main():
     slip = json.loads(result.stdout)
     if "error" in slip:
         sys.exit(json.dumps(slip, ensure_ascii=False))
+    if data.get("mode") == "deductions":
+        from deduction_evidence import deduction_page
+        print(deduction_page(slip, data))
+        return
     if data.get("mode") == "career":
         print(career_page(slip, amount, date_text))
         return

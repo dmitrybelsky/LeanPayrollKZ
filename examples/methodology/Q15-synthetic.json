@@ -1,0 +1,70 @@
+{
+  "payslip": {
+    "video": "vVX6H23zkqo",
+    "period": 202504,
+    "row": 5,
+    "person": "P5",
+    "document": "L",
+    "gross": 28800000,
+    "opv": 2880000,
+    "vosms": 576000,
+    "basic": 5504800,
+    "familyUsed": 9043600,
+    "ipn": 1079560
+  },
+  "application": {
+    "video": "vVX6H23zkqo",
+    "period": 202504,
+    "row": 5,
+    "person": "P5",
+    "document": "A",
+    "family": "sole",
+    "first": 202501,
+    "standard": true,
+    "minorChildrenJan1": 4,
+    "certificates": "birth",
+    "otherParent": "noClaim",
+    "onlyAgent": true
+  },
+  "register": {
+    "video": "vVX6H23zkqo",
+    "period": 202504,
+    "row": 5,
+    "person": "P5",
+    "document": "R",
+    "months": [
+      {
+        "month": 202501,
+        "gross": 28800000,
+        "basic": 5504800,
+        "familyUsed": 9043600,
+        "carry": 0,
+        "ipn": 1079560
+      },
+      {
+        "month": 202502,
+        "gross": 28800000,
+        "basic": 5504800,
+        "familyUsed": 9043600,
+        "carry": 0,
+        "ipn": 1079560
+      },
+      {
+        "month": 202503,
+        "gross": 28800000,
+        "basic": 5504800,
+        "familyUsed": 9043600,
+        "carry": 0,
+        "ipn": 1079560
+      },
+      {
+        "month": 202504,
+        "gross": 28800000,
+        "basic": 5504800,
+        "familyUsed": 9043600,
+        "carry": 0,
+        "ipn": 1079560
+      }
+    ]
+  }
+}

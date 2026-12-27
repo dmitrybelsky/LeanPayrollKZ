@@ -44,6 +44,7 @@ theorem transition_order (actual norm pre post : Nat) :
   omega
 
 structure PeriodResult extends Totals where
+  exitAudit? : Option Json := none
   norm : Nat
   closed : Bool
   overtime : Option Nat
@@ -66,7 +67,9 @@ theorem weight_decomposition (a n s x : Nat) (h1 : x ≤ n) (h2 : x ≤ s)
 
 def balance (p : Period) (dates : List Nat) (terms : MonthTerms) : Except String Nat := do
   let days := dates.filter (fun d => d/100 == terms.month)
-  let norm := (days.map (fun d => dayNorm d p.week p.hours)).sum
+  let norm := match p.individualNorm? with
+    | none => (days.map (fun d => dayNorm d p.week p.hours)).sum
+    | some plan => ((plan.days.filter (fun x => x.1 ≤ p.untilDate && x.1/100 == terms.month)).map Prod.snd).sum
   if terms.relief > norm then throw "invalidRelief"
   return norm - terms.relief
 
@@ -154,7 +157,25 @@ def calculatePeriod (p : Period) : Except String PeriodResult := do
     let (summary,flags) ← checkRotation p r pieces norms.sum
     rotation? := some summary
     warnings := flags ++ warnings
-  return { toTotals := t, norm := norms.sum, rotation?, closed,
+  let exitAudit? := if p.termination == 0 then none else
+    let relief := (p.months.map (·.relief)).sum
+    some (Json.mkObj [("first",toJson p.first), ("through",toJson p.untilDate),
+      ("plannedEnd",toJson p.last), ("early",toJson early),
+      ("requiresApproval",toJson (early && approval?.isNone)),
+      ("calendar",toJson (dates.map (fun d => dayNorm d p.week p.hours)).sum),
+      ("individual",toJson (norms.sum+relief)), ("relief",toJson relief),
+      ("document",toJson (p.individualNorm?.map (·.document))),
+      ("outsideNorm",toJson (p.individualNorm?.map (fun n =>
+        ((n.days.filter (fun x => x.1 > p.untilDate)).map Prod.snd).sum))),
+      ("norm",toJson norms.sum), ("actual",toJson t.actual),
+      ("excluded",toJson excluded), ("overtime",toJson extra),
+      ("premium",toJson (months.map (·.overtimePremium)).sum)])
+  let exitAudit? := exitAudit?.map fun audit =>
+    match rotation? with
+    | none => audit
+    | some r => (audit.setObjVal! "planned" (r.getObjValD "planned")).setObjVal!
+        "outsidePlan" (r.getObjValD "outsidePlan")
+  return { toTotals := t, norm := norms.sum, rotation?, closed, exitAudit?,
            overtime := if closed then some extra else none,
            warnings, approval?, transition?, months := months.reverse, pieces }
 
@@ -204,6 +225,19 @@ def closeBenefits (c : Close) : Except String Json := do
   if stops != (if p.termination == 0 then [] else [p.termination]) then throw "terminationMismatch"
   let time ← calculatePeriod p
   let events ← eventResults b
+  if let some rotation := p.rotation? then
+    let (plan, _) ← splitShifts {p with shifts := rotation.plan, termination := 0}
+    for event in b.events do
+      let days ← match event with
+        | .sick _ _ _ _ _ _ missed => pure missed
+        | .leave id start count _ => do
+          let span ← leaveSpan start count
+          let roster := (b.policyFor id).bind (fun policy => policy.rosters.lookup id)
+          pure (roster.getD (span.map fun d => (d,(totals (plan.filter (·.date == d))).actual)))
+        | _ => pure []
+      for (d,n) in days do
+        if d ≤ p.untilDate && ((totals (plan.filter (·.date == d))).actual != n ||
+            (n > 0 && !rotation.absences.contains d)) then throw "rotationEventMismatch"
   if b.splitAtTermination? == some true then throw "postTerminationReview"
   if !time.closed then throw "openPeriod"
   if time.warnings.contains "overtimeTransitionReview" then throw "overtimeTransitionReview"
@@ -226,7 +260,14 @@ def closeBenefits (c : Close) : Except String Json := do
   let times := time.months.map fun m =>
     ((monthEvidence p time m).setObjVal! "gross" (toJson m.slip.gross)).setObjVal! "minutes" (toJson m.actual)
   let summary : TimeSummary := ⟨time.closed, time.overtime, time.warnings ++ b.reviewFlags, time.approval?, time.transition?, times⟩
-  let result := Json.mkObj [("time",toJson summary), ("events",toJson events)]
+  let detail := match time.exitAudit? with
+    | none => toJson summary
+    | some audit => (toJson summary).setObjVal! "exitAudit" audit
+  let result := Json.mkObj [("time",detail), ("events",toJson events)]
+  if p.rotation?.isSome && time.warnings.any (fun w => w.startsWith "rotation" ||
+      ["planRestReview","shortRest","weeklyRestReview","seaConsentReview","emergencyReview",
+        "replacementRestReview"].contains w) then
+    return (result.setObjVal! "settlements" (.arr #[])).setObjVal! "previews" (toJson final)
   return withPayments result summary.warnings (toJson final)
 
 end Payroll

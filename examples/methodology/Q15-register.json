@@ -1,0 +1,29 @@
+{
+  "mode": "deductions",
+  "months": [
+    {
+      "month": 202501,
+      "gross": 28800000,
+      "basic": true,
+      "family": "sole"
+    },
+    {
+      "month": 202502,
+      "gross": 28800000,
+      "basic": true,
+      "family": "sole"
+    },
+    {
+      "month": 202503,
+      "gross": 28800000,
+      "basic": true,
+      "family": "sole"
+    },
+    {
+      "month": 202504,
+      "gross": 28800000,
+      "basic": true,
+      "family": "sole"
+    }
+  ]
+}

@@ -9,6 +9,7 @@ import sys
 
 from cash import require
 from fno import kzt
+from deduction_evidence import check_evidence, observation_page
 from replay import decode, invoke
 
 SOURCES = {
@@ -23,7 +24,7 @@ def money(x):
     return x
 
 
-def slip(month, gross, basic, regime, *, sole=False):
+def slip(month, gross, basic, regime, *, sole=False, split=False):
     # Conditional calculation only: ordinary profile, no opening credits.
     require(type(basic) is bool, "invalidScenario")
     m = dict(
@@ -34,8 +35,8 @@ def slip(month, gross, basic, regime, *, sole=False):
         basic=basic,
         employmentChange=False,
     )
-    if sole:
-        m.update(family="sole", evidence="archival-payslip")
+    if sole or split:
+        m.update(family="sole" if sole else "split", evidence="conditional-profile")
     result = invoke(
         dict(
             mode="taxes",
@@ -211,6 +212,31 @@ def april_form(facts, obs, bank, contributions):
     )
 
 
+def row_five(calc, hourly, actual):
+    scenarios = dict(
+        standard=calc["ipn"],
+        sole2025Original=hourly["with23Tiyn"],
+        sole2025Amended=hourly["with23_5Tiyn"],
+        split2025Original=(max(0, calc["taxable"] - 12 * 393200) + 5) // 10,
+        split2025Amended=slip(202504, calc["gross"], True, "company", split=True)[
+            "ipn"
+        ],
+    )
+    # A tax rounded to t tiyn is compatible with taxable bases [10t-5,10t+4].
+    base = calc["taxable"]
+    low = max(0, base - (10 * actual + 4))
+    high = min(base, base - (10 * actual - 5))
+    return dict(
+        taxDelta=actual - calc["ipn"],
+        compatibleReduction=[low, high] if low <= high else None,
+        compatibleScenarios=[
+            key for key, value in scenarios.items() if value == actual
+        ],
+        amendedDelta=scenarios["sole2025Amended"] - actual,
+        scenarios=scenarios,
+    )
+
+
 def payroll(facts, obs, compare):
     require(set(facts["rows"]) == set(obs["rows"]) == set("2345"), "wrongPayrollRows")
     postings = facts["postingGross"]
@@ -240,6 +266,10 @@ def payroll(facts, obs, compare):
                 with23Tiyn=(max(0, calc["taxable"] - 23 * 393200) + 5) // 10,
                 with23_5Tiyn=slip(202504, gross, True, "company", sole=True)["ipn"],
             )
+            audit = row_five(calc, hourly, money(obs["rows"]["5"]["ipn"]))
+            audit.update(
+                check_evidence(facts.get("row5Evidence", {}), gross, obs["rows"]["5"])
+            )
         if n == "4":
             # April printout predates law 208-VIII. Apply only the recorded
             # reduction at 10% for this observation. Keep the amended Lean run separate.
@@ -264,6 +294,7 @@ def payroll(facts, obs, compare):
         scenario="archivedAprilWithConditionalProfiles",
         restatedRow4=restated,
         hourlyIpn=hourly,
+        row5Audit=audit,
         settlement=bank,
         contributions=payments,
         form200=april_form(facts, obs, bank, payments),
@@ -428,12 +459,13 @@ def replay_video(facts, obs):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--facts", type=Path, required=True)
+    parser.add_argument("--html", action="store_true")
     args = parser.parse_args()
     try:
         result = replay_video(
             decode(args.facts.read_bytes()), decode(sys.stdin.buffer.read())
         )
-        print(json.dumps(result))
+        print(observation_page(result) if args.html else json.dumps(result))
         return 1
     except (
         OSError,

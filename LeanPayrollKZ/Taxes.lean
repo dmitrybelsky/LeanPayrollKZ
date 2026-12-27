@@ -994,3 +994,91 @@ def assessTaxes (q : TaxLedger) (advances : List Nat := []) : Except String Json
                      ("nextCredits", toJson used)]
 
 end Payroll
+
+namespace Payroll
+open Lean
+
+-- Read-only comparison for ordinary wages. Historical rates never flow into payroll.
+structure DeductionMonth where
+  month : Nat
+  gross : Nat
+  basic : Bool
+  family : String
+  deriving FromJson, ToJson
+
+structure OtherParent where
+  through : Nat
+  originalUsed : Nat
+  amendedUsed : Nat
+  document : String
+  deriving FromJson, ToJson
+
+structure DeductionHistory where
+  otherParent? : Option OtherParent
+  mode : String
+  months : List DeductionMonth
+  deriving FromJson, ToJson
+
+private def deductionRun (m : DeductionMonth) (opening : Opening) (carry family : Nat) :
+    Except String (Opening × Nat × Slip × Json) := do
+  let r := rulesFor m.month true
+  let room := carry + family
+  let (s, used) ← assessIncome r opening (periodLabel m.month) 1990 0 0 m.gross m.basic false
+    {} false room
+  let line := Json.mkObj [("basic",toJson s.basic_deduction), ("family",toJson family),
+    ("familyUsed",toJson used), ("carry",toJson (room-used)), ("unusedBasic",toJson s.closing.unused),
+    ("taxable",toJson s.taxable), ("ipn",toJson s.ipn), ("net",toJson s.net)]
+  return (carryOpening r s.closing, room-used, s, line)
+
+def compareDeductions (q : DeductionHistory) : Except String Json := do
+  let some first := q.months.head? | throw "missingDeductionMonth"
+  let y := first.month / 100
+  if !supportedYear y then throw "unsupportedPeriod"
+  let mut before : Opening := ⟨0,0,0,0⟩
+  let mut after := before
+  let mut oldUsed := 0
+  let mut newUsed := 0
+  let mut oldCarry := 0
+  let mut newCarry := 0
+  let mut total : Int := 0
+  let mut rows := []
+  for (m,i) in q.months.zipIdx do
+    if i ≥ 12 || m.month != y*100+i+1 then throw "missingDeductionMonth"
+    let mrp := (rulesFor m.month true).mrp
+    if y != 2025 && m.family != "none" then throw "invalidClaimPeriod"
+    let (prior,current) ← match m.family with
+      | "none" => pure (0,0)
+      | "sole" => pure (23*mrp,47*mrp/2)
+      | "split" => pure (12*mrp,47*mrp/4)
+      | _ => throw "invalidFamily"
+    let (o,c,s,archived) ← deductionRun m before oldCarry prior
+    let (n,d,t,revised) ← deductionRun m after newCarry current
+    let delta := t.ipn - s.ipn
+    rows := Json.mkObj [("month",toJson m.month), ("gross",toJson m.gross),
+      ("opv",toJson s.opv), ("vosms",toJson s.vosms), ("original",archived),
+      ("amended",revised), ("deltaIPN",toJson delta)] :: rows
+    before := o
+    after := n
+    oldUsed := oldUsed + oldCarry + prior - c
+    newUsed := newUsed + newCarry + current - d
+    oldCarry := c
+    newCarry := d
+    total := total + delta
+  let result := Json.mkObj [("months",toJson rows.reverse), ("deltaIPN",toJson total),
+    ("simulation",toJson true)]
+  if let some other := q.otherParent? then
+    if y != 2025 || other.through != y*100+q.months.length || other.document.trim.isEmpty then
+      throw "invalidOtherParent"
+  if y != 2025 then return result
+  let limit := 282*(rulesFor first.month true).mrp
+  let excess := q.otherParent?.map fun p => (oldUsed+p.originalUsed-limit,newUsed+p.amendedUsed-limit)
+  let state := match excess with
+    | none => "unresolvedOtherParent"
+    | some (0,0) => "withinLimit"
+    | _ => "exceeded"
+  let cap := Json.mkObj [("status",toJson state), ("limit",toJson limit),
+    ("originalUsed",toJson oldUsed), ("amendedUsed",toJson newUsed),
+    ("originalExcess",toJson (excess.map Prod.fst)), ("amendedExcess",toJson (excess.map Prod.snd))]
+  return result.setObjVal! "annualCap" cap
+
+end Payroll

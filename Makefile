@@ -14,6 +14,7 @@ test: build
 	python3 tests/check_extras.py
 	python3 tests/check_social_windows.py
 	python3 tests/check_foreign_sector.py
+	python3 tests/check_methodology.py
 	python3 tests/check_p24.py
 	python3 -u tests/mutations.py
 	python3 cases/check_mutations.py

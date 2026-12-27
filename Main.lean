@@ -65,6 +65,12 @@ def run (input : String) : Json := Id.run do
         | .ok value => value
         | .error e => failure e
       return Json.mkObj [("results", .arr results)]
+    if mode == .str "deductions" then
+      let .ok q := fromJson? (α := DeductionHistory) json | return failure "invalidInput"
+      if toJson q != json then return failure "invalidInput"
+      match compareDeductions q with
+      | .ok value => return value
+      | .error e => return failure e
     if mode == .str "taxes" then
       match runTaxes json with
       | .ok value => return value

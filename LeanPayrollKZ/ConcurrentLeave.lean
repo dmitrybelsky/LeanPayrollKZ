@@ -102,6 +102,7 @@ structure ConcurrentLeave where
 
 private def leaveEvent (job : LeaveJob) : Except String (EventResult × Nat) := do
   let some b := job.benefits? | throw "invalidLeaveJob"
+  if b.eventPolicies?.isSome then throw "invalidEventPolicy"
   if b.career?.any (·.contract != job.contract) then throw "careerContract"
   if job.order?.isSome || b.mode != "benefits" ||
       b.account.isSome then throw "invalidLeaveJob"
@@ -198,6 +199,7 @@ private def keepDays (terms : Benefits) (e : EventResult) (dates : List Nat) :
   let rounded := e.roundedHoursGross?.map fun _ => balancePay terms e.average e.start dates.length true
   let last := dates.getLast?.getD 0
   let some q := terms.leaveChange? | return {e with
+    hourBasis? := benefitHours terms e.average e.start dates.length dates comparison,
     lines, last, comparison? := comparison, roundedHoursGross? := rounded
     gross := (lines.map (·.amount)).sum}
   -- Retain an empty month so an amendment in a fully released month is applied.
