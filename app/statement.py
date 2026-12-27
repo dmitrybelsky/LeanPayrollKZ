@@ -6,7 +6,7 @@ from html import escape
 
 from report import amount
 from extra_report import breakdown
-from zup import HEADER, KEYS, LABELS, MINUTES, MONEY
+from zup import HEADER, KEYS, LABELS, MINUTES, MONEY, total_so
 
 STATUS = {
     "calculated": "Без контрольной выгрузки",
@@ -21,12 +21,16 @@ ERRORS = {"missingZup": "Нет в ЗУП", "missingLean": "Нет в Lean"}
 def csv_statement(report):
     stream = io.StringIO(newline="")
     writer = csv.writer(stream, delimiter=";")
-    writer.writerow(HEADER + list(MONEY.values()) + list(MINUTES.values()) + ["Проверка", "Статус"])
+    money = list(MONEY)
+    if "totalSO" in report["totals"]:
+        money.append("totalSO")
+    writer.writerow(HEADER + [LABELS[k] for k in money] + list(MINUTES.values()) + ["Проверка", "Статус"])
     for row in report["rows"]:
         amounts = []
-        for k in MONEY:
-            whole, part = divmod(abs(row[k]), 100)
-            amounts.append(("-" if row[k] < 0 else "") + f"{whole},{part:02}")
+        for k in money:
+            value = total_so(row) if k == "totalSO" else row[k]
+            whole, part = divmod(abs(value), 100)
+            amounts.append(("-" if value < 0 else "") + f"{whole},{part:02}")
         writer.writerow(
             [row[k] for k in KEYS]
             + amounts
@@ -74,6 +78,10 @@ td:first-child,th:first-child{{text-align:left}}tr:hover{{background:#fff4d9}}
 <p>Начислено {amount(totals["gross"])} ₸　 На руки {amount(totals["net"])} ₸　 Затраты {amount(totals["gross_plus_employer"])} ₸</p></header>
 <p>Суммы в тенге. «На руки» показано до зачёта выплат. Прочерк означает отсутствие данных.</p>"""
     ]
+    if "totalSO" in totals:
+        out.append(f'<p>СО всего с учётом ГПХ {amount(totals["totalSO"])} ₸. '
+                   'В смешанной строке «СО» отражает только расходы работодателя.</p>')
+        rows = [dict(r, totalSO=total_so(r)) for r in rows]
     if "differences" in report:
         if report["snapshot"]:
             out.append(
@@ -148,6 +156,8 @@ td:first-child,th:first-child{{text-align:left}}tr:hover{{background:#fff4d9}}
         ),
         ("Рабочее время", list(MINUTES)),
     ]:
+        if "so" in fields and "totalSO" in totals:
+            fields.insert(fields.index("so")+1, "totalSO")
         out.append(
             "<h2>"
             + heading

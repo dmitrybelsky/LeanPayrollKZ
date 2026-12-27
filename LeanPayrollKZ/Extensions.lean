@@ -171,7 +171,13 @@ structure ContractFacts where
   wage : Bool
   deriving FromJson, ToJson
 
+structure SocialRounding where
+  method : String
+  evidence : String
+  deriving FromJson, ToJson
+
 structure Services where
+  socialRounding? : Option SocialRounding
   facts? : Option ContractFacts
   fee : Nat
   independent : Bool
@@ -188,7 +194,7 @@ def qualify (ym : Nat) (x : Services) : Except String String := do
     return "legacyReview"
   if !validDate f.signedOn || f.signedOn/100 > ym then throw "invalidSigningDate"
   if f.jobFunction || f.personalSubordination || f.wage then
-    if !x.independent && x.socialLimit?.isNone then return "employment"
+    if !x.independent && x.socialLimit?.isNone && x.socialRounding?.isNone then return "employment"
     if f.signedOn ≥ 20260608 then throw "employmentRequired"
     throw "contractReview"
   if !x.independent then throw "contractReview"
@@ -206,6 +212,11 @@ structure ServicePart where
   limitApplied : String
   sharedBase : Nat
   separateBase : Nat
+  sharedTotal : Nat
+  separateTotal : Nat
+  combinedTotal : Nat
+  totalSO : Nat
+  rounding : String
   sharedSO : Nat
   separateSO : Nat
   basic : Nat
@@ -238,12 +249,15 @@ def addServices (r : Rules) (s : Slip) (c : Coverage) (x : Services) :
   if r.year == 2025 && sharedBase != soBase && x.socialLimit?.isNone then
     throw "limitDecisionRequired"
   let method := if r.year < 2025 then "none" else x.socialLimit?.getD "shared"
-  let so := if method == "shared" then shared else separate
+  let rounding := (x.socialRounding?.map (·.method)).getD "sources"
+  if x.socialRounding?.any (fun d => d.evidence.trim.isEmpty || method != "shared" ||
+      !["sources","combined"].contains d.method) then throw "socialRoundingReview"
   let feeBase := if method == "shared" then sharedBase else soBase
-  let gap ← if method == "shared" then do
-      let once ← payment r (wageBase + feeBase) 20 .social
-      pure (s.so + so - once)
-    else pure 0
+  let once ← if r.year < 2025 then pure s.so else payment r (wageBase + sharedBase) 20 .social
+  let gap := if method == "shared" then s.so + shared - once else 0
+  -- Preserve the employer's rounded charge. Only the residual is withheld.
+  let so := if method != "shared" then separate
+            else if rounding == "combined" then once - s.so else shared
   if opv + vosms + so > x.fee then throw "insufficientContractIncome"
   let income := x.fee - opv - vosms - so
   let basic := if r.year < 2025 then 0 else min income s.closing.unused
@@ -260,7 +274,8 @@ def addServices (r : Rules) (s : Slip) (c : Coverage) (x : Services) :
     basic_deduction := s.basic_deduction + basic, taxable := s.taxable + taxable,
     ipn := s.ipn + ipn, net := s.net + income - ipn,
     gross_plus_employer := s.gross_plus_employer + x.fee}
-  return (slip, ⟨x.fee,opv,vosms,so,wageBase,feeBase,ceiling,gap,method,sharedBase,soBase,shared,separate,basic,taxable,ipn⟩)
+  return (slip, ⟨x.fee,opv,vosms,so,wageBase,feeBase,ceiling,gap,method,sharedBase,soBase,
+    s.so+shared,s.so+separate,once,s.so+so,rounding,shared,separate,basic,taxable,ipn⟩)
 
 structure Expense where
   direct? : Option Bool

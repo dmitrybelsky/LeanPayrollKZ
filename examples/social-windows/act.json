@@ -1,0 +1,75 @@
+{
+  "register": {
+    "organization": "KZ",
+    "employees": [
+      {
+        "person": "A",
+        "department": "D",
+        "contract": "CA",
+        "ledger": {
+          "mode": "taxes",
+          "birthYear": 1990,
+          "opening": {
+            "tax": 0,
+            "taxable": 0,
+            "basic": 0,
+            "unused": 0
+          },
+          "months": [
+            {
+              "month": 202503,
+              "gross": 30000000,
+              "regime": "contract",
+              "status": "ordinary",
+              "basic": false,
+              "employmentChange": false,
+              "serviceAct": {
+                "signedOn": 20250331,
+                "document": "А-03"
+              }
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "asOf": 20250626,
+  "opening": [],
+  "events": [
+    {
+      "id": "4",
+      "kind": "payment",
+      "person": "A",
+      "period": "2025-03",
+      "date": 20250410,
+      "amount": 11272500,
+      "ipn": 1252500,
+      "opv": 1500000,
+      "paidIncome": 15000000
+    },
+    {
+      "id": "5",
+      "kind": "payment",
+      "person": "A",
+      "period": "2025-03",
+      "date": 20250510,
+      "amount": 11272500,
+      "ipn": 1252500,
+      "opv": 1500000,
+      "paidIncome": 15000000
+    }
+  ],
+  "corrections": [],
+  "funds": {
+    "opening": [],
+    "transfers": [],
+    "allocations": [
+      {
+        "payment": "4",
+        "amounts": {
+          "vosms": 300000
+        }
+      }
+    ]
+  }
+}

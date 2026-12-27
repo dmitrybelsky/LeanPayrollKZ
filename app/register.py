@@ -8,7 +8,7 @@ import sys
 from pathlib import Path
 
 from report import BINARY, unique
-from zup import KEYS, MONEY, MINUTES, identifier, reconcile, control_text
+from zup import KEYS, MONEY, MINUTES, identifier, reconcile, control_text, total_so
 from statement import csv_statement, page
 from employers import coordinated
 
@@ -141,7 +141,7 @@ def payroll(org, previous=None):
                 "warnings": item["warnings"],
             }
             row.update({k: slip[k] if k in slip else item[k] for k in MONEY})
-            for field in ("sector", "agroRule", "treaty", "contracts", "services", "single", "scale", "expenses", "qualification",
+            for field in ("sector", "agroRule", "treaty", "contracts", "services", "serviceTiming", "windowAudit", "single", "scale", "expenses", "qualification",
                           "earnings", "collection", "topUp", "payMix", "leaveBook", "matrix", "staff"):
                 if field in item or field in month:
                     row[field] = item.get(field, month.get(field))
@@ -169,6 +169,7 @@ def payroll(org, previous=None):
 
 def summary(rows):
     totals, departments, contracts, periods = {}, {}, {}, {}
+    mixed = any("services" in row for row in rows)
     for row in rows:
         parts = row.get("allocations", [row])
         for field in MONEY:
@@ -181,6 +182,8 @@ def summary(rows):
                 contracts.setdefault(part["contract"], {}),
                 periods.setdefault(row["period"], {}),
             ):
+                if mixed:
+                    sums["totalSO"] = sums.get("totalSO", 0) + total_so(part)
                 for field in MONEY:
                     sums[field] = sums.get(field, 0) + part[field]
     return dict(status="calculated", rows=rows, totals=totals, byDepartment=departments,

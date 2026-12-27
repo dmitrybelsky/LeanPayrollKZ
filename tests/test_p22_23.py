@@ -379,7 +379,7 @@ class FundsReport(unittest.TestCase):
         d["funds"]["allocations"][0]["amounts"]["opvr"] = 1050001
         self.assertIn("fundAllocationMismatch", invoke(d).stdout)
 
-    def test_receipt_based_gph_and_no_duplicate_ep_shares(self):
+    def test_act_so_and_receipt_based_gph_and_no_duplicate_ep_shares(self):
         from test_settlement import result
 
         for year in range(2023, 2028):
@@ -388,7 +388,8 @@ class FundsReport(unittest.TestCase):
             x = d["register"]["employees"][0]["ledger"]["months"][0]
             x.update(regime="contract")
             s = compute(ledger(x))["months"][0]["slip"]
-            self.assertFalse(result(d)["funds"]["items"])
+            self.assertEqual([i["fund"] for i in result(d)["funds"]["items"]],
+                             ["so"] if year >= 2025 else [])
             d["events"] = [
                 payday(
                     period=f"{year}-01",
@@ -399,7 +400,8 @@ class FundsReport(unittest.TestCase):
             ]
             f = result(d)["funds"]
             self.assertEqual("so" in f["byFund"], year >= 2025)
-            self.assertTrue(all(i["month"] == year * 100 + 2 for i in f["items"]))
+            self.assertTrue(all(i["month"] == year * 100 + (1 if i["fund"] == "so" else 2)
+                                for i in f["items"]))
         d = settlement()
         q = facts("tax-single")
         d["register"]["employees"][0]["ledger"] = q

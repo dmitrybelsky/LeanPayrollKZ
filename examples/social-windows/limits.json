@@ -1,0 +1,57 @@
+{
+  "mode": "taxes",
+  "birthYear": 1990,
+  "months": [
+    {
+      "month": 202512,
+      "gross": 62222300,
+      "regime": "company",
+      "status": "ordinary",
+      "basic": true,
+      "employmentChange": false,
+      "services": {
+        "fee": 3888900,
+        "review": "Учебный расчёт по отдельным объектам 2025",
+        "independent": true,
+        "socialLimit": "separate"
+      },
+      "serviceAct": {
+        "signedOn": 20251231,
+        "document": "A-12"
+      }
+    },
+    {
+      "month": 202601,
+      "gross": 60000100,
+      "regime": "company",
+      "status": "ordinary",
+      "basic": true,
+      "employmentChange": false,
+      "services": {
+        "fee": 10000000,
+        "review": "Проверена самостоятельность услуг",
+        "independent": true,
+        "socialRounding": {
+          "method": "combined",
+          "evidence": "Учебная сверка округления за январь"
+        },
+        "facts": {
+          "signedOn": 20260101,
+          "personalSubordination": false,
+          "jobFunction": false,
+          "wage": false
+        }
+      },
+      "serviceAct": {
+        "signedOn": 20260128,
+        "document": "A-01"
+      }
+    }
+  ],
+  "opening": {
+    "tax": 0,
+    "taxable": 0,
+    "basic": 0,
+    "unused": 0
+  }
+}

@@ -35,8 +35,13 @@ MINUTES = dict(
     special="Выходные и праздники мин",
     holiday="Праздники мин",
 )
-LABELS = {**MINUTES, **MONEY}
+LABELS = {**MINUTES, **MONEY, "totalSO": "СО всего"}
 CORE = "gross opv vosms ipn net opvr oppv oosms so sn gross_plus_employer".split()
+
+
+def total_so(row):
+    # A pure service slip already carries SO. Only mixed slips have a second source.
+    return row["services"]["totalSO"] if "services" in row else row["so"]
 
 
 def identifier(value):
@@ -126,6 +131,8 @@ def compare_rows(rows, external, fields, layout=None):
             if field not in fields:
                 continue
             actual, control = lean[key].get(field), external[key].get(field)
+            if field == "totalSO":
+                actual = total_so(lean[key])
             if actual is not None and type(actual) is not int:
                 raise ValueError("invalidLeanAmount")
             if actual != control:
@@ -138,7 +145,8 @@ def compare_rows(rows, external, fields, layout=None):
                         delta=None if actual is None or control is None else control - actual,
                     )
                 )
-    unchecked = [f for f in LABELS if f not in fields]
+    mixed = any("services" in r for r in rows)
+    unchecked = [f for f in LABELS if f not in fields and (f != "totalSO" or mixed)]
     return dict(
         differences=differences,
         checked=fields,
@@ -150,7 +158,7 @@ def compare_rows(rows, external, fields, layout=None):
         status="different"
         if differences
         else "partial"
-        if set(CORE).intersection(unchecked)
+        if set(CORE).intersection(unchecked) or "totalSO" in unchecked
         else "matched",
     )
 

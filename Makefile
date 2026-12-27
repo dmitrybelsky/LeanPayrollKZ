@@ -12,6 +12,7 @@ test: build
 	lake env lean tests/Benefits.lean
 	python3 -m unittest discover -s tests -v
 	python3 tests/check_extras.py
+	python3 tests/check_social_windows.py
 	python3 tests/check_p24.py
 	python3 -u tests/mutations.py
 	python3 cases/check_mutations.py

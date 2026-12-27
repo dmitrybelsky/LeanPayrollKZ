@@ -407,6 +407,30 @@ td:first-child,th:first-child{text-align:left}strong{color:#126354}
     return "".join(rows) + "<p>Этот расчёт не подтверждает перечисление денег.</p></html>"
 
 
+def window_comparison(audit):
+    labels = dict(opv="ОПВ", opvr="ОПВР", vosms="ВОСМС", oosms="ООСМС", so="СО",
+                  sn="СН", ipn="ИПН", employer="Работодатель", net="На руки")
+    out = ["<h3>Смена статуса · сравнение за один месяц, ₸</h3>",
+           "<table><tr><th>Показатель</th><th>По датам</th>"
+           "<th>На конец месяца</th><th>Принято</th></tr>"]
+    for field, label in labels.items():
+        cells = "".join(f"<td>{amount(audit[k][field])}</td>" for k in ("segments", "end", "selected"))
+        out.append(f"<tr><td>{label}</td>{cells}</tr>")
+    out.append("</table><p>На следующий месяц переносятся только принятые суммы.</p>")
+    if rule := audit["allocation"]:
+        name = "По документу" if rule["method"] == "document" else "Пропорционально доходу для ОПВ"
+        out.append(f'<p>{name} · {html.escape(rule["evidence"])}</p>')
+    out.append("<table><tr><th>Интервал</th><th>Доход для СО</th><th>ОПВ</th><th>ОПВ в базе СО</th></tr>")
+    for part in audit["intervals"]:
+        out.append(f'<tr><td>{date_text(part["start"])} — {date_text(part["stop"])}</td>'
+                   f'<td>{amount(part["bases"]["so"])}</td><td>{amount(part["opv"])}</td>'
+                   f'<td>{amount(part["opvForSO"])}</td></tr>')
+    out.append(f'</table><p>Из дохода для СО вычтено ОПВ {amount(audit["opvForSO"])} ₸. '
+               f'За его пределами {amount(audit["opvOutsideSO"])} ₸. '
+               f'База СО после ограничений {amount(audit["socialBase"])} ₸.</p>')
+    return "".join(out)
+
+
 def decision_notes(m, x):
     out = []
     if scale := m.get("scale"):
@@ -416,6 +440,13 @@ def decision_notes(m, x):
                    f'<p>Допущение расчёта · нарастающим итогом с января. ИПН за месяц '
                    f'{amount(scale["annualIPN"])} ₸. Помесячно для сравнения '
                    f'{amount(scale["monthlyIPN"])} ₸. Разница {amount(scale["delta"])} ₸.</p>')
+    if timing := m.get("serviceTiming"):
+        act = timing["act"]
+        source = (f'Акт {html.escape(act["document"])} от {date_text(act["signedOn"])}'
+                  if act else "Принят месяц начисления без подтверждённой даты акта")
+        so = (f'СО по акту {amount(timing["so"])} ₸' if timing["soTrigger"] == "act"
+              else "СО по ГПХ до 2025 года отсутствуют")
+        out.append(f'<p>{source}. {so}. ВОСМС по выплате · всего {amount(timing["vosms"])} ₸.</p>')
     if contract := x.get("services"):
         if m["qualification"] == "employment":
             out.append(f'<h3>Переквалификация</h3><p>{amount(contract["fee"])} ₸ включено '
@@ -433,6 +464,15 @@ def decision_notes(m, x):
                     out.append(f'<p>База ГПХ за 2025 год при общем пределе {amount(part["sharedBase"])} ₸, '
                                f'при раздельном {amount(part["separateBase"])} ₸. СО исполнителя. Общий предел даёт '
                                f'{amount(part["sharedSO"])} ₸, раздельный — {amount(part["separateSO"])} ₸.</p>')
+                    out.append(f'<p>СО с учётом зарплаты за 2025 год при общем пределе и округлении '
+                               f'по источникам {amount(part["sharedTotal"])} ₸, '
+                               f'при раздельных пределах {amount(part["separateTotal"])} ₸.</p>')
+                if part["limitApplied"] == "shared":
+                    out.append(f'<p>СО по источникам {amount(part["sharedTotal"])} ₸, '
+                               f'при однократном округлении {amount(part["combinedTotal"])} ₸. '
+                               f'Принято {amount(part["totalSO"])} ₸.</p>')
+                    if choice := contract.get("socialRounding"):
+                        out.append(f'<p>Основание округления · {html.escape(choice["evidence"])}</p>')
                 if part["roundingGap"]:
                     out.append(f'<p>При раздельном округлении сумма СО выше на '
                                f'{amount(part["roundingGap"])} ₸. Сверьте порядок перечисления.</p>')
@@ -452,6 +492,9 @@ def decision_notes(m, x):
             rule = x.get("funds", {}).get(key)
             note = method[rule["window"]] + " · " + html.escape(rule["evidence"]) if rule else "по интервалам"
             out.append(f'<p>{title} · {amount(bases[key])} ₸ · {note}</p>')
+        if rule := x.get("funds", {}).get("employerHealth"):
+            out.append(f'<p>Отдельно для ООСМС · {method[rule["window"]]} · {html.escape(rule["evidence"])}</p>')
+        out.append(window_comparison(m["windowAudit"]))
         if delta := m.get("fundDelta"):
             out.append(f'<p>Разница с расчётом по интервалам за месяц при тех же входящих остатках. '
                        f'ИПН {amount(delta["ipn"])} ₸, на руки {amount(delta["net"])} ₸, '
@@ -495,6 +538,7 @@ p{color:#375568}small{font-weight:400}
         notes = {"nonresidentScaleReview":"Проверьте применение шкалы свыше 8 500 МРП к нерезиденту.",
                  "lateCertificateReview":"Документ получен после выплаты. Сверьте фактическое удержание и порядок возврата.",
                  "socialRoundingReview":"Сверьте округление СО по двум источникам.",
+                 "serviceActReview":"Подтвердите месяц подписания акта ГПХ.",
                  "contractFactsReview":"Проверьте признаки трудовых отношений по ст. 27 ТК.",
                  "mixedLimitReview":"Предел СО по двум договорам требует подтверждения.",
                  "midMonthReview":"Сверьте даты льгот и распределение фактического дохода.",

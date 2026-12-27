@@ -9,6 +9,7 @@ from itertools import groupby
 from cash import day, require
 from recognition import allocated
 from residence import annex, profile, audit_routes
+from zup import total_so
 
 
 def kzt(value):
@@ -191,7 +192,7 @@ def build_form(request, as_of, reg, rows, opening, events):
             else:
                 sn = {"agriculture": "006", "entrepreneur": "007", "farm": "007"}.get(regime, "005")
                 add("200.00." + sn, p, r["sn"])
-                add("200.00.008", p, r["so"] + r.get("services", {}).get("so", 0))
+                add("200.00.008", p, total_so(r))
                 for code, field in [
                     ("200.01.001", "gross"),
                     ("200.01.003", "ipn"),

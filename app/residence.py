@@ -19,6 +19,8 @@ def annex(status, year):
 
 
 def check_month(m, cutoff):
+    if act := m.get("serviceAct"):
+        require(act["signedOn"] <= cutoff, "futureServiceAct")
     change = m.get("residenceChange")
     if change:
         require(change["confirmedOn"] <= cutoff, "futureResidenceEvidence")

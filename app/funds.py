@@ -3,7 +3,7 @@
 from collections import defaultdict
 from cash import day, period, require
 from replay import invoke
-from zup import identifier
+from zup import identifier, total_so
 
 CASH = ("ipn", "opv", "vosms", "oosms", "opvr", "oppv")
 POSTINGS = {
@@ -77,7 +77,6 @@ def restate_single_payments(events, versions):
 
 
 def commitments(reg, rows, events, config):
-    modes = {e["person"]: e["ledger"]["months"][0]["regime"] for e in reg["employees"]}
     obligations = defaultdict(int)
     pending = []
     splits = {}
@@ -90,6 +89,7 @@ def commitments(reg, rows, events, config):
         )
         doc = identifier(entry["payment"])
         require(doc not in splits, "duplicateFundAllocation")
+        require("so" not in entry["amounts"], "serviceSOByAct")
         splits[doc] = entry["amounts"]
     lots = defaultdict(list)
     for e in events:
@@ -100,21 +100,18 @@ def commitments(reg, rows, events, config):
         key = person, label
         month = number(label)
         single = "single" in row
-        for field in ("so", "sn"):
-            if not single and modes[person] != "contract" and row[field]:
-                obligations[person, month, month, field] += row[field]
+        # The monthly GPH accrual belongs to the signed act. Partial cash
+        # payments and returns must never recreate or reverse its SO.
+        if not single:
+            social = total_so(row)
+            for field, amount in (("so", social), ("sn", row["sn"])):
+                if amount:
+                    obligations[person, month, month, field] += amount
         amounts = {k: row[k] for k in CASH if row[k]}
         if single:
             if row["single"]["due"]:
                 obligations[person, month, month, "ep"] += row["single"]["due"]
             amounts = {k: v for k, v in amounts.items() if k == "oppv"}
-        social = (
-            row["so"]
-            if modes[person] == "contract"
-            else row.get("services", {}).get("so", 0)
-        )
-        if social:
-            amounts["so"] = social
         remaining = row["gross"]
         issued = {}
         for e in lots.pop(key, []):
