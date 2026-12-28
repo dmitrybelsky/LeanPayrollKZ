@@ -1,3 +1,4 @@
+import LeanPayrollKZ.ExistingBase
 import LeanPayrollKZ.FilingDossier
 import LeanPayrollKZ.StatementBook
 import LeanPayrollKZ.ReportRelease
@@ -200,6 +201,7 @@ def evaluate (calculate : Json → Json) (op : String) (j : Json) : Except Strin
   | "controlReview" => Domain.controlReview j
   | "signalReview" => Domain.signalReview j
   | "runReadiness" => Domain.runReadiness j
+  | "existingBase" => Domain.Existing.audit calculate j
   | "taxAcceptance" => Domain.taxAcceptance calculate j
   | "benefitAcceptance" => Domain.benefitAcceptance calculate j
   | "acceptanceGate" => Domain.acceptanceGate calculate j

@@ -1,0 +1,346 @@
+import LeanPayrollKZ.StatementLedger
+import LeanPayrollKZ.Comparison
+import LeanPayrollKZ.ControlReview
+
+namespace Payroll.Domain.Existing
+open Lean
+
+private def money := ["gross","opv","vosms","ipn","net","opvr","oppv","oosms","so","sn",
+  "gross_plus_employer","basic_deduction","taxable","withheld","employer","paid","balance"]
+private def metrics := money ++ ["scheduled_minutes","worked_minutes"]
+
+private abbrev Job := String × String
+private abbrev Key := Job × String
+
+private def job (r : Json) : R Job := do
+  return (← payText r "person",← payText r "contract")
+
+private def index (j : Json) (name org : String) : R (Std.TreeMap Key Json) := do
+  let mut result := {}
+  for r in ← rows j name do
+    let k := (← job r,← payText r "period")
+    ensure ((← payText r "organization") == org && !result.contains k) ("duplicateOrForeign " ++ name)
+    result := result.insert k r
+  return result
+
+private def stamp (ym : Nat) := ym/100*12 + ym%100 - 1
+
+private def checkHistory (a : Json) (first : Nat) : R Unit := do
+  let h ← rows a "history"
+  ensure (h.length == 12) "historyLength"
+  for item in h, i in [:12] do
+    let ym ← nat item "month"
+    ensure (ym%100 > 0 && ym%100 ≤ 12 && stamp ym + 12 == stamp first + i) "historyGap"
+    discard (nat item "gross")
+
+def closeBalance (opening net paid : Int) := opening + net - paid
+
+theorem balance_preserved (opening net paid : Int) :
+    closeBalance opening net paid + paid = opening + net := by
+  unfold closeBalance
+  omega
+
+def revisionDelta (old current : Int) := current - old
+
+theorem revision_chain (first second last : Int) :
+    first + revisionDelta first second + revisionDelta second last = last := by
+  unfold revisionDelta
+  omega
+
+theorem revision_replay (x : Int) : revisionDelta x x = 0 := by
+  unfold revisionDelta
+  omega
+
+private def decisions (scope : Json) (asOf : Nat) : R (Std.TreeMap Key (List Json)) := do
+  let mut index : Std.TreeMap Key (List Json) := {}
+  let mut seen : Std.HashSet String := {}
+  for d in ← opt scope "p1" ([] : List Json) do
+    let id ← payText d "id"
+    let ym ← nat d "month"
+    let on ← nat d "date"
+    let k := (← job d,periodLabel ym)
+    discard (payText d "reason")
+    ensure (!seen.contains id && (← nat d "revision") == (← nat scope "revision") &&
+      (← payText d "owner") != (← payText d "controller") && civilStamp on && on ≤ asOf &&
+      on/100 ≥ ym && (← nat d "minute") < 1440) "staleDecision"
+    seen := seen.insert id
+    index := index.insert k (d :: index.getD k [])
+  return index
+
+private def paidByKey (events scope : Json) (asOf : Nat) : R (Std.TreeMap Key Int × Std.TreeMap Key Nat) := do
+  let approvals ← decisions scope asOf
+  let mut ops : Std.HashSet String := {}
+  let mut booked : Std.HashMap String (Key × Nat × Nat) := {}
+  let mut paid : Std.TreeMap Key Int := {}
+  let mut returns : Std.TreeMap Key Nat := {}
+  for e in ← rows events "payments" do
+    let id ← payText e "id"
+    let op ← payText e "operation"
+    ensure (!ops.contains op && !booked.contains id) "duplicateOperation"
+    ops := ops.insert op
+    let ym ← nat e "month"
+    let k := (← job e,periodLabel ym)
+    let on ← nat e "date"
+    let amount ← nat e "amount"
+    let kind ← payText e "kind"
+    ensure (civilStamp on && on ≤ asOf && on/100 ≥ ym && amount > 0 &&
+      (← nat e "minute") < 1440) "paymentScope"
+    let time := on*1440 + (← nat e "minute")
+    let mut change : Int := amount
+    if kind == "return" then
+      let ref ← payText e "original"
+      let some (prior,date,left) := booked[ref]? | throw "missingPayment"
+      ensure (prior == k && date ≤ time && amount ≤ left) "invalidReturn"
+      booked := booked.insert ref (prior,date,left-amount)
+      returns := returns.insert k (returns.getD k 0 + amount)
+      change := -change
+    else
+      ensure (["credit","cash"].contains kind) "paymentKind"
+      for d in approvals.getD k [] do beforeExecution d e
+    booked := booked.insert id (k,time,if kind == "return" then 0 else amount)
+    paid := paid.insert k (paid.getD k 0 + change)
+  ensure (approvals.keys.all paid.contains) "unlinkedDecision"
+  return (paid,returns)
+
+private def amended (events scope : Json) (asOf : Nat) : R (Std.TreeMap Key Int) := do
+  ensure ((← events.getObj?).size == 2 && has events "payments" && has events "adjustments") "eventFields"
+  let codes ← opt scope "codes" ([] : List Json)
+  let mut known : Std.HashSet String := {}
+  let mut changes : Std.TreeMap Key Int := {}
+  let mut versions : Std.HashMap (Key × String) (Nat × Int × Nat) := {}
+  for e in ← rows events "adjustments" do
+    let id ← payText e "id"
+    let ym ← nat e "origin"
+    let k := (← job e,periodLabel ym)
+    let code ← payText e "line"
+    let key := (k,code)
+    let mut count := 0
+    for c in codes do
+      if (← payText c "line") != code then continue
+      let first ← nat c "first"
+      let last ← nat c "last"
+      ensure (validDate (first*100+1) && validDate (last*100+1) && first ≤ last) "chargeEdition"
+      if first ≤ ym && ym ≤ last then
+        ensure ((← field c "approved" : Bool) && (← payText c "treatment") == "salary" &&
+          (payText c "basis").isOk) "chargeEdition"
+        count := count + 1
+    ensure (count == 1) "chargeEdition"
+    let (revision,old,last) := versions.getD key (0,0,0)
+    let date ← nat e "date"
+    let current : Int ← field e "value"
+    discard (payText e "basis")
+    ensure (!known.contains id && (← nat e "revision") == revision+1 &&
+      civilStamp date && date/100 ≥ ym && date ≥ last && date ≤ asOf) "adjustmentSequence"
+    versions := versions.insert key (revision+1,current,date)
+    known := known.insert id
+    changes := changes.insert k (changes.getD k 0 + revisionDelta old current)
+  return changes
+
+private structure Sheet where
+  shares : Std.TreeMap (String × Nat) (List Json) := {}
+  traces : Std.TreeMap Key Json := {}
+  balances : Std.TreeMap Job Int := {}
+
+private def prepare (j scope : Json) (org : String) (months : List Nat) (asOf : Nat) : R Sheet := do
+  let mut plan ← index j "schedule" org
+  let mut tab ← index j "t13" org
+  let mut changes ← amended (j.getObjValD "events") scope asOf
+  let mut state : Sheet := {}
+  let mut refs : Std.HashSet String := {}
+  let mut covered : Std.HashSet Nat := {}
+  for a in ← rows scope "assignments" do
+    let key ← job a
+    let department ← payText a "department"
+    let source ← payText a "source"
+    discard (payText a "position")
+    let order ← payText a "order"
+    let first ← nat a "first"
+    let last ← nat a "last"
+    ensure (months.contains first && months.contains last && first ≤ last &&
+      !state.balances.contains key && !refs.contains source) "assignmentScope"
+    checkHistory a first
+    refs := refs.insert source
+    state := {state with balances := state.balances.insert key (← field a "opening")}
+    for ym in months do
+      if ym < first || ym > last then continue
+      let k := (key,periodLabel ym)
+      let err := " " ++ source ++ " " ++ periodLabel ym
+      let some s := plan[k]? | throw ("missingSchedule" ++ err)
+      let some t := tab[k]? | throw ("missingT13" ++ err)
+      let salary ← nat s "salary"
+      let norm ← nat s "norm"
+      let worked ← nat t "worked"
+      ensure ((← payText s "order") == order && (← payText t "department") == department &&
+        (← payText s "department") == department && norm > 0 && worked ≤ norm &&
+        norm ≤ 44640) ("scheduleScope" ++ err)
+      let delta := changes.getD k 0
+      let gross : Int := roundRatio (salary*worked) norm + delta
+      ensure (gross ≥ 0) ("negativeGross" ++ err)
+      let part := obj [("contract",toJson key.2),("department",toJson department),("gross",toJson gross)]
+      let trace := obj [("source",toJson source),("order",toJson order),("document",toJson (← payText t "document")),
+        ("salary",toJson salary),("adjustment",toJson delta),("scheduled_minutes",toJson norm),("worked_minutes",toJson worked)]
+      let id := (key.1,ym)
+      state := ⟨state.shares.insert id (part :: state.shares.getD id []), state.traces.insert k trace, state.balances⟩
+      covered := covered.insert ym
+      plan := plan.erase k
+      tab := tab.erase k
+      changes := changes.erase k
+  ensure (covered.size == months.length && plan.isEmpty && tab.isEmpty && changes.isEmpty) "uncoveredPeriodOrExtraRow"
+  return state
+
+private def replay (calculate : Json → Json) (j : Json) : R Json := do
+  let first ← nat j "first"
+  let last ← nat j "last"
+  ensure (first ≥ 2023 && first ≤ last && last ≤ 2027) "invalidYears"
+  let stop ← opt j "lastMonth" 12
+  ensure (1 ≤ stop && stop ≤ 12) "lastMonth"
+  let months := (List.range ((last-first)*12+stop)).map fun i => (first+i/12)*100+i%12+1
+  let scope ← j.getObjVal? "scope"
+  let org ← payText scope "organization"
+  for k in ["base","release","snapshot"] do discard (payText scope k)
+  let asOf ← nat scope "asOf"
+  ensure (civilStamp asOf && asOf ≥ (last*100+stop)*100 + ((monthLengths last)[stop-1]?).getD 0 && (← nat scope "revision") > 0) "snapshotDate"
+  let mut rules : Std.TreeMap Nat Json := {}
+  for r in ← rows scope "editions" do
+    let year ← nat r "year"
+    discard (payText r "basis")
+    ensure (first ≤ year && year ≤ last && !rules.contains year && (← field r "approved" : Bool)) "editionScope"
+    rules := rules.insert year r
+  let sheet ← prepare j scope org months asOf
+  let mut shares := sheet.shares
+  let mut balances := sheet.balances
+  let (receipts,returns) ← paidByKey (j.getObjValD "events") scope asOf
+  let mut paid := receipts
+  let mut actual := #[]
+  let mut warnings := #[]
+  let mut people : Std.HashSet String := {}
+  let mut totals := obj []
+  for profile in ← rows j "profiles" do
+    let person ← payText profile "person"
+    ensure (!people.contains person) "duplicatePerson"
+    people := people.insert person
+    let ledger ← profile.getObjVal? "ledger"
+    ensure ((← str ledger "mode") == "taxes" && !has ledger "source") "profileMode"
+    let mut inputs := #[]
+    for m in ← rows ledger "months" do
+      let ym ← nat m "month"
+      let key := (person,ym)
+      let some parts := shares[key]? | throw "missingAssignment"
+      ensure ((← str m "regime") == "company" && !["gross","contracts","services","assignment","targetNet"].any (has m))
+        "unsupportedProfile"
+      inputs := inputs.push ((m.setObjVal! "contracts" (toJson parts)).setObjVal! "matrix" (toJson true))
+      shares := shares.erase key
+    let result := calculate (ledger.setObjVal! "months" (toJson inputs))
+    if has result "error" then throw ("taxes " ++ (← str result "error"))
+    let assessed ← rows result "months"
+    ensure (assessed.length == inputs.size) "taxPeriods"
+    for item in assessed do
+      let ym ← nat item "month"
+      let slip ← item.getObjVal? "slip"
+      let version ← payText slip "version"
+      let edition := rules.getD (ym/100) Json.null
+      ensure (edition.getObjValD "version" == toJson version && (← str slip "period") == periodLabel ym) "editionMismatch"
+      for warning in ← rows item "warnings" do
+        warnings := warnings.push (obj [("period",toJson (periodLabel ym)),("person",toJson person),("warning",warning)])
+      for part in ← rows item "allocations" do
+        let key := (person,← payText part "contract")
+        let k := (key,periodLabel ym)
+        let some trace := sheet.traces[k]? | throw "unknownAllocation"
+        let opening := balances.getD key 0
+        let payment := paid.getD k 0
+        let balance := closeBalance opening (← field part "net") payment
+        balances := balances.insert key balance
+        paid := paid.erase k
+        let line := part.mergeObj trace |>.mergeObj (obj [("person",toJson person),("organization",toJson org),
+          ("period",toJson (periodLabel ym)),("version",toJson version),("basis",edition.getObjValD "basis"),
+          ("matrix",item.getObjValD "matrix"),("opening",toJson opening),("returned",toJson (returns.getD k 0)),("paid",toJson payment),("balance",toJson balance)])
+        for fieldName in money do
+          if fieldName == "balance" then continue
+          let n : Int ← field line fieldName
+          totals := totals.setObjVal! fieldName (toJson ((← opt totals fieldName (0:Int))+n))
+        actual := actual.push line
+  ensure (shares.isEmpty && sheet.traces.size == actual.size && paid.isEmpty) "unallocatedRows"
+  totals := totals.setObjVal! "closing" (toJson balances.values.sum)
+  let result ← zupMatch (obj [("actual",toJson actual),("external",j.getObjValD "external"),
+    ("fields",j.getObjValD "fields"),("labels",toJson metrics),("core",toJson metrics),("trip",Json.arr #[])])
+  let verdict ← str result "status"
+  let status := if verdict == "matched" && !warnings.isEmpty then "review" else verdict
+  let meta := obj (["base","release","snapshot","organization","asOf","revision"].map fun k => (k,scope.getObjValD k))
+  let summary := result.mergeObj (obj [("scope",meta),("months",toJson months.length),("people",toJson people.size),
+    ("totals",totals),("warnings",toJson warnings),("status",toJson status),
+    ("endToEnd",toJson false),("productionApproved",toJson false)])
+  return summary.setObjVal! "rows" (toJson actual)
+
+private def deltaReport (prior current old now : Json) : R (Array Json) := do
+  let a := prior.getObjValD "scope"
+  let b := current.getObjValD "scope"
+  let org ← payText a "organization"
+  ensure (["base","organization"].all (fun k => a.getObjValD k == b.getObjValD k) &&
+    (← nat b "revision") == (← nat a "revision")+1 && (← nat a "asOf") ≤ (← nat b "asOf") &&
+    (← str a "snapshot") != (← str b "snapshot")) "priorScope"
+  for k in ["payments","adjustments"] do
+    let before ← rows (prior.getObjValD "events") k
+    let after ← rows (current.getObjValD "events") k
+    ensure (after.take before.length == before) "paymentHistory"
+  let mut previous ← index old "rows" org
+  let mut changes := #[]
+  for r in ← rows now "rows" do
+    let key := (← job r,← payText r "period")
+    let some prev := previous[key]? | throw "changedPopulation"
+    previous := previous.erase key
+    ensure (["source","department"].all (fun k => prev.getObjValD k == r.getObjValD k)) "changedAssignment"
+    for k in metrics do
+      let v ← field r k (α := Int)
+      let oldValue ← field prev k (α := Int)
+      if oldValue != v then
+        changes := changes.push (obj [("person",toJson key.1.1),("contract",toJson key.1.2),
+          ("period",toJson key.2),("field",toJson k),("old",toJson oldValue),("current",toJson v),
+          ("delta",toJson (revisionDelta oldValue v))])
+  ensure previous.isEmpty "changedPopulation"
+  return changes
+
+-- The quarter adapter has already read and fingerprinted its own files.
+-- Compare the independently calculated payroll and actual cash by person.
+private def quarters (j result : Json) : R Json := do
+  let scope ← j.getObjVal? "scope"
+  let mut seen : Std.HashSet String := {}
+  let mut reports := #[]
+  let mut status ← str result "status"
+  let actual ← rows result "rows"
+  for packet in ← rows j "quarters" do
+    let q ← packet.getObjVal? "scope"
+    let tag ← payText q "quarter"
+    let day ← nat q "asOf"
+    let last := day/100
+    ensure (civilStamp day && day ≤ (← nat scope "asOf") && last%3 == 0 &&
+      tag == toString (last/100) ++ "-Q" ++ toString (last%100/3) && !seen.contains tag &&
+      ["organization","base","snapshot","release"].all (fun k => q.getObjValD k == scope.getObjValD k)) "quarterScope"
+    seen := seen.insert tag
+    let mut failures := #[]
+    for ym in [last-2,last-1,last] do
+      let month := actual.filter (fun r => r.getObjValD "period" == toJson (periodLabel ym))
+      ensure (!month.isEmpty) "quarterPeriod"
+      let link ← filingBridge (obj [("organization",scope.getObjValD "organization"),("month",toJson ym),
+        ("payroll",toJson month),("balances",toJson month),("contracts",packet.getObjValD "contracts"),
+        ("accounts",packet.getObjValD "accounts")])
+      if link.getObjValD "matched" != toJson true then
+        failures := failures.push (obj [("period",toJson (periodLabel ym)),("issues",link.getObjValD "issues")])
+    let matchStatus ← str packet "status"
+    if !failures.isEmpty || matchStatus == "different" then status := "different"
+    else if status == "matched" then status := "review"
+    let info := obj (["manifestSHA256","status","coverage","warnings","quarter"].map fun k => (k,packet.getObjValD k))
+    reports := reports.push (info.setObjVal! "differences" (toJson failures))
+  return (result.setObjVal! "quarters" (toJson reports)).setObjVal! "status" (toJson status)
+
+def audit (calculate : Json → Json) (j : Json) : R Json := do
+  let mut result ← replay calculate j
+  if has j "prior" then
+    let prior := j.getObjValD "prior"
+    let old ← replay calculate prior
+    result := result.setObjVal! "changes" (toJson (← deltaReport prior j old result))
+    result := result.setObjVal! "priorStatus" (old.getObjValD "status")
+  if has j "quarters" then result ← quarters j result
+  if ← opt j "details" false then return result
+  return Json.obj ((← result.getObj?).erase compare "rows")
+
+end Payroll.Domain.Existing

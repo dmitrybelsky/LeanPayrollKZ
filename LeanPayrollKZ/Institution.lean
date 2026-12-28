@@ -460,6 +460,19 @@ private def assessAssignments (ym : Nat) (positions : List Json) :
       result := result.insert (org,← payText row "id") (parts,← nat a "employer")
   return result
 
+private def datedSaving (ym amount : Nat) (v unit spec : Json) : R Nat := do
+  if ← coversMonth ym v then return amount
+  let start ← nat v "start"
+  let days := ((monthLengths (ym/100))[ym%100-1]?).getD 0
+  let last ← nat v "end"
+  let calendar := unit.getObjValD "vacancySchedule"
+  ensure (validDate start && start/100 == ym && validDate last && last ≥ ym*100+days &&
+    calendar.getObjValD "document" == v.getObjValD "document" &&
+    ["position","grade"].all (fun k => calendar.getObjValD k == spec.getObjValD k)) "vacancyScope"
+  let weights ← field calendar "minutes" (α := List Nat)
+  ensure (weights.length == days && weights.sum > 0 && weights.all (· ≤ 1440)) "vacancySchedule"
+  return roundRatio (amount*(weights.drop (start%100-1)).sum) weights.sum
+
 private def rebuildWorkforce (j report : Json) : R Json := do
   let basis := j.getObjValD "basis"
   let ym ← nat j "month"
@@ -469,6 +482,7 @@ private def rebuildWorkforce (j report : Json) : R Json := do
   let keys := ["org","program","position","grade"]
   let mut positions ← indexLines (← rows basis "positions") keys
   let units ← indexLines (← rows j "units") ["org","program"]
+  let approved ← indexLines (← rows (j.getObjValD "staffing") "sections") ["org","program"]
   let assessed ← assessAssignments ym positions.values
   let mut vacancies : Std.HashSet String := {}
   let mut issues := (← rows report "issues").toArray
@@ -488,6 +502,22 @@ private def rebuildWorkforce (j report : Json) : R Json := do
       (← nat plan "actual") == (← nat plan "norm")) "plannedLoad"
     let gross ← nat plan "gross"
     let (parts,cost,saving) ← planCharges spec ym gross slots (slots - (← nat flow "occupied"))
+    let approvedUnit := approved.getD (key.take 2) Json.null
+    let codes ← field approvedUnit "costCodes" (α := List String)
+    if (← parts.getObj?).size != codes.length || !codes.all (has parts) then
+      issues := issues.push (flagRow "F077" "unapprovedComponents" attrs)
+    let orders ← indexLines (← rows approvedUnit "plan") ["position","grade"]
+    let authorized := orders.getD (key.drop 2) Json.null
+    if authorized.getObjValD "order" != tariff.getObjValD "order" then
+      let last := ym*100 + ((monthLengths (ym/100))[ym%100-1]?).getD 0
+      let links ← opt approvedUnit "tariffLinks" ([] : List Json)
+      let candidates := links.filter fun link =>
+        ["position","grade","order"].all (fun k => link.getObjValD k == authorized.getObjValD k) &&
+        link.getObjValD "tariff" == tariff.getObjValD "order" &&
+        (payText link "basis").isOk && ((nat link "start").toOption.any fun d => civilStamp d && d ≤ ym*100+1) &&
+        ((nat link "end").toOption.any fun d => civilStamp d && last ≤ d)
+      if candidates.length != 1 then
+        issues := issues.push (flagRow "F070" "unapprovedTariffOrder" attrs)
     ensure (gross > 0) "zeroBudget"
     if gross != (← nat flow "planGross") || gross + cost != (← nat flow "planCost") then
       issues := issues.push (flagRow "F077" "planRecalculation" (attrs ++
@@ -521,17 +551,19 @@ private def rebuildWorkforce (j report : Json) : R Json := do
     ensure (occupied ≤ slots && occupied == (← nat flow "occupied")) "basisOccupancy"
     let free := slots - occupied
     let v := spec.getObjValD "vacancy"
+    let mut recognized := saving
     if free > 0 then
       let id ← payText v "id"
       let doc ← payText v "document"
-      ensure (!vacancies.contains id && (← coversMonth ym v) && (← nat v "quantity") == free &&
+      recognized ← datedSaving ym saving v approvedUnit spec
+      ensure (!vacancies.contains id && (← nat v "quantity") == free &&
         (!has unit "vacancy" || (unit.getObjValD "vacancy").getObjValD "document" == toJson doc))
         "vacancyScope"
       vacancies := vacancies.insert id
     else ensure (!has spec "vacancy") "unexpectedVacancy"
     details := details.push (obj (attrs ++ [("salary",plan.getObjValD "parts"),("charges",parts),
-      ("assignments",toJson calculated),("vacancy",v),("vacancySaving",toJson saving),
-      ("otherVariance",toJson ((actual:Int) + saving - (gross+cost : Nat)))]))
+      ("assignments",toJson calculated),("vacancy",v),("vacancySaving",toJson recognized),
+      ("otherVariance",toJson ((actual:Int) + recognized - (gross+cost : Nat)))]))
   ensure positions.isEmpty "extraPosition"
   let ok := issues.isEmpty && report.getObjValD "fundVerified" == toJson true
   return report.mergeObj (obj [("issues",toJson issues),("basisVerified",toJson ok),

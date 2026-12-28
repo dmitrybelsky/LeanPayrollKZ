@@ -1,6 +1,7 @@
 """Independent ledger vs raw ISNA declaration. No completed control copy."""
 
 from copy import deepcopy
+from decimal import Decimal
 
 from amendments import isna_changes, merge
 from cash import require
@@ -11,6 +12,14 @@ from isna_allocations import allocate
 from sono_checks import valid_id
 from isna_layout import validate
 from isna_wire import MONTHS, check, check_zup_rows, payroll_form, prepare
+
+
+def cell_text(value):
+    # Legacy form amounts can carry insignificant fractional zeroes.
+    if isinstance(value, Decimal):
+        text = format(value, "f")
+        return text.rstrip("0").rstrip(".") if "." in text else text
+    return str(value)
 
 
 class DuplicateDeclarationRow(ValueError):
@@ -130,7 +139,9 @@ def compare_content(
             code = ref["line"][:6]
             coverage[code]["compared"] += 1
             if observations is not None:
-                observations[code].append(dict(ref, value=str(actual)))
+                observed, computed = observations
+                observed[code].append(dict(ref, value=cell_text(actual)))
+                computed[code].append(dict(ref, value=cell_text(expected)))
             if expected != actual:
                 differences.append(
                     dict(

@@ -1,0 +1,95 @@
+{
+  "organization": "KZ",
+  "base": "DEMO",
+  "release": "synthetic",
+  "snapshot": "S1",
+  "asOf": 20261231,
+  "revision": 1,
+  "assignments": [
+    {
+      "person": "P",
+      "department": "D",
+      "contract": "C",
+      "order": "HR1",
+      "source": "R1",
+      "position": "CLERK",
+      "first": 202501,
+      "last": 202612,
+      "opening": 0,
+      "history": [
+        {
+          "month": 202401,
+          "gross": 30000000
+        },
+        {
+          "month": 202402,
+          "gross": 30000000
+        },
+        {
+          "month": 202403,
+          "gross": 30000000
+        },
+        {
+          "month": 202404,
+          "gross": 30000000
+        },
+        {
+          "month": 202405,
+          "gross": 30000000
+        },
+        {
+          "month": 202406,
+          "gross": 30000000
+        },
+        {
+          "month": 202407,
+          "gross": 30000000
+        },
+        {
+          "month": 202408,
+          "gross": 30000000
+        },
+        {
+          "month": 202409,
+          "gross": 30000000
+        },
+        {
+          "month": 202410,
+          "gross": 30000000
+        },
+        {
+          "month": 202411,
+          "gross": 30000000
+        },
+        {
+          "month": 202412,
+          "gross": 30000000
+        }
+      ]
+    }
+  ],
+  "codes": [
+    {
+      "line": "BONUS",
+      "first": 202501,
+      "last": 202612,
+      "basis": "Synthetic",
+      "approved": true,
+      "treatment": "salary"
+    }
+  ],
+  "editions": [
+    {
+      "year": 2025,
+      "version": "kz-2025-v2",
+      "basis": "test-policy-2025",
+      "approved": true
+    },
+    {
+      "year": 2026,
+      "version": "kz-2026-v2",
+      "basis": "test-policy-2026",
+      "approved": true
+    }
+  ]
+}

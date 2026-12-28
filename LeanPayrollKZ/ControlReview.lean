@@ -132,6 +132,27 @@ private def authorizedDecision (plan d signal : Json) (today : Nat) : R Unit := 
     found := true
   ensure found
 
+-- Dates alone only establish chronology across distinct days.
+def beforeExecution (decision receipt : Json) : R Unit := do
+  let signed ← nat decision "date"
+  let executed ← nat receipt "date"
+  ensure (civilStamp signed && civilStamp executed && signed ≤ executed) "lateDecision"
+  if signed == executed then
+    let a ← nat decision "minute"
+    let b ← nat receipt "minute"
+    ensure (a < b && b < 1440) "lateDecision"
+
+def decisionTiming (data execution : Json) : R Unit := do
+  for d in ← rows data "decisions" do
+    let signal ← d.getObjVal? "signal"
+    if (← payText signal "priority") != "P1" then continue
+    let key ← ["person","contract"].mapM (payText signal)
+    for receipt in ← rows execution "receipts" do
+      if (← str receipt "kind") == "return" then continue
+      for part in ← rows receipt "allocations" do
+        if (← ["person","contract"].mapM (payText part)) == key then
+          beforeExecution d receipt
+
 def controlReview (j : Json) : R Json := do
   let plan := j.getObjValD "plan"
   let ym ← scopeMonth plan
@@ -147,6 +168,8 @@ def controlReview (j : Json) : R Json := do
     runIndex := runIndex.insert id (run :: runIndex.getD id [])
   let mut signals := #[]
   let mut faults := #[]
+  if has j "execution" && !(decisionTiming j (j.getObjValD "execution")).isOk then
+    faults := faults.push "PCC07"
   let mut results := #[]
   if runs.length != checks.size then faults := faults.push "runCount"
   let mut identity : Std.HashSet (List String) := {}

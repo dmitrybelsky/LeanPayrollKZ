@@ -305,6 +305,7 @@ private def timePayEvidence (p m sources report : Json) : R Unit := do
   ensure ((← payText data "organization") == (← payText m "organization") &&
     (← field report "matched" : Bool) && has data "windows")
   let ym ← nat m "month"
+  ensure (has p "approvedNorms" && p.getObjValD "approvedNorms" == data.getObjValD "approvedNorms")
   let c := data.getObjValD "confirmation"
   let day ← nat c "approvedOn"
   for (k,role) in [("owner","timekeeper"),("approvedBy","timeApprover")] do
@@ -468,6 +469,11 @@ def acceptanceGate (calculate : Json → Json) (j : Json) : R Json := do
   if has sources "P47" && !inventoryOk then
     blocked := blocked.push "P59"
     reasons := reasons.setObjVal! "P59" (toJson "inventoryUnconfirmed")
+  if has sources "P57" && has sources "P50" &&
+      !(decisionTiming (stageData sources "P57")
+        (((sources.getObjValD "P50").getObjValD "derived").getObjValD "execution")).isOk then
+    blocked := blocked.push "PCC07"
+    reasons := reasons.setObjVal! "PCC07" (toJson "paymentBeforeDecisionOrTimeUnknown")
   let reviewed := (reviewEvidence policy sources registry).isOk
   if has sources "P57" && (!reviewed || readiness.getObjValD "ready" != toJson true ||
       !(catalogueEvidence att policy m).isOk) then

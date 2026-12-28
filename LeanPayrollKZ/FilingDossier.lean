@@ -4,10 +4,40 @@ import LeanPayrollKZ.FilingWindow
 namespace Payroll.Domain
 open Lean
 
+private def cellNumber (s : String) : Bool :=
+  let unsigned := if s.startsWith "-" then s.drop 1 else s
+  match unsigned.splitOn "." with
+  | [n] => n.toNat?.isSome
+  | [n,d] => n.toNat?.isSome && d.length ≤ 2 && d.toNat?.isSome
+  | _ => false
+
+-- Restrict coordinates to the projection actually produced by the adapters.
+private def validCoordinate (year n : Nat) (code line slot : String) (c : Json) : Bool := Id.run do
+  if [2,5,6].contains n then
+    if line != code || ((nat c "row").toOption.getD 0) == 0 then return false
+    let cols := if n == 6 then ["D","E","F","G","H","I","J","K","L","M"]
+      else if n == 2 then
+        if year ≥ 2026 then ["O","Q","R","S","U","V","W","X","Y","Z","AA","AB","AC","AD","AE","AF","AG","AH","AI"]
+        else ["P","T","U","Z","AA","AB","AC","AD","AI","AJ","AK","AL","AM"]
+      else if year ≥ 2026 then ["G","H","J","K","L","N","O","P","Q","R","S","T","U","V","W","X","Y","Z","AA"]
+      else ["G","H","K","L","Q","R","S","T","U","Z","AA","AB","AC","AD"]
+    return cols.contains slot
+  let number := (line.drop 7).toNat?.getD 0
+  let limit := match n with
+    | 0 => if year ≥ 2026 then 15 else 14
+    | 1 => 21
+    | 3 => 9
+    | 4 => 3
+    | _ => 0
+  return line.startsWith (code ++ ".") && line.length == 10 && number > 0 && number ≤ limit &&
+    (["I","II","III","total","value"].contains slot || (n == 1 && number == 1 && ["A","B","C","D","E"].contains slot))
+
 private def sectionCount (r proof bridge : Json) : R Nat := do
+  let year ← nat (proof.getObjValD "template") "year"
   let decl ← r.getObjVal? "declaration"
   let app ← decl.getObjVal? "applicability"
   let cells ← bridge.getObjVal? "cells"
+  ensure (cells == bridge.getObjValD "computedCells") "cellSource"
   let coverage ← decl.getObjVal? "coverage"
   ensure (proof.getObjValD "applicability" == app && proof.getObjValD "cells" == cells &&
     (← cells.getObj?).size == 7 && (← coverage.getObj?).size == 7) "sectionInventory"
@@ -26,9 +56,17 @@ private def sectionCount (r proof bridge : Json) : R Nat := do
       ["missing","unsupported","different"].all (fun k => row.getObjValD k == toJson 0)) "cellCoverage"
     if required.contains code then
       ensure (!actual.isEmpty && (← str row "status") == "matchedCells") "missingSection"
+      let mut seen : Std.HashSet String := {}
       for c in actual do
-        ensure (((← payText c "line").take 6) == code) "cellSection"
-        discard (payText c "value")
+        let line ← payText c "line"
+        let coord := (c.setObjVal! "value" Json.null).compress
+        ensure (!seen.contains coord) "duplicateCoordinate"
+        seen := seen.insert coord
+        let slot ← payText c "slot"
+        ensure (validCoordinate year n code line slot c) "cellSection"
+        let value ← payText c "value"
+        let flag := line == "200.05" && slot == "G" || line == "200.06" && slot == "D"
+        ensure (cellNumber value || (flag && ["True","False"].contains value)) "cellValue"
     else ensure actual.isEmpty "unexpectedSection"
     total := total + actual.length
   ensure ((← nat decl "compared") == total) "cellCount"

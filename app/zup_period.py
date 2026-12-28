@@ -1,0 +1,213 @@
+"""Read-only local ZUP period replay. The control stream never supplies calculation inputs."""
+
+import argparse
+import csv
+import io
+import json
+import re
+import subprocess
+from hashlib import sha256
+from pathlib import Path
+
+from lean_bridge import run
+from report import amount, unique
+from statement import ERRORS, STATUS
+from zup import (
+    HEADER,
+    KEYS,
+    LABELS,
+    MINUTES,
+    control_text,
+    identifier,
+    number,
+    read_control,
+)
+
+
+def flat(text, schedule):
+    stream = csv.reader(io.StringIO(text, newline=""), delimiter=";", strict=True)
+    labels = ["Оклад", "Норма мин", "Приказ"] if schedule else ["Факт мин", "Документ"]
+    if next(stream, []) != HEADER + labels:
+        raise ValueError("invalidHeader")
+    for n, row in enumerate(stream, 2):
+        try:
+            if len(row) != len(HEADER) + len(labels):
+                raise ValueError("invalidWidth")
+            key = dict(zip(KEYS, map(identifier, row[:5])))
+            if not re.fullmatch(r"202[3-7]-(0[1-9]|1[0-2])", key["period"]):
+                raise ValueError("invalidMonth")
+            if schedule:
+                yield dict(
+                    key,
+                    salary=number(row[5], False),
+                    norm=number(row[6], True),
+                    order=identifier(row[7]),
+                )
+            else:
+                yield dict(
+                    key, worked=number(row[5], True), document=identifier(row[6])
+                )
+        except ValueError as exc:
+            raise ValueError(f"{exc} row {n}") from exc
+
+
+def load(folder, first, last, pin, last_month=12):
+    raw = {}
+    for role in ("scope", "profiles", "events", "schedule", "t13", "control"):
+        choices = (
+            ("json",) if role in {"scope", "profiles", "events"} else ("csv", "xlsx")
+        )
+        candidates = [folder / f"{role}.{ext}" for ext in choices]
+        found = [p for p in candidates if p.is_file()]
+        if len(found) != 1 or found[0].is_symlink():
+            raise ValueError(f"expectedOneFile {role}")
+        p = found[0]
+        raw[role] = (p, p.read_bytes())
+    inventory = dict(
+        format="ZUP-period-v1",
+        first=first,
+        last=last,
+        lastMonth=last_month,
+        files={p.name: sha256(data).hexdigest() for p, data in raw.values()},
+    )
+    digest = sha256(
+        json.dumps(inventory, sort_keys=True, separators=(",", ":")).encode()
+    ).hexdigest()
+    inventory["sha256"] = digest
+    if pin is None:
+        return inventory
+    if pin != digest:
+        raise ValueError("pinMismatch")
+    data = dict(first=first, last=last, lastMonth=last_month)
+    for role, (p, body) in raw.items():
+        try:
+            if p.suffix == ".json":
+                data[role] = json.loads(
+                    body.decode("utf-8-sig"), object_pairs_hook=unique
+                )
+            else:
+                text = control_text(p, raw=body)
+                if role == "control":
+                    external, data["fields"] = read_control(text)
+                    data["external"] = [
+                        dict(zip(KEYS, k), **v) for k, v in external.items()
+                    ]
+                else:
+                    data[role] = list(flat(text, role == "schedule"))
+        except (csv.Error, ValueError) as exc:
+            raise ValueError(f"{role} {exc}") from exc
+    return data
+
+
+def quarter(path, pin):
+    from chain200 import audit
+
+    bridge = {}
+    report, scope, _ = audit(Path(path), pin, bridge=bridge)
+    return dict(
+        scope=scope,
+        quarter=scope["quarter"],
+        contracts=bridge["contracts"],
+        accounts=bridge["accounts"],
+        warnings=report["warnings"],
+        coverage=report["declaration"].get("coverage", {}),
+        status=report["status"],
+        manifestSHA256=pin,
+    )
+
+
+def protocol(result):
+    output = io.StringIO(newline="")
+    writer = csv.writer(output, delimiter=";")
+    writer.writerow(
+        ["Результат", STATUS[result["status"]], "SHA-256", result["sha256"]]
+    )
+    writer.writerow(HEADER + ["Показатель", "Lean", "ЗУП", "ЗУП минус Lean", "Ед."])
+    for d in result["differences"]:
+        k = d["field"]
+        display = str if k in MINUTES else amount
+        writer.writerow(
+            [identifier(d[name]) for name in KEYS]
+            + [LABELS.get(k, ERRORS.get(k, k))]
+            + [
+                display(d[name]) if d.get(name) is not None else ""
+                for name in ("lean", "zup", "delta")
+            ]
+            + ["мин" if k in MINUTES else "тг"]
+        )
+    for field in result["unchecked"]:
+        writer.writerow(["Без проверки", LABELS.get(field, field)])
+    for q in result.get("quarters", []):
+        writer.writerow(
+            [q["quarter"], q["status"], "Месяцы с расхождениями", len(q["differences"])]
+        )
+    return "\ufeff" + output.getvalue()
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("folder", type=Path)
+    mode = p.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--pin")
+    mode.add_argument("--inventory", action="store_true")
+    p.add_argument("--first", type=int, default=2025)
+    p.add_argument("--last", type=int, default=2026)
+    p.add_argument("--last-month", type=int, choices=range(1, 13), default=12)
+    p.add_argument("--prior", type=Path)
+    p.add_argument("--prior-pin")
+    p.add_argument(
+        "--quarter", action="append", nargs=2, metavar=("MANIFEST", "SHA256")
+    )
+    p.add_argument("--verify-report", nargs=2, metavar=("REPORT", "SHA256"))
+    out = p.add_mutually_exclusive_group()
+    out.add_argument("--details", action="store_true")
+    out.add_argument("--csv", action="store_true")
+    args = p.parse_args()
+    try:
+        data = load(args.folder, args.first, args.last, args.pin, args.last_month)
+        if args.inventory:
+            print(json.dumps(data, sort_keys=True))
+            return 0
+        if (args.prior is None) != (args.prior_pin is None):
+            raise ValueError("priorPinRequired")
+        if args.prior:
+            data["prior"] = load(
+                args.prior, args.first, args.last, args.prior_pin, args.last_month
+            )
+        if args.quarter:
+            data["quarters"] = [quarter(*pair) for pair in args.quarter]
+        reply = run(
+            dict(
+                mode="rules", op="existingBase", data=dict(data, details=args.details)
+            ),
+            timeout=300,
+        )
+        if "error" in reply:
+            raise ValueError(reply["error"])
+        result = dict(reply["result"], sha256=args.pin, priorSHA256=args.prior_pin)
+        if args.verify_report:
+            previous, expected = args.verify_report
+            raw = Path(previous).read_bytes()
+            if sha256(raw).hexdigest() != expected:
+                raise ValueError("reportPinMismatch")
+            stored = json.loads(raw, object_pairs_hook=unique)
+            if json.dumps(stored, sort_keys=True) != json.dumps(result, sort_keys=True):
+                raise ValueError("reportMismatch")
+            result["restored"] = True
+        if args.csv:
+            print(protocol(result), end="")
+        else:
+            print(json.dumps(result, ensure_ascii=False, sort_keys=True))
+        return int(result["status"] != "matched")
+    except (ValueError, KeyError, TypeError, OSError, subprocess.SubprocessError) as e:
+        print(
+            json.dumps(
+                dict(error=str(e) if isinstance(e, ValueError) else "invalidPackage"),
+                ensure_ascii=False,
+            )
+        )
+        return 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

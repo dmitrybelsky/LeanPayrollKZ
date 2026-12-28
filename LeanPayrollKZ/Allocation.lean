@@ -13,7 +13,7 @@ structure ContractShare where
   deriving FromJson, ToJson
 
 -- Largest remainders, with ties resolved in canonical contract order.
-def shareMoney (total : Nat) (weights : List Nat) : Except String (List Nat) := do
+private def proposedShares (total : Nat) (weights : List Nat) : Except String (List Nat) := do
   let denom := weights.sum
   if denom == 0 && total != 0 then throw "zeroAllocationBase"
   let floors := weights.map (fun w => total*w / denom)
@@ -23,6 +23,25 @@ def shareMoney (total : Nat) (weights : List Nat) : Except String (List Nat) := 
     if x == y then a.2 ≤ b.2 else x > y
   let extra := (ranked.take (total-floors.sum)).map Prod.snd
   return floors.zipIdx.map fun (f,i) => f + if extra.contains i then 1 else 0
+
+-- Keep the postcondition at the boundary shared by every payroll allocation.
+def shareMoney (total : Nat) (weights : List Nat) : Except String (List Nat) :=
+  match proposedShares total weights with
+  | .error e => .error e
+  | .ok parts =>
+    if parts.sum = total ∧ parts.length = weights.length then .ok parts
+    else .error "allocationMismatch"
+
+theorem shareMoney_conserves (total : Nat) (weights parts : List Nat)
+    (h : shareMoney total weights = .ok parts) :
+    parts.sum = total ∧ parts.length = weights.length := by
+  unfold shareMoney at h
+  split at h
+  · contradiction
+  · split at h
+    · cases h
+      assumption
+    · contradiction
 
 def allocatePay (parts : List ContractShare) (s : Slip) (ym hazardous oppv advance : Nat)
     (orders : List (String × Nat)) : Except String Json := do

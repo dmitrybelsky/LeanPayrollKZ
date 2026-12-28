@@ -400,7 +400,10 @@ def audit(path, pin, prior=None, *, show_bins=False, observe=None, bridge=None):
             accounts=result["accounts"],
             request=pay["forms"][0],
             cells=cells,
+            computedCells={k: [] for k in SECTIONS},
         )
+    if bridge is not None:
+        cells = (cells, bridge["computedCells"])
     if "movements" not in parts["balances"]:
         warnings.append("missingPaymentControls")
     if "declaration" not in parts:

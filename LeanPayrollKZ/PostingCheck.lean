@@ -1,3 +1,4 @@
+import LeanPayrollKZ.Inventory
 import LeanPayrollKZ.Execution
 
 namespace Payroll.Domain
@@ -143,6 +144,39 @@ private def checkTrial (j : Json) (expected actual : List Json) : R (Array Json)
   return issues
 
 -- Cancelled pairs stay in the general ledger. Only surviving entries match payroll.
+-- Rebuild the liability using leave books, average earnings and the incremental
+-- employer charges. Equal turnovers alone cannot identify the correct holder.
+private def reserveInventory (journal change : Json) (active : Std.HashMap String Json) : R Unit := do
+  let ym ← nat journal "month"
+  let close := ym*100 + ((monthLengths (ym/100))[ym%100-1]?).getD 0
+  let account ← payText change "liability"
+  let mut movements : Std.TreeMap (String × String) Int := {}
+  for id in ← field change "ids" (α := List String) do
+    let some e := active[id]? | throw "reserveDocument"
+    let key := (← payText e "person",← payText e "contract")
+    let amount ← nat e "amount"
+    let delta := if e.getObjValD "credit" == toJson account then (amount:Int) else -(amount:Int)
+    movements := movements.insert key (movements.getD key 0 + delta)
+  let mut opening : Int := 0
+  let mut closing : Int := 0
+  let mut people : Std.HashSet String := {}
+  for raw in ← rows change "inventories" do
+    let q ← fromJson? (α := Inventory) raw
+    ensure (toJson q == raw && q.asOf == close && !people.contains q.person) "reserveScope"
+    people := people.insert q.person
+    let result ← runInventory q
+    ensure (result.getObjValD "status" == toJson "ready") "reserveReview"
+    for row in ← rows result "items" do
+      let key := (q.person,← payText row "contract")
+      let start : Int ← field row "opening"
+      let target := (← field row "value" : Int) + (← field row "burden" : Int)
+      ensure (target-start == movements.getD key 0) "reserveMovement"
+      movements := movements.erase key
+      opening := opening + start
+      closing := closing + target
+  ensure (!people.isEmpty && movements.isEmpty && (← field change "opening" : Int) == opening &&
+    (← field change "closing" : Int) == closing) "reserveTotal"
+
 private def liabilityChanges (journal : Json) (chart : Std.TreeMap String Json)
     (active : Std.HashMap String Json) : R Unit := do
   let mut seen : Std.HashSet String := {}
@@ -163,6 +197,7 @@ private def liabilityChanges (journal : Json) (chart : Std.TreeMap String Json)
       let n ← nat e "amount"
       total := total + if plus then (n:Int) else -(n:Int)
     ensure (total == (← field change "closing" : Int)) "liabilityChange"
+    if has change "inventories" then reserveInventory journal change active
   for (id,e) in active do
     let k ← payText e "kind"
     if k.startsWith "reserve" || k.startsWith "special:" || k.startsWith "chargeUse:" ||
@@ -315,14 +350,13 @@ def costHistory (j : Json) : R Json := do
     let amounts := periods.map (fun p => costSum p key)
     let series := obj [("person", toJson key.1), ("kind", toJson key.2),
                        ("amounts", toJson amounts)]
-    match amounts with
-    | [_, _, previous, current] =>
-      let changes := if current == previous then out.2 else out.2 ++ [
-        obj [("person", toJson key.1), ("kind", toJson key.2),
-             ("previous", toJson previous), ("current", toJson current),
-             ("change", toJson (current - previous))]]
-      (out.1 ++ [series], changes)
-    | _ => (out.1 ++ [series], out.2)) (([], []) : List Json × List Json)
+    let pairs := ([m3,m2,m1].zip [m2,m1,month]).zip (amounts.zip amounts.tail)
+    let changes := pairs.filterMap fun ((prev,on),(a,b)) =>
+      if a == b then none else some (obj [
+        ("person",toJson key.1),("kind",toJson key.2),
+        ("previousMonth",toJson prev),("month",toJson on),
+        ("previous",toJson a),("current",toJson b),("change",toJson (b-a))])
+    (out.1 ++ [series], out.2 ++ changes)) (([], []) : List Json × List Json)
   pure (obj [("month", toJson month), ("periods", toJson [m3, m2, m1, month]),
              ("series", toJson result.1), ("changes", toJson result.2)])
 

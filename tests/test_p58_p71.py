@@ -419,7 +419,7 @@ class SignedGate(unittest.TestCase):
                     contract="CA",
                     hour=19999999,
                 )
-                time.update(organization="KZ", windows=[rate])
+                time.update(organization="KZ", windows=[rate], approvedNorms=[rate.copy()])
                 time_access = [
                     dict(
                         subject="time",
@@ -438,6 +438,7 @@ class SignedGate(unittest.TestCase):
                         end=rate["periodEnd"],
                     ),
                 ]
+                self.policy["approvedNorms"] = [rate.copy()]
                 self.policy["timeAccess"] = time_access
 
                 def stage_time():

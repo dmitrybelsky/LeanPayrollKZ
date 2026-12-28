@@ -1,0 +1,269 @@
+{
+  "payments": [
+    {
+      "id": "B202501",
+      "operation": "OP202501",
+      "kind": "credit",
+      "person": "P",
+      "contract": "C",
+      "month": 202501,
+      "date": 20250128,
+      "minute": 660,
+      "amount": 23760000
+    },
+    {
+      "id": "B202502",
+      "operation": "OP202502",
+      "kind": "credit",
+      "person": "P",
+      "contract": "C",
+      "month": 202502,
+      "date": 20250228,
+      "minute": 660,
+      "amount": 23760000
+    },
+    {
+      "id": "B202503",
+      "operation": "OP202503",
+      "kind": "credit",
+      "person": "P",
+      "contract": "C",
+      "month": 202503,
+      "date": 20250328,
+      "minute": 660,
+      "amount": 23760000
+    },
+    {
+      "id": "B202504",
+      "operation": "OP202504",
+      "kind": "credit",
+      "person": "P",
+      "contract": "C",
+      "month": 202504,
+      "date": 20250428,
+      "minute": 660,
+      "amount": 23760000
+    },
+    {
+      "id": "B202505",
+      "operation": "OP202505",
+      "kind": "credit",
+      "person": "P",
+      "contract": "C",
+      "month": 202505,
+      "date": 20250528,
+      "minute": 660,
+      "amount": 23760000
+    },
+    {
+      "id": "B202506",
+      "operation": "OP202506",
+      "kind": "credit",
+      "person": "P",
+      "contract": "C",
+      "month": 202506,
+      "date": 20250628,
+      "minute": 660,
+      "amount": 23760000
+    },
+    {
+      "id": "B202507",
+      "operation": "OP202507",
+      "kind": "credit",
+      "person": "P",
+      "contract": "C",
+      "month": 202507,
+      "date": 20250728,
+      "minute": 660,
+      "amount": 23760000
+    },
+    {
+      "id": "B202508",
+      "operation": "OP202508",
+      "kind": "credit",
+      "person": "P",
+      "contract": "C",
+      "month": 202508,
+      "date": 20250828,
+      "minute": 660,
+      "amount": 23760000
+    },
+    {
+      "id": "B202509",
+      "operation": "OP202509",
+      "kind": "credit",
+      "person": "P",
+      "contract": "C",
+      "month": 202509,
+      "date": 20250928,
+      "minute": 660,
+      "amount": 23760000
+    },
+    {
+      "id": "B202510",
+      "operation": "OP202510",
+      "kind": "credit",
+      "person": "P",
+      "contract": "C",
+      "month": 202510,
+      "date": 20251028,
+      "minute": 660,
+      "amount": 23760000
+    },
+    {
+      "id": "B202511",
+      "operation": "OP202511",
+      "kind": "credit",
+      "person": "P",
+      "contract": "C",
+      "month": 202511,
+      "date": 20251128,
+      "minute": 660,
+      "amount": 23760000
+    },
+    {
+      "id": "B202512",
+      "operation": "OP202512",
+      "kind": "credit",
+      "person": "P",
+      "contract": "C",
+      "month": 202512,
+      "date": 20251228,
+      "minute": 660,
+      "amount": 23760000
+    },
+    {
+      "id": "B202601",
+      "operation": "OP202601",
+      "kind": "credit",
+      "person": "P",
+      "contract": "C",
+      "month": 202601,
+      "date": 20260128,
+      "minute": 660,
+      "amount": 23760000
+    },
+    {
+      "id": "B202602",
+      "operation": "OP202602",
+      "kind": "credit",
+      "person": "P",
+      "contract": "C",
+      "month": 202602,
+      "date": 20260228,
+      "minute": 660,
+      "amount": 23760000
+    },
+    {
+      "id": "B202603",
+      "operation": "OP202603",
+      "kind": "credit",
+      "person": "P",
+      "contract": "C",
+      "month": 202603,
+      "date": 20260328,
+      "minute": 660,
+      "amount": 23760000
+    },
+    {
+      "id": "B202604",
+      "operation": "OP202604",
+      "kind": "credit",
+      "person": "P",
+      "contract": "C",
+      "month": 202604,
+      "date": 20260428,
+      "minute": 660,
+      "amount": 23760000
+    },
+    {
+      "id": "B202605",
+      "operation": "OP202605",
+      "kind": "credit",
+      "person": "P",
+      "contract": "C",
+      "month": 202605,
+      "date": 20260528,
+      "minute": 660,
+      "amount": 23760000
+    },
+    {
+      "id": "B202606",
+      "operation": "OP202606",
+      "kind": "credit",
+      "person": "P",
+      "contract": "C",
+      "month": 202606,
+      "date": 20260628,
+      "minute": 660,
+      "amount": 23760000
+    },
+    {
+      "id": "B202607",
+      "operation": "OP202607",
+      "kind": "credit",
+      "person": "P",
+      "contract": "C",
+      "month": 202607,
+      "date": 20260728,
+      "minute": 660,
+      "amount": 23760000
+    },
+    {
+      "id": "B202608",
+      "operation": "OP202608",
+      "kind": "credit",
+      "person": "P",
+      "contract": "C",
+      "month": 202608,
+      "date": 20260828,
+      "minute": 660,
+      "amount": 23760000
+    },
+    {
+      "id": "B202609",
+      "operation": "OP202609",
+      "kind": "credit",
+      "person": "P",
+      "contract": "C",
+      "month": 202609,
+      "date": 20260928,
+      "minute": 660,
+      "amount": 23760000
+    },
+    {
+      "id": "B202610",
+      "operation": "OP202610",
+      "kind": "credit",
+      "person": "P",
+      "contract": "C",
+      "month": 202610,
+      "date": 20261028,
+      "minute": 660,
+      "amount": 23760000
+    },
+    {
+      "id": "B202611",
+      "operation": "OP202611",
+      "kind": "credit",
+      "person": "P",
+      "contract": "C",
+      "month": 202611,
+      "date": 20261128,
+      "minute": 660,
+      "amount": 23760000
+    },
+    {
+      "id": "B202612",
+      "operation": "OP202612",
+      "kind": "credit",
+      "person": "P",
+      "contract": "C",
+      "month": 202612,
+      "date": 20261228,
+      "minute": 660,
+      "amount": 23760000
+    }
+  ],
+  "adjustments": []
+}

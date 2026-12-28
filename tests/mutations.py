@@ -1,5 +1,6 @@
 """Run isolated variants through Lean without editing the checkout."""
 import json
+import os
 import subprocess
 import tempfile
 from pathlib import Path
@@ -54,39 +55,76 @@ def check_benefits(work):
 
 
 def main():
-    source = "import Std\nimport Lean.Data.Json\n" + "\n".join(
-        line for name in MODULES for line in (ROOT / name).read_text().splitlines()
-        if not line.startswith("import ")
-    )
+    modules = {name: (ROOT / name).read_text() for name in MODULES}
+    source = "\n".join(modules.values())
     data = (ROOT / "examples/2026-12.json").read_text()
     with tempfile.TemporaryDirectory() as temp:
         check_benefits(temp)
-        path = Path(temp) / "Variant.lean"
-
-        def run(text, data=data):
-            path.write_text(text)
-            proc = subprocess.run(["lean", "--run", path], input=data, text=True,
-                                  capture_output=True, check=True, timeout=60)
-            return json.loads(proc.stdout)
-
-        # Build once for the untouched examples. Each mutant still runs through
-        # Lean in isolation. Check the assembled source against the executable.
         subprocess.run(["lake", "build", "payroll"], cwd=ROOT, check=True)
+        # Preserve private declarations and module initializers. Compile only the
+        # changed body into a fresh overlay, then run the original entry point.
+        library = ROOT / ".lake/build/lib/lean"
+        env = dict(os.environ, LEAN_PATH=str(library))
+
+        def run(change=None, data=data):
+            with tempfile.TemporaryDirectory(dir=temp) as folder:
+                work = Path(folder)
+                if change:
+                    old, new = change
+                    (name,) = [n for n, src in modules.items() if old in src]
+                    path = work / name
+                    path.parent.mkdir(parents=True, exist_ok=True)
+                    path.write_text(modules[name].replace(old, new))
+                    target = path.with_suffix(".olean")
+                    for compiled in library.rglob("*.olean"):
+                        dest = work / compiled.relative_to(library)
+                        if dest != target:
+                            dest.parent.mkdir(exist_ok=True, parents=True)
+                            dest.symlink_to(compiled)
+                    subprocess.run(["lean", "-o", target, path], cwd=work,
+                                   env=env, check=True, timeout=90)
+                proc = subprocess.run(["lean", "--run", ROOT / "Main.lean"], input=data,
+                                      cwd=ROOT, env=dict(env, LEAN_PATH=str(work) if change else str(library)),
+                                      capture_output=True, text=True, timeout=60)
+                # An edit before a deriving clause can rename generated helpers.
+                # Re-elaborate consumers when their cached bytecode names one.
+                if change and "unknown declaration" in proc.stderr + proc.stdout:
+                    changed = {name}
+                    for consumer, body in modules.items():
+                        if consumer == "Main.lean" or consumer == name:
+                            continue
+                        imports = {line.split()[1].replace(".", "/") + ".lean"
+                                   for line in body.splitlines() if line.startswith("import LeanPayrollKZ")}
+                        if not imports.intersection(changed):
+                            continue
+                        changed.add(consumer)
+                        file = work / consumer
+                        file.write_text(body)
+                        obj = file.with_suffix(".olean")
+                        obj.unlink(missing_ok=True)
+                        subprocess.run(["lean", "-o", obj, file], cwd=work, check=True,
+                                       env=dict(env, LEAN_PATH=str(work)), timeout=90)
+                    proc = subprocess.run(["lean", "--run", ROOT / "Main.lean"], input=data,
+                                          env=dict(env, LEAN_PATH=str(work)), cwd=ROOT,
+                                          capture_output=True, text=True, timeout=60)
+                if proc.returncode:
+                    raise RuntimeError(proc.stderr + proc.stdout)
+                return json.loads(proc.stdout)
 
         def reference(raw):
             proc = subprocess.run([ROOT / ".lake/build/bin/payroll"], input=raw, text=True,
                                   capture_output=True, check=True, timeout=10)
             return json.loads(proc.stdout)
 
-        baseline = run(source)
+        baseline = run()
         if baseline != reference(data):
-            raise RuntimeError("assembled baseline differs from payroll")
+            raise RuntimeError("module baseline differs from payroll")
         if (baseline["net"], baseline["opvr"], baseline["vosms"]) != (25057500, 1050000, 600000):
             raise RuntimeError(baseline)
         for old, new, key, expected in CHANGES:
             if source.count(old) != 1:
                 raise ValueError(old)
-            changed = run(source.replace(old, new))
+            changed = run((old, new))
             if changed.get(key) != expected or baseline.get(key) == expected:
                 raise RuntimeError(changed)
             print(f"Detected {old} -> {new} ({key})")
@@ -99,7 +137,7 @@ def main():
         ]:
             if source.count(old) != 1:
                 raise ValueError(old)
-            changed = run(source.replace(old, new), historical)
+            changed = run((old, new), historical)
             if changed.get(key) != expected or original.get(key) == expected:
                 raise RuntimeError(changed)
             print(f"Detected {old} -> {new} ({key})")
@@ -180,7 +218,7 @@ def main():
             data = (ROOT / "examples" / (example + ".json")).read_text()
             if source.count(old) != 1 or select(reference(data)) != expected:
                 raise ValueError(example)
-            if select(run(source.replace(old, new), data)) != wrong:
+            if select(run((old, new), data)) != wrong:
                 raise RuntimeError(example)
             print(f"Detected {old} -> {new} ({example})")
 

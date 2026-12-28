@@ -1,0 +1,185 @@
+[
+  {
+    "person": "P",
+    "ledger": {
+      "mode": "taxes",
+      "birthYear": 1990,
+      "months": [
+        {
+          "month": 202501,
+          "regime": "company",
+          "status": "ordinary",
+          "basic": false,
+          "employmentChange": false
+        },
+        {
+          "month": 202502,
+          "regime": "company",
+          "status": "ordinary",
+          "basic": false,
+          "employmentChange": false
+        },
+        {
+          "month": 202503,
+          "regime": "company",
+          "status": "ordinary",
+          "basic": false,
+          "employmentChange": false
+        },
+        {
+          "month": 202504,
+          "regime": "company",
+          "status": "ordinary",
+          "basic": false,
+          "employmentChange": false
+        },
+        {
+          "month": 202505,
+          "regime": "company",
+          "status": "ordinary",
+          "basic": false,
+          "employmentChange": false
+        },
+        {
+          "month": 202506,
+          "regime": "company",
+          "status": "ordinary",
+          "basic": false,
+          "employmentChange": false
+        },
+        {
+          "month": 202507,
+          "regime": "company",
+          "status": "ordinary",
+          "basic": false,
+          "employmentChange": false
+        },
+        {
+          "month": 202508,
+          "regime": "company",
+          "status": "ordinary",
+          "basic": false,
+          "employmentChange": false
+        },
+        {
+          "month": 202509,
+          "regime": "company",
+          "status": "ordinary",
+          "basic": false,
+          "employmentChange": false
+        },
+        {
+          "month": 202510,
+          "regime": "company",
+          "status": "ordinary",
+          "basic": false,
+          "employmentChange": false
+        },
+        {
+          "month": 202511,
+          "regime": "company",
+          "status": "ordinary",
+          "basic": false,
+          "employmentChange": false
+        },
+        {
+          "month": 202512,
+          "regime": "company",
+          "status": "ordinary",
+          "basic": false,
+          "employmentChange": false
+        },
+        {
+          "month": 202601,
+          "regime": "company",
+          "status": "ordinary",
+          "basic": false,
+          "employmentChange": false
+        },
+        {
+          "month": 202602,
+          "regime": "company",
+          "status": "ordinary",
+          "basic": false,
+          "employmentChange": false
+        },
+        {
+          "month": 202603,
+          "regime": "company",
+          "status": "ordinary",
+          "basic": false,
+          "employmentChange": false
+        },
+        {
+          "month": 202604,
+          "regime": "company",
+          "status": "ordinary",
+          "basic": false,
+          "employmentChange": false
+        },
+        {
+          "month": 202605,
+          "regime": "company",
+          "status": "ordinary",
+          "basic": false,
+          "employmentChange": false
+        },
+        {
+          "month": 202606,
+          "regime": "company",
+          "status": "ordinary",
+          "basic": false,
+          "employmentChange": false
+        },
+        {
+          "month": 202607,
+          "regime": "company",
+          "status": "ordinary",
+          "basic": false,
+          "employmentChange": false
+        },
+        {
+          "month": 202608,
+          "regime": "company",
+          "status": "ordinary",
+          "basic": false,
+          "employmentChange": false
+        },
+        {
+          "month": 202609,
+          "regime": "company",
+          "status": "ordinary",
+          "basic": false,
+          "employmentChange": false
+        },
+        {
+          "month": 202610,
+          "regime": "company",
+          "status": "ordinary",
+          "basic": false,
+          "employmentChange": false
+        },
+        {
+          "month": 202611,
+          "regime": "company",
+          "status": "ordinary",
+          "basic": false,
+          "employmentChange": false
+        },
+        {
+          "month": 202612,
+          "regime": "company",
+          "status": "ordinary",
+          "basic": false,
+          "employmentChange": false
+        }
+      ],
+      "opening": {
+        "tax": 0,
+        "taxable": 0,
+        "basic": 0,
+        "unused": 0
+      }
+    }
+  }
+]

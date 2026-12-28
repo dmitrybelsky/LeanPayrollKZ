@@ -157,6 +157,8 @@ def quarter(y):
     cells = {
         f"200.0{i}": [dict(line=f"200.0{i}.001", slot="I", value="0")] for i in range(7)
     }
+    for code, slot in [("200.02", "Z"), ("200.05", "H"), ("200.06", "E")]:
+        cells[code] = [dict(line=code, row=1, slot=slot, value="0")]
     cells["200.00"][0]["value"] = "12"
     coverage = {
         k: dict(
@@ -230,7 +232,7 @@ def quarter(y):
     )
     proof["months"] = []
     bridge = dict(
-        cells=cells, contracts=[], accounts=[], request=dict(quarter=scope["quarter"])
+        cells=cells, computedCells=deepcopy(cells), contracts=[], accounts=[], request=dict(quarter=scope["quarter"])
     )
     for m in [10, 11, 12]:
         wage = dict(person="A", contract="C", department="D", gross=120, net=100)
@@ -411,6 +413,7 @@ class Filing(unittest.TestCase):
         r["declaration"]["coverage"]["200.04"].update(compared=0, status="noEvidence")
         d["dossier"]["cells"]["200.04"] = []
         d["bridge"]["cells"]["200.04"] = []
+        d["bridge"]["computedCells"]["200.04"] = []
         self.assertFalse(rule("filingDossier", **d)["verified"])
         for a in [d["dossier"], r["declaration"]]:
             a["applicability"]["required"].remove("200.04")

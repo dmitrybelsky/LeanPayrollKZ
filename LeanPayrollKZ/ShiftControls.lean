@@ -256,6 +256,14 @@ private def importIssues (j : Json) : R (Array Json) := do
 
 -- A closed calculation pins the original inputs, including non-working time
 -- and policy versions, independently of the computed totals.
+private def scheduleMatches (j : Json) : R Unit := do
+  let fields := ["person","contract","first","periodEnd","norm"]
+  let norms ← rows j "approvedNorms"
+  let windows ← rows j "windows"
+  let project := fun (w : Json) => obj (fields.map fun k => (k,w.getObjValD k))
+  ensure (!norms.isEmpty && ((norms.map project).map Json.compress).mergeSort ==
+    ((windows.map project).map Json.compress).mergeSort) "normMismatch"
+
 def shiftAudit (j : Json) : R Json := do
   let result ← shiftIntervals j
   if !["calculation","versions","terms","rotation","actual","combinations","parallel"].any (has j) then
@@ -289,6 +297,7 @@ def shiftAudit (j : Json) : R Json := do
   if has j "windows" && (charges == Json.null || charges != run.getObjValD "lines" || ids.length != 2) then
     issues := issues.push (flagRow "KZ13" "accrualMismatch")
   if has j "windows" then
+    if !(scheduleMatches j).isOk then issues := issues.push (flagRow "F087" "normMismatch")
     issues := issues ++ ((importIssues j).toOption.getD #[flagRow "F160" "missingConfirmation"])
   let mut replaced := []
   if has j "correction" then

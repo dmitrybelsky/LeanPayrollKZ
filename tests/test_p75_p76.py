@@ -231,6 +231,7 @@ def priced(y):
     q["organization"] = "KZ"
     base = y * 10000 + 600
     q["windows"] = [window(base + 1, base + 7, 120), window(base + 8, base + 30, 360)]
+    q["approvedNorms"] = deepcopy(q["windows"])
     q.pop("calculation")
     return q
 
@@ -249,6 +250,7 @@ class Charges(unittest.TestCase):
             a, b = q["windows"]
             a.update(nightBP=20000, norm=100)
             b.update(offDays=[y * 10000 + 608], norm=330)
+            q["approvedNorms"] = deepcopy(q["windows"])
             calculate(q)
             out = rule("shiftAudit", **q)
             self.assertTrue(out["matched"], out)
@@ -385,6 +387,7 @@ class Transitions(unittest.TestCase):
             q["terms"][0].update(date=d, through=next_day)
             q["periodEnds"] = q["approvedPeriodEnds"] = [d, next_day]
             q["windows"] = [window(d, d, 120 + extra), window(next_day, next_day, 360)]
+            q["approvedNorms"] = deepcopy(q["windows"])
             calculate(q)
             r = rule("shiftAudit", **q)
             self.assertTrue(r["matched"], r)

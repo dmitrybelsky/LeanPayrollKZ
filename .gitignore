@@ -21,3 +21,5 @@ runs/
 !examples/fno-control.csv
 
 !examples/branch-control.csv
+
+!examples/zup-period/*.csv
