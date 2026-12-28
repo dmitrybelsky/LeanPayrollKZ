@@ -94,12 +94,16 @@ def money(n):
     return ("-" if n < 0 else "") + f"{abs(n) // 100}.{abs(n) % 100:02}"
 
 
-def render(report, lang, slip=None):
+def render(report, lang, slip=None, form=None):
     idx = {"ru": 1, "kk": 2, "en": 3}[lang]
     labels = {x[0]: x[idx] for x in (v.split("|") for v in LABELS.splitlines())}
-    title = labels["slip" if slip else "sheet"]
+    kind = form["kind"] if form else ("slip" if slip else "sheet")
+    title = labels[kind]
+    layout = ""
+    if form:
+        layout = f' data-edition="{form["edition"]}" data-template="{escape(form["template"])}"'
     buf = [
-        f'<!doctype html><html lang="{lang}"><meta charset="utf-8"><title>{title}</title>',
+        f'<!doctype html><html lang="{lang}"{layout}><meta charset="utf-8"><title>{title}</title>',
         "<style>body{font:14px system-ui;color:#142938}table{border-collapse:collapse;width:100%}th,td{padding:.45em;border:1px solid #abc;text-align:right}th{background:#e6eff3}tr{break-inside:avoid}h2{break-after:avoid}@page{size:A4 landscape;margin:12mm}</style>",
         f"<h1>{title} · {escape(report['organization'])} · {report['month']} · {escape(report['run'])} v{report['version']} · KZT</h1>",
     ]
@@ -128,7 +132,13 @@ def render(report, lang, slip=None):
     worker = "person name department contract"
     summary = "gross withheld net paid balance"
     charges = "opv opvTransferred ipn vosms opvr oppv so sn oosms employer"
-    if slip is not None:
+    if kind == "income":
+        table("income", worker + " gross opv vosms ipn withheld net", [slip])
+    elif form and kind == "sheet":
+        fields = "gross opv vosms ipn withheld net paid balance"
+        table("sheet", worker + " " + fields, report["slips"])
+        table("totals", fields, [report["totals"]])
+    elif slip is not None:
         table("slip", worker + " " + summary, [slip])
         table("items", "kind document amount", slip["items"])
         table("basis", "opv opvTransferred opvDifference vosms ipn", [slip])

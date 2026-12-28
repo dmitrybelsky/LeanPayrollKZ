@@ -129,6 +129,7 @@ def postingDraft (j : Json) : R Json := do
   let payments ← executionEntries j month
   ensure (payments.isEmpty || !rowsIn.any (fun e => e.getObjValD "kind" == toJson "payment:salary"))
     "doublePaymentSource"
+  let mut identities : Std.HashSet String := {}
   let mut seq : Std.HashMap String Nat := {}
   let (special,flags) ← specialReserves (← opt j "supplements" ([] : List Json)) rowsIn month
   issues := issues ++ flags
@@ -141,7 +142,15 @@ def postingDraft (j : Json) : R Json := do
     let group := (toJson [org,toString month,doc,person,k]).compress
     let i := seq.getD group 0 + 1
     seq := seq.insert group i
-    let key := group ++ "/" ++ toString i
+    -- Explicit source lines distinguish equal instalments without relying on input order.
+    let mut key := group ++ "/" ++ toString i
+    let mut identity := (e.setObjVal! "id" Json.null).compress
+    if has e "sourceLine" then
+      let line ← payText e "sourceLine"
+      key := group ++ "/line/" ++ line
+      identity := (toJson [doc,line]).compress
+    ensure (!identities.contains identity) "duplicateSourceLine"
+    identities := identities.insert identity
     let mut row := ((e.setObjVal! "organization" (toJson org)).setObjVal! "month" (toJson month)).setObjVal!
       "id" (toJson key)
     if !k.startsWith "payment:" then
@@ -210,6 +219,15 @@ def fundPostings (j : Json) : R Json := do
     ensure (!prior.contains key) "duplicatePrior"
     prior := prior.insert key (← nat p "amount")
   let mut entries := #[]
+  let mut recognitions : Std.HashMap (String × String × Nat × Nat) (Array Json) := {}
+  let mut lines : Std.HashSet (String × String) := {}
+  for r in ← opt j "recognitions" ([] : List Json) do
+    let key ← levyKey r
+    let line := (← payText r "document", ← payText r "line")
+    let d ← nat r "date"
+    ensure (validDate d && d/100 == ym && d ≤ q.asOf && !lines.contains line) "recognitionScope"
+    lines := lines.insert line
+    recognitions := recognitions.insert key ((recognitions.getD key #[]).push r)
   for item in ← rows ledger "items" do
     let key ← levyKey item
     let fund ← str item "fund"
@@ -238,7 +256,19 @@ def fundPostings (j : Json) : R Json := do
       let cost ← payText j "expense"
       let acct ← payText j "penaltyAccount"
       let (dt,ct) := if delta > 0 then (cost,acct) else (acct,cost)
-      entries := entries.push (post "penalty" (← payText j "document") dt ct delta.natAbs q.asOf)
+      if has j "recognitions" then
+        let mut total := 0
+        for r in recognitions.getD key #[] do
+          let signed ← field r "amount" (α := Int)
+          ensure (signed * delta > 0) "recognitionSign"
+          total := total + signed
+          let entry := post "penalty" (← payText r "document") dt ct signed.natAbs (← nat r "date")
+          entries := entries.push (entry.setObjVal! "sourceLine" (r.getObjValD "line"))
+        ensure (total == delta) "recognitionTotal"
+        recognitions := recognitions.erase key
+      else
+        entries := entries.push (post "penalty" (← payText j "document") dt ct delta.natAbs q.asOf)
+  ensure (recognitions.isEmpty) "unusedRecognition"
   ensure (prior.isEmpty) "unusedPrior"
   return ledger.setObjVal! "entries" (toJson entries)
 

@@ -1,3 +1,4 @@
+import LeanPayrollKZ.ReportRelease
 import LeanPayrollKZ.StatementLedger
 import LeanPayrollKZ.ShiftControls
 import LeanPayrollKZ.ControlReview
@@ -93,6 +94,9 @@ private def recompute (k : String) (m data derived : Json) : R Json := do
       signedGrant context response (runScope m) purpose "gateway" (← str (m.getObjValD "inputs") k))
     for line in ← rows dispatch "items" do
       ensure ((← nat line "sent") ≤ (← nat response "signedOn"))
+    if k == "P53" && has data "reportPin" then
+      return ← reportDelivery (derived.mergeObj (obj [("dispatch",dispatch),("reportPin",data.getObjValD "reportPin"),
+        ("manifest",(m.getObjValD "inputs").getObjValD k)]))
     deliveryCheck (obj [("dispatch",dispatch),("response",response)])
   | "P55" =>
     ensure (data.getObjValD "month" == toJson ym &&
@@ -288,6 +292,13 @@ def acceptanceGate (j : Json) : R Json := do
   if has sources "P46" && !(personnelEvidence policy m sources).isOk then
     blocked := blocked.push "P60"
     reasons := reasons.setObjVal! "P60" (toJson "personnelUnconfirmed")
+  if has sources "P52" then
+    let pin := (stageData sources "P52").getObjValD "trialPin"
+    if !approvedStage policy m "P52" || pin != policy.getObjValD "trialPin" ||
+        !Transport.lowerHex (pin.getStr?.toOption.getD "") ||
+        ((sources.getObjValD "P52").getObjValD "derived").getObjValD "trialVerified" != toJson true then
+      blocked := blocked.push "P67"
+      reasons := reasons.setObjVal! "P67" (toJson "trialUnconfirmed")
   if has sources "P49" && !(filingEvidence policy m sources (j.getObjValD "reports")).isOk then
     blocked := blocked.push "P65"
     reasons := reasons.setObjVal! "P65" (toJson "filingChainUnconfirmed")
@@ -328,6 +339,12 @@ def acceptanceGate (j : Json) : R Json := do
     let entry := reports.getObjValD k
     ensure (sameScope m entry && (← payText entry "stage") == k) "reportScope"
     let r := entry.getObjValD "result"
+    let repeated := reproduce k m entry (sources.getObjValD k)
+    if k == "P53" && (!approvedStage policy m k || !has (stageData sources k) "reportPin" ||
+        r.getObjValD "issued" != toJson true ||
+        !repeated.isOk) then
+      blocked := blocked.push "P68"
+      reasons := reasons.setObjVal! "P68" (toJson "reportDeliveryUnconfirmed")
     if k == "P49" && [r, r.getObjValD "scope", r.getObjValD "receipt"].any
         (fun x => has x "revision" && x.getObjValD "revision" != m.getObjValD "revision") then
       blocked := blocked.push k
@@ -338,7 +355,7 @@ def acceptanceGate (j : Json) : R Json := do
         blocked := blocked.push k
         reasons := reasons.setObjVal! k (toJson reason)
         continue
-    if let .error reason := reproduce k m entry ((j.getObjValD "sources").getObjValD k) then
+    if let .error reason := repeated then
       blocked := blocked.push k
       reasons := reasons.setObjVal! k (toJson reason)
       continue

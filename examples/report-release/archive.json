@@ -1,0 +1,112 @@
+{
+  "month": 202607,
+  "profiles": [
+    {
+      "category": "other",
+      "funding": "own",
+      "hired": 20230101,
+      "items": [
+        {
+          "account": "7010",
+          "amount": 28500000,
+          "document": "Sheet-A",
+          "kind": "base"
+        },
+        {
+          "account": "3244",
+          "amount": 1500000,
+          "document": "Sick-1",
+          "kind": "sick"
+        }
+      ],
+      "military": true,
+      "minutes": 9840,
+      "name": "Demo B",
+      "opvTransfer": {
+        "amount": 0,
+        "document": "OPV-A"
+      },
+      "person": "A",
+      "title": "Engineer"
+    },
+    {
+      "category": "admin",
+      "funding": "own",
+      "hired": 20230101,
+      "items": [
+        {
+          "account": "7010",
+          "amount": 40000000,
+          "document": "Sheet-B",
+          "kind": "base"
+        }
+      ],
+      "military": false,
+      "minutes": 10080,
+      "name": "Demo A",
+      "opvTransfer": {
+        "amount": 0,
+        "document": "OPV-B"
+      },
+      "person": "B",
+      "title": "Engineer"
+    }
+  ],
+  "register": {
+    "employees": [
+      {
+        "contract": "CA",
+        "department": "D",
+        "ledger": {
+          "birthYear": 1990,
+          "mode": "taxes",
+          "months": [
+            {
+              "basic": false,
+              "employmentChange": false,
+              "gross": 30000000,
+              "month": 202607,
+              "regime": "company",
+              "status": "ordinary"
+            }
+          ],
+          "opening": {
+            "basic": 0,
+            "tax": 0,
+            "taxable": 0,
+            "unused": 0
+          }
+        },
+        "person": "A"
+      },
+      {
+        "contract": "CB",
+        "department": "D",
+        "ledger": {
+          "birthYear": 1990,
+          "mode": "taxes",
+          "months": [
+            {
+              "basic": false,
+              "employmentChange": false,
+              "gross": 40000000,
+              "month": 202607,
+              "regime": "company",
+              "status": "ordinary"
+            }
+          ],
+          "opening": {
+            "basic": 0,
+            "tax": 0,
+            "taxable": 0,
+            "unused": 0
+          }
+        },
+        "person": "B"
+      }
+    ],
+    "organization": "KZ"
+  },
+  "run": "JUL-26",
+  "version": 1
+}

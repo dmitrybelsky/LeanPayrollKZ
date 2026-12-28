@@ -10,7 +10,7 @@ private def postingIssue (rule code field side : String) (e observed : Json) : J
     ("expected",e.getObjValD field),("actual",observed.getObjValD field)]
 
 private def dimensions := ["organization","month","person","document","kind","amount","debit","credit",
-  "contract","department","project","program","source","date","center","operation","origin","order"]
+  "contract","department","project","program","source","date","center","operation","origin","order","sourceLine"]
 
 private def compareSide (temporaryAccounts : List String) (side : String)
     (expected observed : List Json) : R (Array Json) := do
@@ -50,6 +50,93 @@ private def compareSide (temporaryAccounts : List String) (side : String)
     issues := issues.push (postingIssue "KZ21" "unexpected" "id" side a a)
   return issues
 
+private def accountIndex (xs : List Json) : R (Std.TreeMap String Json) := do
+  let mut result := {}
+  for a in xs do
+    let code ← payText a "account"
+    ensure (!result.contains code && ["debit","credit"].contains (← str a "normal")) "balanceScope"
+    result := result.insert code a
+  return result
+
+private def movementIndex (xs : List Json) : R (Std.HashMap String Json) := do
+  let mut lines : Std.HashSet (String × String) := {}
+  let mut result : Std.HashMap String Json := {}
+  for e in xs do
+    let key := (← payText e "receipt", ← payText e "line")
+    let id ← payText e "id"
+    ensure (!lines.contains key) "duplicateDocumentLine"
+    ensure (!result.contains id) "duplicateMovement"
+    lines := lines.insert key
+    result := result.insert id e
+  return result
+
+private def verifyMovements (t : Json) (expected actual : List Json) : R (Array Json) := do
+  let mut issues := #[]
+  let mut records ← movementIndex (← rows t "movements")
+  let postings ← movementIndex actual
+  for (id,e) in postings do
+    if records[id]? != some e then
+      issues := issues.push (postingIssue "KZ21" "movementMismatch" "id" "ledger" e (records.getD id Json.null))
+    records := records.erase id
+  for (_,e) in records do
+    issues := issues.push (postingIssue "KZ21" "unexpectedMovement" "id" "ledger" e e)
+  for e in expected do
+    if e.getObjValD "kind" == toJson "penalty" && !(payText e "sourceLine").isOk then
+      issues := issues.push (postingIssue "F109" "missingRecognition" "sourceLine" "plan" e Json.null)
+  for spec in ← opt t "required" ([] : List Json) do
+    let kind ← payText spec "kind"
+    let fields ← field spec "fields" (α := List String)
+    ensure (!fields.isEmpty && fields.all dimensions.contains) "dimensionScope"
+    for e in expected do
+      if kind != "*" && e.getObjValD "kind" != toJson kind then continue
+      for k in fields do
+        if !has e k || e.getObjValD k == Json.null || ((e.getObjValD k).getStr?.toOption.getD "x").trim.isEmpty then
+          issues := issues.push (postingIssue "F111" "missingDimension" k "plan" e Json.null)
+  return issues
+
+-- Plan openings are signed in each account's normal direction. Never net the two turnovers.
+private def checkTrial (j : Json) (expected actual : List Json) : R (Array Json) := do
+  let t ← j.getObjVal? "trial"
+  ensure (["organization","month"].all (fun k => t.getObjValD k == j.getObjValD k)) "trialScope"
+  let plan ← accountIndex (← rows t "plan")
+  let balances ← accountIndex (← rows t "balances")
+  let mut issues ← verifyMovements t expected actual
+  let mut sums : Std.HashMap String (Nat × Nat) := {}
+  for e in expected do
+    for side in ["debit","credit"] do
+      let code ← str e side
+      if !plan.contains code then
+        issues := issues.push (flagRow "KZ21" "unplannedAccount" [("account",toJson code),("id",e.getObjValD "id")])
+  for e in actual do
+    let n ← nat e "amount"
+    let d ← str e "debit"
+    let c ← str e "credit"
+    let (dd,dc) := sums.getD d (0,0)
+    sums := sums.insert d (dd+n,dc)
+    let (cd,cc) := sums.getD c (0,0)
+    sums := sums.insert c (cd,cc+n)
+  for code in Std.TreeSet.ofList (plan.keys ++ balances.keys) do
+    let attrs := [("account",toJson code)]
+    let some p := plan[code]? | do
+      issues := issues.push (flagRow "KZ21" "unexpectedAccount" attrs)
+      continue
+    let some b := balances[code]? | do
+      issues := issues.push (flagRow "KZ21" "missingAccount" attrs)
+      continue
+    let opening ← field p "opening" (α := Int)
+    if b.getObjValD "normal" != p.getObjValD "normal" || (← field b "opening" : Int) != opening then
+      issues := issues.push (flagRow "KZ21" "opening" attrs)
+    let (d,c) := sums.getD code (0,0)
+    let dt := (d : Int) - (← nat b "debit")
+    let ct := (c : Int) - (← nat b "credit")
+    if dt != 0 || ct != 0 then
+      issues := issues.push (flagRow "KZ21" "turnover" (attrs ++ [("debitDelta",toJson dt),("creditDelta",toJson ct)]))
+    let net := (d : Int) - c
+    let delta := opening + (if (← str p "normal") == "debit" then net else -net) - (← field b "closing" : Int)
+    if delta != 0 then
+      issues := issues.push (flagRow "KZ21" "closingBalance" (("delta",toJson delta)::attrs))
+  return issues
+
 def postingCheck (j : Json) : R Json := do
   let month ← nat j "month"
   ensure (validDate (month*100+1)) "invalidMonth"
@@ -67,12 +154,15 @@ def postingCheck (j : Json) : R Json := do
   let draft ← compareSide temporaryAccounts "draft" expected (← rows j "draft")
   let actual ← compareSide temporaryAccounts "actual" expected (← rows j "actual")
   let mut issues := draft ++ actual
+  if has j "trial" then issues := issues ++ (← checkTrial j expected (← rows j "actual"))
   let mut balances : Std.HashSet String := {}
   for row in ← opt j "rollforward" ([] : List Json) do
     let account ← payText row "account"
     let normal ← payText row "normal"
     ensure (!balances.contains account && ["debit","credit"].contains normal) "balanceScope"
     balances := balances.insert account
+    if !expected.any (fun e => ["debit","credit"].any (fun k => e.getObjValD k == toJson account)) then
+      issues := issues.push (flagRow "KZ21" "unexpectedAccount" [("account",toJson account)])
     let mut closing ← field row "opening" (α := Int)
     for entry in ← rows j "actual" do
       let n ← nat entry "amount"

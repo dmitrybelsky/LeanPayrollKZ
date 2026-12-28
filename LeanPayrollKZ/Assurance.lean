@@ -295,6 +295,17 @@ def statementCheck (j : Json) : R Json := do
   return (resultOf issues).mergeObj (obj [("paid",toJson paid),("dispatchKnown",toJson (has original "sent")),("debt",toJson (paid-net)),
     ("remaining",toJson (net-paid)),("automaticWithholding",toJson 0)])
 
+-- A closed December payroll may be delivered after the payroll calendar ends.
+def deliveryActive (r : Json) (day : Nat) : R Bool := do
+  let first ← opt r "start" 20230101
+  let last ← opt r "end" 20271231
+  ensure (civilStamp first && civilStamp last && first ≤ last) "deliveryWindow"
+  if has r "revokedOn" then
+    let revoked ← nat r "revokedOn"
+    ensure (civilStamp revoked) "revocationDate"
+    if day ≥ revoked then return false
+  return first ≤ day && day ≤ last && (← opt r "active" true)
+
 def deliveryCheck (j : Json) : R Json := do
   let src := j.getObjValD "dispatch"
   let resp := j.getObjValD "response"
@@ -320,17 +331,17 @@ def deliveryCheck (j : Json) : R Json := do
       templates.contains (← payText item "template")) "invalidTemplate"
     if controlled then
       let sent ← nat item "sent"
-      ensure (validDate sent) "dispatchDate"
+      ensure (civilStamp sent) "dispatchDate"
       let old := issues.size
       let layout := catalog.getD [← payText item "template"] Json.null
       let auth := mandates.getD [← payText item "authority"] Json.null
       let fields ← field item "fields" (α := List String)
       let required ← opt layout "required" ([] : List String)
-      if required.isEmpty || !(← opt layout "active" true) || !(← paymentActive layout sent) ||
+      if required.isEmpty || !(← deliveryActive layout sent) ||
           fields.eraseDups != fields || !required.all fields.contains then
         issues := issues.push (flagRow "F033" "invalidLayout" attrs)
       if !["recipient","channel"].all (fun k => item.getObjValD k == auth.getObjValD k) ||
-          !(← paymentActive auth sent) || !(← opt auth "active" true) then
+          !(← deliveryActive auth sent) then
         issues := issues.push (flagRow "V019" "invalidMandate" attrs)
       if old != issues.size then continue
     let attempt ← opt item "attempt" (1 : Nat)

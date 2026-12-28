@@ -91,6 +91,45 @@ def replay_chain(base, data, trust, bridge):
     )
 
 
+def report_files(root, pin, create=False):
+    from payslips import book, render
+
+    approval = pinned(root / "approval.json", pin)
+    archive = approval["archive"]
+    report = book(pinned(root / "archive.json", archive))
+    dispatch = rule(
+        "reportRelease", dict(approval=approval, book=report, archive=archive)
+    )
+    people = {s["person"]: s for s in report["slips"]}
+    files = {}
+    for idx, item in enumerate(dispatch["items"]):
+        html = render(report, item["language"], people.get(item["person"]), form=item)
+        raw = html.encode()
+        item["digest"] = sha256(raw).hexdigest()
+        files[root / f"{idx}.html"] = raw
+    if create:
+        manifest = json.dumps(
+            dispatch, sort_keys=True, ensure_ascii=False, indent=2
+        ).encode()
+        files[root / "dispatch.json"] = manifest
+        if any(path.exists() for path in files):
+            raise ValueError("archiveExists")
+        for path, content in files.items():
+            with open(
+                path, "xb", opener=lambda name, flags: os.open(name, flags, 0o600)
+            ) as stream:
+                stream.write(content)
+        return dict(
+            matched=True,
+            sha256=sha256(manifest).hexdigest(),
+            count=len(dispatch["items"]),
+        )
+    return dict(
+        expected=dispatch,
+        artifacts=[sha256(path.read_bytes()).hexdigest() for path in files],
+    )
+
+
 def audit(args, data):
     if args.operation == "freeze-statement":
         if set(data) != {"statement", "projects"}:
@@ -111,6 +150,8 @@ def audit(args, data):
         return dict(matched=True, sha256=sha256(raw).hexdigest())
     if not args.pin:
         raise ValueError("missingPin")
+    if args.operation == "prepare-reports":
+        return report_files(args.source, args.pin, create=True)
     source = pinned(args.source, args.pin)
     if args.operation == "statement":
         if (
@@ -175,6 +216,10 @@ def audit(args, data):
                     context,
                 )
                 material["derived"] = dict(response=response, trust=context)
+                if stage == "P53" and "reportPin" in request["data"]:
+                    material["derived"]["proof"] = report_files(
+                        base / "reports", request["data"]["reportPin"]
+                    )
             if stage == "P49" and "manifest" in request["data"]:
                 material["bridge"] = {}
                 material["derived"] = replay_chain(
@@ -190,7 +235,12 @@ def audit(args, data):
             if stage == "P52":
                 from postings import checked_postings
 
-                material["derived"] = checked_postings(request["data"])
+                trial = (
+                    base / "inputs" / "P52.trial"
+                    if "trialPin" in request["data"]
+                    else None
+                )
+                material["derived"] = checked_postings(request["data"], trial=trial)
             if stage == "P46":
                 from personnel import report
 
@@ -221,6 +271,23 @@ def audit(args, data):
             ),
         )
     if args.operation == "delivery":
+        if args.reports or args.report_pin or "archive" in source:
+            if not args.reports or not args.report_pin:
+                raise ValueError("missingReportEvidence")
+            trust = registry(args)
+            response = signed(args, trust)
+            proof = report_files(args.reports, args.report_pin)
+            return rule(
+                "reportDelivery",
+                dict(
+                    dispatch=source,
+                    response=response,
+                    proof=proof,
+                    trust=trust,
+                    manifest=args.pin,
+                    reportPin=args.report_pin,
+                ),
+            )
         return rule("deliveryCheck", dict(dispatch=source, response=signed(args)))
     actual = list(contract_rows(payroll(data["register"])))
     payload = dict(source=source, actual=actual, target=data["scope"])
@@ -235,10 +302,19 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "operation",
-        choices=["ledger", "delivery", "gate", "statement", "freeze-statement"],
+        choices=[
+            "prepare-reports",
+            "ledger",
+            "delivery",
+            "gate",
+            "statement",
+            "freeze-statement",
+        ],
     )
     parser.add_argument("source", type=Path)
     parser.add_argument("--pin")
+    parser.add_argument("--reports", type=Path)
+    parser.add_argument("--report-pin")
     parser.add_argument("--execution", type=Path)
     parser.add_argument("--execution-pin")
     parser.add_argument("--roster", type=Path)

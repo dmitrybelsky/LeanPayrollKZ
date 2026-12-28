@@ -1,0 +1,152 @@
+{
+  "data": {
+    "actual": [
+      {
+        "amount": 160,
+        "center": "CC",
+        "contract": "C",
+        "credit": "3430",
+        "date": 20230228,
+        "debit": "7210",
+        "department": "D",
+        "document": "V",
+        "id": "L",
+        "kind": "reserve",
+        "line": "01",
+        "month": 202302,
+        "organization": "KZ",
+        "person": "P",
+        "program": "A",
+        "project": "East",
+        "receipt": "FI",
+        "source": "Fund"
+      }
+    ],
+    "draft": [
+      {
+        "amount": 160,
+        "center": "CC",
+        "contract": "C",
+        "credit": "3430",
+        "date": 20230228,
+        "debit": "7210",
+        "department": "D",
+        "document": "V",
+        "id": "L",
+        "kind": "reserve",
+        "month": 202302,
+        "organization": "KZ",
+        "person": "P",
+        "program": "A",
+        "project": "East",
+        "source": "Fund"
+      }
+    ],
+    "expected": [
+      {
+        "amount": 160,
+        "center": "CC",
+        "contract": "C",
+        "credit": "3430",
+        "date": 20230228,
+        "debit": "7210",
+        "department": "D",
+        "document": "V",
+        "id": "L",
+        "kind": "reserve",
+        "month": 202302,
+        "organization": "KZ",
+        "person": "P",
+        "program": "A",
+        "project": "East",
+        "source": "Fund"
+      }
+    ],
+    "month": 202302,
+    "organization": "KZ",
+    "trial": {
+      "balances": [
+        {
+          "account": "7210",
+          "closing": 160,
+          "credit": 0,
+          "debit": 160,
+          "normal": "debit",
+          "opening": 0
+        },
+        {
+          "account": "3430",
+          "closing": 260,
+          "credit": 160,
+          "debit": 0,
+          "normal": "credit",
+          "opening": 100
+        },
+        {
+          "account": "3350",
+          "closing": 0,
+          "credit": 0,
+          "debit": 0,
+          "normal": "credit",
+          "opening": 0
+        }
+      ],
+      "month": 202302,
+      "movements": [
+        {
+          "amount": 160,
+          "center": "CC",
+          "contract": "C",
+          "credit": "3430",
+          "date": 20230228,
+          "debit": "7210",
+          "department": "D",
+          "document": "V",
+          "id": "L",
+          "kind": "reserve",
+          "line": "01",
+          "month": 202302,
+          "organization": "KZ",
+          "person": "P",
+          "program": "A",
+          "project": "East",
+          "receipt": "FI",
+          "source": "Fund"
+        }
+      ],
+      "organization": "KZ",
+      "plan": [
+        {
+          "account": "7210",
+          "normal": "debit",
+          "opening": 0
+        },
+        {
+          "account": "3430",
+          "normal": "credit",
+          "opening": 100
+        },
+        {
+          "account": "3350",
+          "normal": "credit",
+          "opening": 0
+        }
+      ],
+      "required": [
+        {
+          "fields": [
+            "source",
+            "program",
+            "center",
+            "project",
+            "contract",
+            "department"
+          ],
+          "kind": "reserve"
+        }
+      ]
+    }
+  },
+  "mode": "rules",
+  "op": "postingCheck"
+}

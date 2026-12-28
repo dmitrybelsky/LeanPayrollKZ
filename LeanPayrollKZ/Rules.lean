@@ -1,3 +1,4 @@
+import LeanPayrollKZ.ReportRelease
 import LeanPayrollKZ.StatementLedger
 import LeanPayrollKZ.Acceptance
 import LeanPayrollKZ.Institution
@@ -131,6 +132,8 @@ def evaluate (op : String) (j : Json) : Except String Json := do
   | "costScope" => Domain.costScope j
   | "fundPostings" => Domain.fundPostings j
   | "payRetry" => Domain.payRetry j
+  | "reportDelivery" => Domain.reportDelivery j
+  | "reportRelease" => Domain.reportRelease j
   | "reportBook" => Domain.reportBook j
   | "exchangeRows" => Domain.exchangeRows j
   | "slipAudit" => Domain.slipAudit j
