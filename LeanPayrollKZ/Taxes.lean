@@ -568,6 +568,26 @@ private def actReliefs (m : TaxMonth) : Except String (Option (List ActRelief)) 
     out := out.push (← assessPortion border m.month p)
   return some out.toList
 
+-- Reconcile the independently timed portions before writs and contract
+-- allocation. Only the nonresident service base belongs in the 20% opening.
+private def pricePortions (parts : List ActRelief) (s : Slip) (service : Option ServicePart) :
+    Except String (Slip × Option ServicePart) := do
+  let mut resident := 0
+  let mut residentTax := 0
+  for part in parts do
+    if let some report := part.cashTax? then
+      resident := resident + (← Domain.opt report "residentBase" (0 : Nat))
+      residentTax := residentTax + (← Domain.opt report "residentIpn" (0 : Nat))
+  let base := (parts.map (·.taxable)).sum
+  let nonresident := base-resident
+  let nrTax := roundRatio nonresident 5
+  let tax := nrTax+residentTax
+  if tax > s.net then throw "insufficientContractIncome"
+  let closing := if service.isSome then s.closing else
+    {s.closing with taxable := s.closing.taxable+nonresident, tax := s.closing.tax+nrTax}
+  let result := {s with taxable := s.taxable+base, ipn := s.ipn+tax, net := s.net-tax, closing}
+  return (result,service.map (fun f => {f with taxable := base, ipn := tax}))
+
 private def assessMonth (m : TaxMonth) (birth : Nat) (prev : Opening) (used : Credits)
     (extras : Earnings := {}) : Except String Assessment := do
   let r := rulesFor m.month true
@@ -656,7 +676,7 @@ private def assessMonth (m : TaxMonth) (birth : Nat) (prev : Opening) (used : Cr
   if fee.isSome && (m.personal?.isSome || m.dependants?.isSome ||
       m.family?.isSome || claims.other != 0) then throw "contractReview"
   let reliefs ← actReliefs m
-  let serviceExempt := ((reliefs.getD []).map (fun x => x.fee-x.taxable)).sum
+  let serviceExempt := ((reliefs.getD []).map (·.fee)).sum
   if m.regime == "single" then return ← singleAssessment m r prev used oppv birth c
   let room := claims.personal + claims.dependent + claims.other
   if nonresident && (m.basic || room != 0 || used != {} || m.personal?.getD false ||
@@ -705,6 +725,9 @@ private def assessMonth (m : TaxMonth) (birth : Nat) (prev : Opening) (used : Cr
         | _, _ => throw "treatyReview"
       let (combined, part) ← addServices r s c x nonresident serviceTreaty serviceExempt
       pure (combined, some part)
+  let (s,services) ← match reliefs with
+    | none => pure (s,services)
+    | some parts => pricePortions parts s services
   let exempt := (expenses.map (·.exempt)).sum + extras.exempt
   let s := {s with gross := s.gross + exempt, net := s.net + exempt}
   let cost := s.gross_plus_employer + oppv + exempt

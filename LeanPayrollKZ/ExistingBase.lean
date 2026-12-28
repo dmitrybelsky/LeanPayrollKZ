@@ -1,3 +1,4 @@
+import LeanPayrollKZ.CashProfiles
 import LeanPayrollKZ.WritBank
 import LeanPayrollKZ.AverageRegisters
 import LeanPayrollKZ.UnifiedFlows
@@ -87,8 +88,9 @@ private def paidByKey (events scope : Json) (asOf : Nat) : R (Std.TreeMap Key In
     if kind == "return" then
       let ref ← payText e "original"
       let some (prior,date,left) := booked[ref]? | throw "missingPayment"
-      ensure (prior == k && date ≤ time && amount ≤ left) "invalidReturn"
-      booked := booked.insert ref (prior,date,left-amount)
+      let release ← opt (e.getObjValD "cashFx") "originalAmount" amount
+      ensure (prior == k && date ≤ time && release ≤ left) "invalidReturn"
+      booked := booked.insert ref (prior,date,left-release)
       returns := returns.insert k (returns.getD k 0 + amount)
       change := -change
     else
@@ -245,6 +247,9 @@ private def cashMonths (reports : Array Json) : R Json := do
         let label := if k == "amount" then "paid" else k
         let old ← opt line label (0 : Int)
         line := line.setObjVal! label (toJson (old+(← field e k (α := Int))))
+      if has e "fx" then
+        let delta ← field (e.getObjValD "fx") "difference" (α := Int)
+        line := line.setObjVal! "fxDifference" (toJson ((← opt line "fxDifference" (0 : Int))+delta))
       months := months.insert ym line
   return toJson months.values
 
@@ -266,6 +271,7 @@ private def replay (calculate : Json → Json) (j : Json) : R Json := do
     discard (payText r "basis")
     ensure (first ≤ year && year ≤ last && !rules.contains year && (← field r "approved" : Bool)) "editionScope"
     rules := rules.insert year r
+  let j ← prepareCashProfiles j scope asOf
   let flows ← readFlows calculate j scope org asOf
   let sheet ← prepare flows j scope org months asOf
   let mut shares := sheet.shares
@@ -343,7 +349,13 @@ private def replay (calculate : Json → Json) (j : Json) : R Json := do
         let some trace := sheet.traces[k]? | throw "unknownAllocation"
         let opening := balances.getD key 0
         let payment := paid.getD k 0
-        let balance := closeBalance opening (← field part "net") payment
+        let acts ← opt part "acts" ([] : List Json)
+        let fx := (← acts.mapM (fun a => opt (a.getObjValD "cashTax") "fxDifference" (0 : Int))).sum
+        let part := if acts.any (fun a => has (a.getObjValD "cashTax") "fxDifference")
+          then part.setObjVal! "fxDifference" (toJson fx) else part
+        if has part "fxDifference" then
+          totals := totals.setObjVal! "fxDifference" (toJson ((← opt totals "fxDifference" (0 : Int))+fx))
+        let balance := closeBalance (opening+fx) (← field part "net") payment
         balances := balances.insert key balance
         paid := paid.erase k
         let line := part.mergeObj trace |>.mergeObj (obj [("person",toJson person),("organization",toJson org),
@@ -385,7 +397,7 @@ private def replay (calculate : Json → Json) (j : Json) : R Json := do
         actual := actual.push line
   ensure (shares.isEmpty && sheet.traces.size == actual.size && paid.isEmpty) "unallocatedRows"
   let opening := sheet.balances.values.sum
-  ensure (closeBalance opening (← field totals "net") (← field totals "paid") == balances.values.sum)
+  ensure (closeBalance (opening+(← opt totals "fxDifference" (0 : Int))) (← field totals "net") (← field totals "paid") == balances.values.sum)
     "settlementConservation"
   if has scope "unified" then totals := totals.setObjVal! "opening" (toJson opening)
   totals := totals.setObjVal! "closing" (toJson balances.values.sum)
@@ -425,6 +437,7 @@ private def deltaReport (prior current old now : Json) : R (Array Json) := do
   checkFlowHistory prior current
   preserveRegisters prior current
   preserveBank prior current
+  preserveCashProfiles a b
   let mut previous ← index old "rows" org
   let mut changes := #[]
   for r in ← rows now "rows" do

@@ -274,7 +274,7 @@ def readFlows (calculate : Json → Json) (j scope : Json) (org : String) (asOf 
         ensure ((← job a) == (← job e) && (← nat e "month") == (← nat a "month")) "cashOwner"
         cash := cash.insert doc (e :: cash.getD doc [])
         continue
-    ensure (!["ipn","gross","refundOf","reissueOf","other"].any (has e)) "unapprovedCash"
+    ensure (!["ipn","gross","refundOf","reissueOf","other","certificateRef"].any (has e)) "unapprovedCash"
   let mut grouped : Std.TreeMap (String × Nat) (List Json) := {}
   for item in ← rows inputs "services" do
     let act ← item.getObjVal? "act"
@@ -294,6 +294,11 @@ def readFlows (calculate : Json → Json) (j scope : Json) (org : String) (asOf 
       ("person",toJson owner.1),("document",toJson doc),("act",act),("terms",terms)]
     let data := if has a "opening" then data.setObjVal! "opening" (a.getObjValD "opening") else data
     let mut data := data
+    if has a "certificates" then
+      let certs ← field a "certificates" (α := List ResidenceCertificate)
+      ensure ((← opt a "cashBasis" false) && !certs.isEmpty &&
+        toJson certs == a.getObjValD "certificates" && certs.all (·.received ≤ asOf)) "certificateScope"
+      data := data.setObjVal! "certificates" (toJson certs)
     if ← opt a "cashBasis" false then
       ensure (has terms "treaty" && ym ≥ 202501 && ym ≤ 202612) "cashTreatyRequired"
       data := data.setObjVal! "cash" (toJson (cash.getD doc []))

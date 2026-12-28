@@ -30,11 +30,21 @@ structure TreatyResult where
   late : Bool
   deriving ToJson
 
+structure ResidenceCertificate where
+  certificate : String
+  country : String
+  validFrom : Nat
+  validThrough : Nat
+  received : Nat
+  review : String
+  deriving FromJson, ToJson
+
 structure ServicePortion where
   document : String
   fee : Nat
   treaty? : Option Treaty
   cash? : Option (List Json) := none
+  certificates? : Option (List ResidenceCertificate) := none
   deriving FromJson, ToJson
 
 structure ActRelief where

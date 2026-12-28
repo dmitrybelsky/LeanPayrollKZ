@@ -24,7 +24,8 @@ def serviceMonth (ym asOf : Nat) (entries : List Json) (decision : Option Json) 
     ensure ((← qualify ym x) == "independent") "contractReview"
     if let some z := x.treaty? then
       ensure (z.workDay ≤ date && date ≤ z.paidOn && z.paidOn ≤ asOf && z.received ≤ asOf) "actCertificateDate"
-    portions := portions.push ⟨← payText a "document",x.fee,x.treaty?,← opt a "cash" (none : Option (List Json))⟩
+    portions := portions.push ⟨← payText a "document",x.fee,x.treaty?,
+      ← opt a "cash" (none : Option (List Json)),← opt a "certificates" (none : Option (List ResidenceCertificate))⟩
     ensure (x.socialLimit?.all (fun z => ["shared","separate"].contains z) &&
       x.socialRounding?.all (fun z => ["sources","combined"].contains z.method &&
         !z.evidence.trim.isEmpty)) "invalidServiceMethod"
@@ -86,7 +87,13 @@ def splitActs (service source item : Json) (basic taxable ipn : Nat) : R (List J
       reliefs.mapM (nat · "taxable")
     else shareMoney taxable weights
   ensure (bases.sum == taxable) "actRelief"
-  let taxes ← shareMoney ipn bases
+  let mut taxes ← shareMoney ipn bases
+  if reliefs.any (fun r => has (r.getObjValD "cashTax") "residentIpn") then
+    let reserved ← reliefs.mapM (fun r => opt (r.getObjValD "cashTax") "residentIpn" (0 : Nat))
+    let resident ← reliefs.mapM (fun r => opt (r.getObjValD "cashTax") "residentBase" (0 : Nat))
+    ensure (reserved.sum ≤ ipn) "serviceAllocation"
+    let ordinary ← shareMoney (ipn-reserved.sum) (bases.zipWith Nat.sub resident)
+    taxes := ordinary.zipWith Nat.add reserved
   let mut result := #[]
   for (a,i) in acts.zipIdx do
     let held := opv[i]! + health[i]! + social[i]! + taxes[i]!
@@ -211,7 +218,7 @@ def actCash (line : Json) (payments : List Json) : R (Json × Bool) := do
   let acts ← rows line "acts"
   let index ← indexLines acts ["document"]
   let mut refs : Std.TreeMap String String := {}
-  let mut paid : Std.TreeMap String Nat := {}
+  let mut paid : Std.TreeMap String Int := {}
   let mut returned : Std.TreeMap String Nat := {}
   let only ← if acts.length == 1 then payText (acts.headD Json.null) "document" else pure ""
   for e in payments do
@@ -238,19 +245,21 @@ def actCash (line : Json) (payments : List Json) : R (Json × Bool) := do
       (← field line "opening" (α := Int)) != 0 || returned.contains "") then
     return (line.setObjVal! "cashByAct" (toJson "review"),true)
   let mut detail := #[]
-  let mut sum := 0
+  let mut sum : Int := 0
   for a in acts do
     let doc ← str a "document"
     let net ← nat a "net"
-    let settled := if pooled then net else paid.getD doc 0
+    let settled : Int := if pooled then net else paid.getD doc 0
     if has a "paidOn" && !has a "cashTax" then ensure (settled == net && !returned.contains doc) "actPaymentEvidence"
     if has a "cashTax" then
       let c := a.getObjValD "cashTax"
-      ensure (settled == (← nat c "paid")) "cashEvidence"
+      ensure (settled == (← field c "paid" (α := Int))) "cashEvidence"
     sum := sum + settled
+    let fx ← opt (a.getObjValD "cashTax") "fxDifference" (0 : Int)
+    let a := if has (a.getObjValD "cashTax") "fxDifference" then a.setObjVal! "fxDifference" (toJson fx) else a
     detail := detail.push (a.mergeObj (obj [("paid",toJson settled),
-      ("returned",toJson (returned.getD doc 0)),("balance",toJson ((net : Int) - settled))]))
-  ensure (sum == (← nat line "paid")) "actSettlement"
+      ("returned",toJson (returned.getD doc 0)),("balance",toJson ((net : Int)+fx-settled))]))
+  ensure (sum == (← field line "paid" (α := Int))) "actSettlement"
   return (line.mergeObj (obj [("acts",toJson detail),
     ("cashByAct",toJson (if pooled then "combined" else "direct"))]),false)
 

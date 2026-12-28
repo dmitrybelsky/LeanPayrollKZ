@@ -362,6 +362,74 @@ def protocol(result):
                     ],
                 ]
             )
+        evidence = [
+            (ledger["act"], entry)
+            for ledger in result["treatyCash"]
+            for entry in ledger["entries"]
+            if any(k in entry for k in ("certificate", "residence", "fx"))
+        ]
+        if evidence:
+            writer.writerow(
+                [
+                    "Акт",
+                    "Операция",
+                    "Резидентство",
+                    "Основание статуса",
+                    "База до выплаты, тг",
+                    "Сертификат на дату работы",
+                    "Сертификат на дату выплаты",
+                    "Получен",
+                    "Валюта",
+                    "Сумма до удержаний в малых единицах",
+                    "Перевод в малых единицах",
+                    "Масштаб",
+                    "Дата курса",
+                    "Вид курса",
+                    "Числитель",
+                    "Знаменатель",
+                    "Номинал",
+                    "Источник",
+                    "Эквивалент, тг",
+                    "Курсовая разница, тг",
+                ]
+            )
+            for doc, e in evidence:
+                fx = e.get("fx", {})
+                writer.writerow(
+                    [
+                        identifier(doc),
+                        identifier(e["id"]),
+                        e.get("residence", ""),
+                        identifier(e["residenceProof"])
+                        if e.get("residenceProof")
+                        else "",
+                        amount(e["priorBase"])
+                        if e.get("residence") == "resident"
+                        else "",
+                        identifier(e["workCertificate"])
+                        if e.get("workCertificate")
+                        else "",
+                        identifier(e["certificate"]) if e.get("certificate") else "",
+                        e.get("received", ""),
+                        *[
+                            fx.get(k, "")
+                            for k in (
+                                "currency",
+                                "foreignGross",
+                                "foreignNet",
+                                "scale",
+                                "date",
+                                "kind",
+                                "numerator",
+                                "denominator",
+                                "nominal",
+                            )
+                        ],
+                        identifier(fx["source"]) if fx else "",
+                        amount(fx["value"]) if fx else "",
+                        amount(fx["difference"]) if fx else "",
+                    ]
+                )
         if result["cashDifferences"]:
             writer.writerow(
                 [

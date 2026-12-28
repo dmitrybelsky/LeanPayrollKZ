@@ -27,3 +27,4 @@ runs/
 !examples/zup-registers/*.csv
 !examples/zup-v4/*.csv
 !examples/zup-treaty-cash/*.csv
+!examples/zup-cash-profiles/*.csv

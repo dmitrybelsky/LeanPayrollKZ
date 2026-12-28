@@ -10,6 +10,9 @@ private structure Receipt where
   eligible : Bool
   time : Nat
   paid : Nat
+  received : Nat
+  resident : Bool
+  fx : Bool
   relief : String := ""
 
 private structure Returned where
@@ -19,17 +22,21 @@ private structure Returned where
 
 private structure CashBook where
   receipts : Std.TreeMap String Receipt := {}
+  reissues : Std.TreeMap String (String × Nat × Nat) := {}
   topups : Std.TreeMap String (String × Nat × Nat) := {}
   other : Nat := 0
   returns : Std.TreeMap String Returned := {}
   refunds : Std.TreeMap String (Nat × Nat) := {}
+  fxDifference : Int := 0
   gross : Nat := 0
   base : Nat := 0
+  residentBase : Nat := 0
+  residentTax : Nat := 0
   withheld : Nat := 0
   expired : Bool := false
-  paid : Nat := 0
+  paid : Int := 0
   overpayment : Nat := 0
-  actualPaid : Nat := 0
+  actualPaid : Int := 0
   differences : Array Json := #[]
   entries : Array Json := #[]
 
@@ -43,11 +50,13 @@ private def CashBook.record (s : CashBook) (e : Json) (kind : String)
      ("taxable",toJson base),("ipn",toJson tax)] ++ extra)
   {s with entries := s.entries.push entry}
 
-private def applyDecision (s : CashBook) (e : Json) (z : Treaty) (time : Nat) : R CashBook := do
+private def applyDecision (s : CashBook) (e : Json) (time : Nat) : R CashBook := do
   let original ← str e "original"
   if (← str e "action") == "reverse" then
     let some ret := s.returns[original]? | throw "unknownCashReturn"
     let some lot := s.receipts[ret.payment]? | throw "unknownTaxPayment"
+    ensure (!lot.resident) "residentReversalReview"
+    ensure (!lot.fx) "fxReversalReview"
     let gross ← nat e "gross"
     ensure (time > ret.time && gross ≥ ret.amount && gross ≤ lot.gross) "reversalScope"
     let basis := if lot.base == 0 then 0 else gross
@@ -59,6 +68,7 @@ private def applyDecision (s : CashBook) (e : Json) (z : Treaty) (time : Nat) : 
       base := s.base-basis, gross := s.gross-gross, returns := s.returns.erase original,
       receipts := s.receipts.insert ret.payment remaining}
   let some lot := s.receipts[original]? | throw "unknownTaxPayment"
+  ensure (!lot.resident) "residentTaxDecision"
   if (← str e "action") == "reinstate" then
     ensure (!has e "gross" && time > lot.time && lot.base == 0 && lot.gross > 0) "invalidTaxDecision"
     let tax := roundRatio (s.base+lot.gross) 5 - roundRatio s.base 5
@@ -71,7 +81,7 @@ private def applyDecision (s : CashBook) (e : Json) (z : Treaty) (time : Nat) : 
       receipts := s.receipts.insert original {lot with base := lot.gross,eligible := false},
       refunds := s.refunds.erase lot.relief}
   ensure (!has e "gross" && time > lot.time && (← str e "action") == "relief" && lot.eligible && lot.base > 0 &&
-    z.received ≤ time/1440) "invalidTaxDecision"
+    lot.received ≤ time/1440) "invalidTaxDecision"
   let base := s.base - lot.base
   let tax := roundRatio s.base 5 - roundRatio base 5
   ensure ((← field e "ipn" : Int) == -(tax : Int) && tax > 0) "adjustmentTax"
@@ -93,13 +103,33 @@ private def receiveReturn (s : CashBook) (e : Json) (time : Nat) : R CashBook :=
     return {next with
       topups := s.topups.insert ref (decision,stamp,left-amount),
       refunds := s.refunds.insert decision (time,due+amount), paid := s.paid-amount}
-  let some lot := s.receipts[ref]? | throw "unknownTaxPayment"
-  ensure (time > lot.time && amount > 0 && amount ≤ lot.paid &&
+  let release ← opt (e.getObjValD "cashFx") "originalAmount" amount
+  let (origin,stamp,left) ← if let some retry := s.reissues[ref]? then pure retry else do
+      let some lot := s.receipts[ref]? | throw "unknownTaxPayment"
+      pure (ref,lot.time,lot.paid)
+  let some lot := s.receipts[origin]? | throw "unknownTaxPayment"
+  ensure (time > stamp && amount > 0 && release > 0 && release ≤ left &&
     !["gross","ipn","refundOf","reissueOf"].any (has e)) "invalidCashReturn"
-  let next := s.record e "return" 0 0 (-(amount : Int))
+  let fx := if has e "cashFx" then [("fx",e.getObjValD "cashFx")] else []
+  let next := s.record e "return" 0 0 (-(amount : Int)) fx
+  let next := if ref == origin then {next with receipts := s.receipts.insert ref {lot with paid := left-release}}
+              else {next with reissues := s.reissues.insert ref (origin,stamp,left-release)}
   return {next with
-    receipts := s.receipts.insert ref {lot with paid := lot.paid-amount},
-    paid := s.paid-amount, returns := s.returns.insert (← str e "id") ⟨ref,amount,time⟩}
+    fxDifference := s.fxDifference+release-amount, paid := s.paid-amount,
+    returns := s.returns.insert (← str e "id") ⟨origin,release,time⟩}
+
+-- The treaty for the work stays fixed. Renewals only document residence
+-- at settlement and cannot change the country, PE or presence test.
+private def paymentCertificate (p : ServicePortion) (z : Treaty) (e : Json)
+    (d : Nat) : R (Option ResidenceCertificate) := do
+  let first : ResidenceCertificate := ⟨z.certificate,z.country,z.validFrom,z.validThrough,z.received,z.review⟩
+  let candidates := (first :: p.certificates?.getD []).filter (fun c => c.validFrom ≤ d && d ≤ c.validThrough)
+  if has e "certificateRef" then
+    let ref ← str e "certificateRef"
+    let some cert := candidates.find? (·.certificate == ref) | throw "certificateReference"
+    return some cert
+  ensure (candidates.length ≤ 1) "ambiguousCertificate"
+  return candidates.head?
 
 private def credit (s : CashBook) (p : ServicePortion) (e : Json)
     (z : Treaty) (eligibility : TreatyResult) (time : Nat) : R CashBook := do
@@ -110,9 +140,13 @@ private def credit (s : CashBook) (p : ServicePortion) (e : Json)
   if has e "reissueOf" then
     let ref ← str e "reissueOf"
     let some ret := s.returns[ref]? | throw "unknownCashReturn"
-    ensure (ret.time < time && amount == ret.amount && !["gross","ipn","refundOf"].any (has e)) "invalidReissue"
-    let next := s.record e "reissue" 0 0 amount
-    return {next with returns := s.returns.erase ref, paid := s.paid+amount}
+    let release ← opt (e.getObjValD "cashFx") "originalAmount" amount
+    ensure (ret.time < time && release == ret.amount && !["gross","ipn","refundOf"].any (has e)) "invalidReissue"
+    let fx := if has e "cashFx" then [("fx",e.getObjValD "cashFx")] else []
+    let next := s.record e "reissue" 0 0 amount fx
+    return {next with
+      returns := s.returns.erase ref, paid := s.paid+amount, fxDifference := s.fxDifference+amount-release,
+      reissues := s.reissues.insert id (ret.payment,time,amount)}
   if has e "refundOf" then
     let ref ← str e "refundOf"
     let some (stamp,left) := s.refunds[ref]? | throw "unknownTaxRefund"
@@ -125,25 +159,47 @@ private def credit (s : CashBook) (p : ServicePortion) (e : Json)
   ensure (gross > 0 && s.gross+gross ≤ p.fee) "cashGross"
   ensure (!s.entries.isEmpty || d == z.paidOn) "firstPaymentDate"
   let deadline ← treatyDeadline {z with paidOn := d}
-  let expired := eligibility.exempt && d ≤ z.validThrough && z.received > deadline
-  let eligible := eligibility.exempt && d ≤ z.validThrough && !expired
-  let base := if eligible && z.received ≤ d then 0 else gross
-  let tax := roundRatio (s.base+base) 5 - roundRatio s.base 5
+  let profile := e.getObjValD "cashResidence"
+  let resident := profile.getObjValD "tax" == toJson "resident"
+  let prior ← if resident then nat profile "priorBase" else pure 0
+  let deduction ← opt e "deduction" (0 : Nat)
+  ensure (deduction ≤ gross && (resident || deduction == 0)) "residentDeduction"
+  ensure (!resident || !has e "certificateRef") "residentCertificate"
+  let cert ← if resident then pure none else paymentCertificate p z e d
+  let received := (cert.map (·.received)).getD z.received
+  let expired := eligibility.exempt && cert.isSome && received > deadline
+  let eligible := eligibility.exempt && cert.isSome && !expired
+  let value ← if has e "cashFx" then nat (e.getObjValD "cashFx") "value" else pure gross
+  let base := if resident then gross-deduction else if eligible && received ≤ d then 0 else value
+  let rules := rulesFor (d/100) true
+  let annual := fun n => if rules.legacy then roundRatio n 10 else roundRatio (annualNumerator n rules.mrp) 100
+  let tax := if resident then annual (prior+base) - annual prior
+    else roundRatio (s.base+base) 5 - roundRatio s.base 5
   let other ← opt e "other" (0 : Nat)
-  ensure (other + tax ≤ gross) "cashOther"
+  ensure (other + tax ≤ value) "cashOther"
   let mut differences := s.differences
-  for (fieldName,expected) in [("ipn",tax),("amount",gross-tax-other)] do
+  for (fieldName,expected) in [("ipn",tax),("amount",value-tax-other)] do
     let observed ← nat e fieldName
     if observed != expected then
       differences := differences.push (obj [("operation",toJson id),("date",toJson d),
         ("field",toJson fieldName),("lean",toJson expected),("zup",toJson observed),
         ("delta",toJson ((observed : Int)-expected))])
-  let next := s.record e "payment" base tax amount [("deadline",toJson deadline),
-    ("certificateLate",toJson (decide (z.received > d))),("exempt",toJson (base == 0)),
-    ("deadlineMissed",toJson expired)]
+  let evidence := if p.certificates?.isSome || has e "certificateRef" then
+      [("certificate",toJson (cert.map (·.certificate))),("received",toJson (cert.map (·.received))),
+       ("workCertificate",toJson z.certificate)] else []
+  let evidence := if !has e "cashResidence" then evidence else evidence ++
+    [("residence",profile.getObjValD "tax"),("residenceProof",profile.getObjValD "document"),
+     ("confirmedOn",profile.getObjValD "confirmedOn"),("priorBase",toJson prior),("deduction",toJson deduction)]
+  let evidence := if !has e "cashFx" then evidence else ("fx",e.getObjValD "cashFx") :: evidence
+  let next := s.record e "payment" base tax amount (evidence ++ [("deadline",toJson deadline),
+    ("certificateLate",toJson (decide (received > d))),("exempt",toJson (base == 0)),
+    ("deadlineMissed",toJson expired)])
   return {next with
-    gross := s.gross+gross, base := s.base+base, withheld := s.withheld+tax,
-    differences, expired := s.expired || expired, other := s.other+other, paid := s.paid+(gross-tax-other), receipts := s.receipts.insert id ⟨gross,base,eligible,time,amount,""⟩}
+    fxDifference := s.fxDifference+value-gross,
+    gross := s.gross+gross, base := if resident then s.base else s.base+base,
+    residentBase := s.residentBase + (if resident then base else 0),
+    residentTax := s.residentTax + (if resident then tax else 0), withheld := s.withheld+tax,
+    differences, expired := s.expired || expired, other := s.other+other, paid := s.paid+(value-tax-other), receipts := s.receipts.insert id ⟨value,base,eligible,time,amount,received,resident,has e "cashFx",""⟩}
 
 -- Recompute withholding for the paid base. Corrections change the tax
 -- position, while an actual refund alone changes money paid to the person.
@@ -153,6 +209,12 @@ def assessPortion (border : CrossBorder) (ym : Nat) (p : ServicePortion) : R Act
     return ⟨p.document,p.fee,if decision.any (·.exempt) then 0 else p.fee,decision,none⟩
   let some z := p.treaty? | throw "cashTreatyRequired"
   let some eligibility := decision | throw "cashTreatyRequired"
+  let mut certificates := [z.certificate]
+  for c in p.certificates?.getD [] do
+    ensure (!c.certificate.trim.isEmpty && !c.review.trim.isEmpty && c.country == z.country &&
+      validDate c.validFrom && validDate c.validThrough && validDate c.received && c.validFrom ≤ c.validThrough &&
+      c.received ≥ c.validFrom && !certificates.contains c.certificate) "invalidCertificate"
+    certificates := c.certificate :: certificates
   let mut seen : Std.HashSet String := {}
   let mut ordered := #[]
   for e in payments do
@@ -161,7 +223,7 @@ def assessPortion (border : CrossBorder) (ym : Nat) (p : ServicePortion) : R Act
     let minute ← nat e "minute"
     ensure (!id.trim.isEmpty && !seen.contains id && (← str e "act") == p.document) "cashIdentity"
     ensure (validDate d && d ≥ z.paidOn && d/10000 ≥ 2025 && d/10000 ≤ 2026 &&
-      minute < 1440 && (← opt e "currency" "KZT") == "KZT") "cashDate"
+      minute < 1440 && ((← opt e "currency" "KZT") == "KZT") == !has e "cashFx") "cashDate"
     seen := seen.insert id
     ordered := ordered.push ((d*1440+minute,id),e)
   let mut s : CashBook := {}
@@ -170,7 +232,7 @@ def assessPortion (border : CrossBorder) (ym : Nat) (p : ServicePortion) : R Act
     if has e "other" then ensure (has e "gross" && kind != "adjustment") "cashOther"
     if kind == "adjustment" then
       for k in ["document","approvedBy","reason"] do ensure (!(← str e k).trim.isEmpty) "cashAdjustment"
-      s ← applyDecision s e z time
+      s ← applyDecision s e time
     else if kind == "return" then
       s ← receiveReturn s e time
       s := {s with actualPaid := s.actualPaid-(← nat e "amount")}
@@ -179,15 +241,18 @@ def assessPortion (border : CrossBorder) (ym : Nat) (p : ServicePortion) : R Act
       s := {s with actualPaid := s.actualPaid+(← nat e "amount")}
   ensure (!s.entries.isEmpty) "missingActPayment"
   let possible := (s.receipts.values.filter (·.eligible) |>.map (·.base)).sum
-  let tax := roundRatio s.base 5
+  let tax := roundRatio s.base 5 + s.residentTax
   let refundDue := (s.refunds.values.map Prod.snd).sum
   let returned := (s.returns.values.map (·.amount)).sum
-  ensure (s.paid+tax+refundDue+returned+s.other == s.gross+s.overpayment) "cashConservation"
+  ensure ((s.paid : Int)+tax+refundDue+returned+s.other == (s.gross : Int)+s.overpayment+s.fxDifference) "cashConservation"
   let report := obj [("entries",toJson s.entries),("settledGross",toJson s.gross),
     ("remainingGross",toJson (p.fee-s.gross)),("ipn",toJson tax),("paid",toJson s.actualPaid),("other",toJson s.other),
     ("differences",toJson s.differences),("overpayment",toJson s.overpayment),
     ("withheldAtPayment",toJson s.withheld),("refundDue",toJson refundDue),("unresolvedReturns",toJson returned),
-    ("deadlineMissed",toJson s.expired),("pendingRelief",toJson (tax-roundRatio (s.base-possible) 5))]
-  return ⟨p.document,p.fee,s.base,decision,some report⟩
+    ("deadlineMissed",toJson s.expired),("pendingRelief",toJson (roundRatio s.base 5-roundRatio (s.base-possible) 5))]
+  let report := if !payments.any (has · "cashResidence") then report else
+    report.mergeObj (obj [("residentBase",toJson s.residentBase),("residentIpn",toJson s.residentTax)])
+  let report := if !payments.any (has · "cashFx") then report else report.setObjVal! "fxDifference" (toJson s.fxDifference)
+  return ⟨p.document,p.fee,s.base+s.residentBase,decision,some report⟩
 
 end Payroll
