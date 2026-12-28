@@ -1,0 +1,17 @@
+{
+    "files": {
+        "components.csv": "9339c9398157f3ea684593fbd273d36db673d537c42ed174d518ed005c228a06",
+        "control.csv": "d6c0d0fdac5bdab3651834a663aecafbaf4a5bc4fc21543ad947405bafd4a3cf",
+        "events.json": "1a2025f782e06843d2c257e069f45c4a4926209ab085022286e18f3367fb48ae",
+        "flows.json": "c79714000f589d4ead46335f96c73de5a79bc642ebc9d0019e663ad5de63559b",
+        "profiles.json": "0e28a9c0f1a61c3de9e5184f1198ea0c6f203fdc4299ef203278ff66aa81172e",
+        "schedule.csv": "4518cd14db905dfbc5a7f5fe77f35d870809aabfdf86bf171a40f7998de6fde5",
+        "scope.json": "de49710ff5623104970a488e21167ab10e100e1e46a73647b4362aafa52f0e4c",
+        "t13.csv": "a476928b538dcfdaf25bca9e878144882fc77fe3a5c3b41159e4f0c44b6470a1"
+    },
+    "first": 2025,
+    "format": "ZUP-period-v2",
+    "last": 2026,
+    "lastMonth": 12,
+    "sha256": "d6242172c0b8e112af6e53f5a3782ee6c014977747eb3e396852bcde35045264"
+}

@@ -51,11 +51,36 @@ def flat(text, schedule):
             raise ValueError(f"{exc} row {n}") from exc
 
 
+def components(text):
+    stream = csv.reader(io.StringIO(text, newline=""), delimiter=";", strict=True)
+    header = HEADER + ["Документ", "Версия", "Вид", "Сумма"]
+    if next(stream, []) != header:
+        raise ValueError("invalidHeader")
+    for n, row in enumerate(stream, 2):
+        try:
+            if len(row) != len(header):
+                raise ValueError("invalidWidth")
+            key = dict(
+                zip(KEYS + ("document", "version", "kind"), map(identifier, row[:-1]))
+            )
+            if not re.fullmatch(r"202[3-7]-(0[1-9]|1[0-2])", key["period"]):
+                raise ValueError("invalidMonth")
+            yield dict(key, value=number(row[-1], False))
+        except ValueError as exc:
+            raise ValueError(f"{exc} row {n}") from exc
+
+
 def load(folder, first, last, pin, last_month=12):
     raw = {}
-    for role in ("scope", "profiles", "events", "schedule", "t13", "control"):
+    roles = ["scope", "profiles", "events", "schedule", "t13", "control"]
+    unified = any(p.stem in {"flows", "components"} for p in folder.iterdir())
+    if unified:
+        roles.extend(["flows", "components"])
+    for role in roles:
         choices = (
-            ("json",) if role in {"scope", "profiles", "events"} else ("csv", "xlsx")
+            ("json",)
+            if role in {"scope", "profiles", "events", "flows"}
+            else ("csv", "xlsx")
         )
         candidates = [folder / f"{role}.{ext}" for ext in choices]
         found = [p for p in candidates if p.is_file()]
@@ -64,7 +89,7 @@ def load(folder, first, last, pin, last_month=12):
         p = found[0]
         raw[role] = (p, p.read_bytes())
     inventory = dict(
-        format="ZUP-period-v1",
+        format="ZUP-period-v2" if unified else "ZUP-period-v1",
         first=first,
         last=last,
         lastMonth=last_month,
@@ -86,12 +111,16 @@ def load(folder, first, last, pin, last_month=12):
                     body.decode("utf-8-sig"), object_pairs_hook=unique
                 )
             else:
-                text = control_text(p, raw=body)
+                text = control_text(
+                    p, raw=body, extra_keys=("Документ", "Версия", "Вид", "Приказ")
+                )
                 if role == "control":
                     external, data["fields"] = read_control(text)
                     data["external"] = [
                         dict(zip(KEYS, k), **v) for k, v in external.items()
                     ]
+                elif role == "components":
+                    data[role] = list(components(text))
                 else:
                     data[role] = list(flat(text, role == "schedule"))
         except (csv.Error, ValueError) as exc:
@@ -125,10 +154,15 @@ def protocol(result):
     writer.writerow(HEADER + ["Показатель", "Lean", "ЗУП", "ЗУП минус Lean", "Ед."])
     for d in result["differences"]:
         k = d["field"]
+        label = LABELS.get(k, ERRORS.get(k, k))
+        if k == "component":
+            label = "Начисление " + " / ".join(
+                identifier(d[f]) for f in ("document", "version", "kind")
+            )
         display = str if k in MINUTES else amount
         writer.writerow(
             [identifier(d[name]) for name in KEYS]
-            + [LABELS.get(k, ERRORS.get(k, k))]
+            + [label]
             + [
                 display(d[name]) if d.get(name) is not None else ""
                 for name in ("lean", "zup", "delta")

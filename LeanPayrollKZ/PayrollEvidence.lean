@@ -202,7 +202,7 @@ private def absent (days : Days) (person contract : String) (date : Nat) : R Day
   ensure (!days.contains key) "workedDuringAbsence"
   return days.insert key
 
-private def leaveDays (result : Json) (employer : String) (days : Days) : R Days := do
+def leaveDays (result : Json) (employer : String) (days : Days) : R Days := do
   let mut used := days
   let person ← reference result "person"
   for job in ← rows (result.getObjValD "current") "jobs" do

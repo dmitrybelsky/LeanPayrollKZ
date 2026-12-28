@@ -138,7 +138,7 @@ def compare_rows(rows, external, fields, layout=None):
     )
 
 
-def control_text(path, mapping=None, *, raw=None):
+def control_text(path, mapping=None, *, raw=None, extra_keys=()):
     """A flat 1C report saved as values. Do not trust cached Excel formulas."""
     if path.suffix.lower() == ".csv":
         return (path.read_bytes() if raw is None else raw).decode("utf-8-sig")
@@ -164,7 +164,7 @@ def control_text(path, mapping=None, *, raw=None):
                     keys = set(
                         i
                         for i, c in enumerate(cells)
-                        if (mapping or {}).get(c.value, c.value) in HEADER
+                        if (mapping or {}).get(c.value, c.value) in (*HEADER, *extra_keys)
                     )
                 if any(i >= len(cells) or not isinstance(cells[i].value, str) for i in keys):
                     raise ValueError(f"textKeysRequired row {line}")

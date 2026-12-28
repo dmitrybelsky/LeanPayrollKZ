@@ -1,0 +1,849 @@
+{
+  "organization": "KZ",
+  "snapshot": "S1",
+  "revision": 1,
+  "shifts": [
+    {
+      "id": "T-202506",
+      "request": {
+        "version": "V",
+        "approvedVersion": "V",
+        "approved": [
+          {
+            "person": "P",
+            "contract": "C",
+            "department": "D",
+            "shift": "N",
+            "date": 20250607,
+            "start": 1320,
+            "stop": 1800
+          }
+        ],
+        "t13": [
+          {
+            "person": "P",
+            "contract": "C",
+            "department": "D",
+            "shift": "N",
+            "date": 20250607,
+            "start": 1320,
+            "stop": 1800
+          }
+        ],
+        "absences": [],
+        "periodEnds": [
+          20250607,
+          20250630
+        ],
+        "approvedPeriodEnds": [
+          20250607,
+          20250630
+        ],
+        "actual": [
+          {
+            "person": "P",
+            "contract": "C",
+            "department": "D",
+            "shift": "N",
+            "date": 20250607,
+            "start": 1320,
+            "stop": 1800
+          }
+        ],
+        "rotation": [
+          {
+            "person": "P",
+            "contract": "C",
+            "department": "D",
+            "shift": "N",
+            "date": 20250607,
+            "start": 1320,
+            "stop": 1800
+          }
+        ],
+        "versions": {
+          "breaks": "b1",
+          "premiums": "p1",
+          "sickness": "s1",
+          "terms": "t1"
+        },
+        "terms": [
+          {
+            "person": "P",
+            "contract": "C",
+            "department": "D",
+            "date": 20250101,
+            "through": 20250630,
+            "position": "CLERK",
+            "group": "A",
+            "grade": "1",
+            "cost": "K",
+            "id": "HR1",
+            "fte": 10000,
+            "payFte": 10000,
+            "salary": 30000000
+          }
+        ],
+        "combinations": [],
+        "parallel": [],
+        "organization": "KZ",
+        "windows": [
+          {
+            "person": "P",
+            "contract": "C",
+            "first": 20250601,
+            "periodEnd": 20250607,
+            "norm": 60,
+            "hour": 1800000,
+            "nightBP": 15000,
+            "specialBP": 15000,
+            "overtimeBP": 15000
+          },
+          {
+            "person": "P",
+            "contract": "C",
+            "first": 20250608,
+            "periodEnd": 20250630,
+            "norm": 360,
+            "hour": 900000,
+            "nightBP": 15000,
+            "specialBP": 15000,
+            "overtimeBP": 15000,
+            "offDays": [
+              20250608
+            ]
+          }
+        ],
+        "approvedNorms": [
+          {
+            "person": "P",
+            "contract": "C",
+            "first": 20250601,
+            "periodEnd": 20250607,
+            "norm": 60,
+            "hour": 1800000,
+            "nightBP": 15000,
+            "specialBP": 15000,
+            "overtimeBP": 15000
+          },
+          {
+            "person": "P",
+            "contract": "C",
+            "first": 20250608,
+            "periodEnd": 20250630,
+            "norm": 360,
+            "hour": 900000,
+            "nightBP": 15000,
+            "specialBP": 15000,
+            "overtimeBP": 15000,
+            "offDays": [
+              20250608
+            ]
+          }
+        ],
+        "confirmation": {
+          "channel": "manual",
+          "approvedOn": 20250630,
+          "deadline": 20250630,
+          "owner": "time",
+          "approvedBy": "QA",
+          "openRequests": [],
+          "attempts": [
+            {
+              "receipt": "ack-202506",
+              "version": "V",
+              "status": "complete",
+              "errors": [],
+              "actual": [
+                {
+                  "person": "P",
+                  "contract": "C",
+                  "department": "D",
+                  "shift": "N",
+                  "date": 20250607,
+                  "start": 1320,
+                  "stop": 1800
+                }
+              ],
+              "absences": []
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "T-202606",
+      "request": {
+        "version": "V",
+        "approvedVersion": "V",
+        "approved": [
+          {
+            "person": "P",
+            "contract": "C",
+            "department": "D",
+            "shift": "N",
+            "date": 20260607,
+            "start": 1320,
+            "stop": 1800
+          }
+        ],
+        "t13": [
+          {
+            "person": "P",
+            "contract": "C",
+            "department": "D",
+            "shift": "N",
+            "date": 20260607,
+            "start": 1320,
+            "stop": 1800
+          }
+        ],
+        "absences": [],
+        "periodEnds": [
+          20260607,
+          20260630
+        ],
+        "approvedPeriodEnds": [
+          20260607,
+          20260630
+        ],
+        "actual": [
+          {
+            "person": "P",
+            "contract": "C",
+            "department": "D",
+            "shift": "N",
+            "date": 20260607,
+            "start": 1320,
+            "stop": 1800
+          }
+        ],
+        "rotation": [
+          {
+            "person": "P",
+            "contract": "C",
+            "department": "D",
+            "shift": "N",
+            "date": 20260607,
+            "start": 1320,
+            "stop": 1800
+          }
+        ],
+        "versions": {
+          "breaks": "b1",
+          "premiums": "p1",
+          "sickness": "s1",
+          "terms": "t1"
+        },
+        "terms": [
+          {
+            "person": "P",
+            "contract": "C",
+            "department": "D",
+            "date": 20260101,
+            "through": 20260630,
+            "position": "CLERK",
+            "group": "A",
+            "grade": "1",
+            "cost": "K",
+            "id": "HR1",
+            "fte": 10000,
+            "payFte": 10000,
+            "salary": 30000000
+          }
+        ],
+        "combinations": [],
+        "parallel": [],
+        "organization": "KZ",
+        "windows": [
+          {
+            "person": "P",
+            "contract": "C",
+            "first": 20260601,
+            "periodEnd": 20260607,
+            "norm": 60,
+            "hour": 1800000,
+            "nightBP": 15000,
+            "specialBP": 15000,
+            "overtimeBP": 15000
+          },
+          {
+            "person": "P",
+            "contract": "C",
+            "first": 20260608,
+            "periodEnd": 20260630,
+            "norm": 360,
+            "hour": 900000,
+            "nightBP": 15000,
+            "specialBP": 15000,
+            "overtimeBP": 15000,
+            "offDays": [
+              20260608
+            ]
+          }
+        ],
+        "approvedNorms": [
+          {
+            "person": "P",
+            "contract": "C",
+            "first": 20260601,
+            "periodEnd": 20260607,
+            "norm": 60,
+            "hour": 1800000,
+            "nightBP": 15000,
+            "specialBP": 15000,
+            "overtimeBP": 15000
+          },
+          {
+            "person": "P",
+            "contract": "C",
+            "first": 20260608,
+            "periodEnd": 20260630,
+            "norm": 360,
+            "hour": 900000,
+            "nightBP": 15000,
+            "specialBP": 15000,
+            "overtimeBP": 15000,
+            "offDays": [
+              20260608
+            ]
+          }
+        ],
+        "confirmation": {
+          "channel": "manual",
+          "approvedOn": 20260630,
+          "deadline": 20260630,
+          "owner": "time",
+          "approvedBy": "QA",
+          "openRequests": [],
+          "attempts": [
+            {
+              "receipt": "ack-202606",
+              "version": "V",
+              "status": "complete",
+              "errors": [],
+              "actual": [
+                {
+                  "person": "P",
+                  "contract": "C",
+                  "department": "D",
+                  "shift": "N",
+                  "date": 20260607,
+                  "start": 1320,
+                  "stop": 1800
+                }
+              ],
+              "absences": []
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "leaves": [
+    {
+      "mode": "benefitRevisions",
+      "person": "P",
+      "order": "L2025",
+      "payments": [
+        {
+          "id": "LP202506",
+          "contract": "C",
+          "employer": "KZ",
+          "month": 202506,
+          "date": 20250609,
+          "amount": 6000000
+        }
+      ],
+      "versions": [
+        {
+          "id": "v1",
+          "date": 20250601,
+          "request": {
+            "mode": "singleLeave",
+            "job": {
+              "employer": "KZ",
+              "contract": "C",
+              "benefits": {
+                "mode": "benefits",
+                "week": 5,
+                "hours": 40,
+                "basis": "day",
+                "confirmed": true,
+                "hired": 202501,
+                "salary": 30000000,
+                "indexSalary": 0,
+                "history": [
+                  {
+                    "month": 202501,
+                    "gross": 30000000,
+                    "worked": 20,
+                    "norm": 20,
+                    "salary": 30000000,
+                    "excluded": 6000000
+                  },
+                  {
+                    "month": 202502,
+                    "gross": 30000000,
+                    "worked": 20,
+                    "norm": 20,
+                    "salary": 30000000,
+                    "excluded": 6000000
+                  },
+                  {
+                    "month": 202503,
+                    "gross": 30000000,
+                    "worked": 20,
+                    "norm": 20,
+                    "salary": 30000000,
+                    "excluded": 6000000
+                  },
+                  {
+                    "month": 202504,
+                    "gross": 30000000,
+                    "worked": 20,
+                    "norm": 20,
+                    "salary": 30000000,
+                    "excluded": 6000000
+                  },
+                  {
+                    "month": 202505,
+                    "gross": 30000000,
+                    "worked": 20,
+                    "norm": 20,
+                    "salary": 30000000,
+                    "excluded": 6000000
+                  }
+                ],
+                "bonuses": [],
+                "events": [
+                  {
+                    "leave": {
+                      "id": "L2025",
+                      "start": 20250615,
+                      "days": 7,
+                      "granted": 0
+                    }
+                  }
+                ],
+                "absences": [],
+                "used": [],
+                "account": null,
+                "loadBP": 10000
+              }
+            }
+          }
+        },
+        {
+          "id": "v2",
+          "date": 20250701,
+          "parent": "v1",
+          "request": {
+            "mode": "singleLeave",
+            "job": {
+              "employer": "KZ",
+              "contract": "C",
+              "benefits": {
+                "mode": "benefits",
+                "week": 5,
+                "hours": 40,
+                "basis": "day",
+                "confirmed": true,
+                "hired": 202501,
+                "salary": 30000000,
+                "indexSalary": 0,
+                "history": [
+                  {
+                    "month": 202501,
+                    "gross": 30000000,
+                    "worked": 20,
+                    "norm": 20,
+                    "salary": 30000000,
+                    "excluded": 0
+                  },
+                  {
+                    "month": 202502,
+                    "gross": 30000000,
+                    "worked": 20,
+                    "norm": 20,
+                    "salary": 30000000,
+                    "excluded": 0
+                  },
+                  {
+                    "month": 202503,
+                    "gross": 30000000,
+                    "worked": 20,
+                    "norm": 20,
+                    "salary": 30000000,
+                    "excluded": 0
+                  },
+                  {
+                    "month": 202504,
+                    "gross": 30000000,
+                    "worked": 20,
+                    "norm": 20,
+                    "salary": 30000000,
+                    "excluded": 0
+                  },
+                  {
+                    "month": 202505,
+                    "gross": 30000000,
+                    "worked": 20,
+                    "norm": 20,
+                    "salary": 30000000,
+                    "excluded": 0
+                  }
+                ],
+                "bonuses": [],
+                "events": [
+                  {
+                    "leave": {
+                      "id": "L2025",
+                      "start": 20250615,
+                      "days": 7,
+                      "granted": 0
+                    }
+                  }
+                ],
+                "absences": [],
+                "used": [],
+                "account": null,
+                "loadBP": 10000
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "mode": "benefitRevisions",
+      "person": "P",
+      "order": "L2026",
+      "payments": [
+        {
+          "id": "LP202606",
+          "contract": "C",
+          "employer": "KZ",
+          "month": 202606,
+          "date": 20260609,
+          "amount": 6000000
+        }
+      ],
+      "versions": [
+        {
+          "id": "v1",
+          "date": 20260601,
+          "request": {
+            "mode": "singleLeave",
+            "job": {
+              "employer": "KZ",
+              "contract": "C",
+              "benefits": {
+                "mode": "benefits",
+                "week": 5,
+                "hours": 40,
+                "basis": "day",
+                "confirmed": true,
+                "hired": 202501,
+                "salary": 30000000,
+                "indexSalary": 0,
+                "history": [
+                  {
+                    "month": 202506,
+                    "gross": 30000000,
+                    "worked": 2,
+                    "norm": 2,
+                    "salary": 30000000,
+                    "excluded": 27600000
+                  },
+                  {
+                    "month": 202507,
+                    "gross": 30000000,
+                    "worked": 20,
+                    "norm": 20,
+                    "salary": 30000000,
+                    "excluded": 6000000
+                  },
+                  {
+                    "month": 202508,
+                    "gross": 30000000,
+                    "worked": 20,
+                    "norm": 20,
+                    "salary": 30000000,
+                    "excluded": 6000000
+                  },
+                  {
+                    "month": 202509,
+                    "gross": 30000000,
+                    "worked": 20,
+                    "norm": 20,
+                    "salary": 30000000,
+                    "excluded": 6000000
+                  },
+                  {
+                    "month": 202510,
+                    "gross": 30000000,
+                    "worked": 20,
+                    "norm": 20,
+                    "salary": 30000000,
+                    "excluded": 6000000
+                  },
+                  {
+                    "month": 202511,
+                    "gross": 30000000,
+                    "worked": 20,
+                    "norm": 20,
+                    "salary": 30000000,
+                    "excluded": 6000000
+                  },
+                  {
+                    "month": 202512,
+                    "gross": 30000000,
+                    "worked": 20,
+                    "norm": 20,
+                    "salary": 30000000,
+                    "excluded": 6000000
+                  },
+                  {
+                    "month": 202601,
+                    "gross": 30000000,
+                    "worked": 20,
+                    "norm": 20,
+                    "salary": 30000000,
+                    "excluded": 6000000
+                  },
+                  {
+                    "month": 202602,
+                    "gross": 30000000,
+                    "worked": 20,
+                    "norm": 20,
+                    "salary": 30000000,
+                    "excluded": 6000000
+                  },
+                  {
+                    "month": 202603,
+                    "gross": 30000000,
+                    "worked": 20,
+                    "norm": 20,
+                    "salary": 30000000,
+                    "excluded": 6000000
+                  },
+                  {
+                    "month": 202604,
+                    "gross": 30000000,
+                    "worked": 20,
+                    "norm": 20,
+                    "salary": 30000000,
+                    "excluded": 6000000
+                  },
+                  {
+                    "month": 202605,
+                    "gross": 30000000,
+                    "worked": 20,
+                    "norm": 20,
+                    "salary": 30000000,
+                    "excluded": 6000000
+                  }
+                ],
+                "bonuses": [],
+                "events": [
+                  {
+                    "leave": {
+                      "id": "L2026",
+                      "start": 20260615,
+                      "days": 7,
+                      "granted": 0
+                    }
+                  }
+                ],
+                "absences": [],
+                "used": [],
+                "account": null,
+                "loadBP": 10000
+              }
+            }
+          }
+        },
+        {
+          "id": "v2",
+          "date": 20260701,
+          "parent": "v1",
+          "request": {
+            "mode": "singleLeave",
+            "job": {
+              "employer": "KZ",
+              "contract": "C",
+              "benefits": {
+                "mode": "benefits",
+                "week": 5,
+                "hours": 40,
+                "basis": "day",
+                "confirmed": true,
+                "hired": 202501,
+                "salary": 30000000,
+                "indexSalary": 0,
+                "history": [
+                  {
+                    "month": 202506,
+                    "gross": 30000000,
+                    "worked": 2,
+                    "norm": 2,
+                    "salary": 30000000,
+                    "excluded": 27000000
+                  },
+                  {
+                    "month": 202507,
+                    "gross": 30000000,
+                    "worked": 20,
+                    "norm": 20,
+                    "salary": 30000000,
+                    "excluded": 0
+                  },
+                  {
+                    "month": 202508,
+                    "gross": 30000000,
+                    "worked": 20,
+                    "norm": 20,
+                    "salary": 30000000,
+                    "excluded": 0
+                  },
+                  {
+                    "month": 202509,
+                    "gross": 30000000,
+                    "worked": 20,
+                    "norm": 20,
+                    "salary": 30000000,
+                    "excluded": 0
+                  },
+                  {
+                    "month": 202510,
+                    "gross": 30000000,
+                    "worked": 20,
+                    "norm": 20,
+                    "salary": 30000000,
+                    "excluded": 0
+                  },
+                  {
+                    "month": 202511,
+                    "gross": 30000000,
+                    "worked": 20,
+                    "norm": 20,
+                    "salary": 30000000,
+                    "excluded": 0
+                  },
+                  {
+                    "month": 202512,
+                    "gross": 30000000,
+                    "worked": 20,
+                    "norm": 20,
+                    "salary": 30000000,
+                    "excluded": 0
+                  },
+                  {
+                    "month": 202601,
+                    "gross": 30000000,
+                    "worked": 20,
+                    "norm": 20,
+                    "salary": 30000000,
+                    "excluded": 0
+                  },
+                  {
+                    "month": 202602,
+                    "gross": 30000000,
+                    "worked": 20,
+                    "norm": 20,
+                    "salary": 30000000,
+                    "excluded": 0
+                  },
+                  {
+                    "month": 202603,
+                    "gross": 30000000,
+                    "worked": 20,
+                    "norm": 20,
+                    "salary": 30000000,
+                    "excluded": 0
+                  },
+                  {
+                    "month": 202604,
+                    "gross": 30000000,
+                    "worked": 20,
+                    "norm": 20,
+                    "salary": 30000000,
+                    "excluded": 0
+                  },
+                  {
+                    "month": 202605,
+                    "gross": 30000000,
+                    "worked": 20,
+                    "norm": 20,
+                    "salary": 30000000,
+                    "excluded": 0
+                  }
+                ],
+                "bonuses": [],
+                "events": [
+                  {
+                    "leave": {
+                      "id": "L2026",
+                      "start": 20260615,
+                      "days": 7,
+                      "granted": 0
+                    }
+                  }
+                ],
+                "absences": [],
+                "used": [],
+                "account": null,
+                "loadBP": 10000
+              }
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "services": [
+    {
+      "person": "P",
+      "contract": "G2025",
+      "month": 202506,
+      "act": {
+        "document": "ACT2025",
+        "signedOn": 20250610
+      },
+      "terms": {
+        "fee": 10000000,
+        "review": "separate-scope",
+        "independent": true,
+        "socialLimit": "shared",
+        "facts": {
+          "signedOn": 20250609,
+          "jobFunction": false,
+          "wage": false,
+          "personalSubordination": false
+        }
+      }
+    },
+    {
+      "person": "P",
+      "contract": "G2026",
+      "month": 202606,
+      "act": {
+        "document": "ACT2026",
+        "signedOn": 20260610
+      },
+      "terms": {
+        "fee": 10000000,
+        "review": "separate-scope",
+        "independent": true,
+        "socialLimit": "shared",
+        "facts": {
+          "signedOn": 20260609,
+          "jobFunction": false,
+          "wage": false,
+          "personalSubordination": false
+        }
+      }
+    }
+  ]
+}

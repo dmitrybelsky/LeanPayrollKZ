@@ -1,0 +1,191 @@
+{
+  "organization": "KZ",
+  "base": "DEMO",
+  "release": "synthetic",
+  "snapshot": "S1",
+  "asOf": 20261231,
+  "revision": 1,
+  "assignments": [
+    {
+      "person": "P",
+      "department": "D",
+      "contract": "C",
+      "order": "HR1",
+      "source": "R1",
+      "position": "CLERK",
+      "first": 202501,
+      "last": 202612,
+      "opening": 0,
+      "history": [
+        {
+          "month": 202401,
+          "gross": 30000000
+        },
+        {
+          "month": 202402,
+          "gross": 30000000
+        },
+        {
+          "month": 202403,
+          "gross": 30000000
+        },
+        {
+          "month": 202404,
+          "gross": 30000000
+        },
+        {
+          "month": 202405,
+          "gross": 30000000
+        },
+        {
+          "month": 202406,
+          "gross": 30000000
+        },
+        {
+          "month": 202407,
+          "gross": 30000000
+        },
+        {
+          "month": 202408,
+          "gross": 30000000
+        },
+        {
+          "month": 202409,
+          "gross": 30000000
+        },
+        {
+          "month": 202410,
+          "gross": 30000000
+        },
+        {
+          "month": 202411,
+          "gross": 30000000
+        },
+        {
+          "month": 202412,
+          "gross": 30000000
+        }
+      ]
+    }
+  ],
+  "codes": [
+    {
+      "line": "BONUS",
+      "first": 202501,
+      "last": 202612,
+      "basis": "Synthetic",
+      "approved": true,
+      "treatment": "salary"
+    }
+  ],
+  "editions": [
+    {
+      "year": 2025,
+      "version": "kz-2025-v2",
+      "basis": "test-policy-2025",
+      "approved": true
+    },
+    {
+      "year": 2026,
+      "version": "kz-2026-v2",
+      "basis": "test-policy-2026",
+      "approved": true
+    }
+  ],
+  "unified": {
+    "shifts": [
+      {
+        "id": "T-202506",
+        "windows": [
+          {
+            "person": "P",
+            "contract": "C",
+            "first": 20250601,
+            "periodEnd": 20250607,
+            "norm": 60,
+            "hour": 1800000,
+            "nightBP": 15000,
+            "specialBP": 15000,
+            "overtimeBP": 15000
+          },
+          {
+            "person": "P",
+            "contract": "C",
+            "first": 20250608,
+            "periodEnd": 20250630,
+            "norm": 360,
+            "hour": 900000,
+            "nightBP": 15000,
+            "specialBP": 15000,
+            "overtimeBP": 15000,
+            "offDays": [
+              20250608
+            ]
+          }
+        ],
+        "version": "V"
+      },
+      {
+        "id": "T-202606",
+        "windows": [
+          {
+            "person": "P",
+            "contract": "C",
+            "first": 20260601,
+            "periodEnd": 20260607,
+            "norm": 60,
+            "hour": 1800000,
+            "nightBP": 15000,
+            "specialBP": 15000,
+            "overtimeBP": 15000
+          },
+          {
+            "person": "P",
+            "contract": "C",
+            "first": 20260608,
+            "periodEnd": 20260630,
+            "norm": 360,
+            "hour": 900000,
+            "nightBP": 15000,
+            "specialBP": 15000,
+            "overtimeBP": 15000,
+            "offDays": [
+              20260608
+            ]
+          }
+        ],
+        "version": "V"
+      }
+    ],
+    "leaves": [
+      {
+        "person": "P",
+        "order": "L2025",
+        "version": "v2"
+      },
+      {
+        "person": "P",
+        "order": "L2026",
+        "version": "v2"
+      }
+    ],
+    "services": [
+      {
+        "person": "P",
+        "contract": "G2025",
+        "month": 202506,
+        "department": "D",
+        "document": "ACT2025",
+        "opening": 0
+      },
+      {
+        "person": "P",
+        "contract": "G2026",
+        "month": 202606,
+        "department": "D",
+        "document": "ACT2026",
+        "opening": 0
+      }
+    ]
+  }
+}
