@@ -291,7 +291,9 @@ if __name__ == "__main__":
         ArithmeticError,
         OSError,
         SubprocessError,
-    ):
-        result = dict(error="invalidTimecard")
+    ) as exc:
+        clock_errors = ("clockChangeRequired", "invalidRollback", "rollbackReview")
+        code = str(exc) if isinstance(exc, ValueError) else ""
+        result = dict(error=code if code in clock_errors else "invalidTimecard")
     print(json.dumps(result, ensure_ascii=False))
     sys.exit(2 if "error" in result else int(not result["ready"]))

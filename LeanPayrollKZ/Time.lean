@@ -21,6 +21,14 @@ theorem nightMinutes_additive (a b c : Nat) (hab : a ≤ b) (hbc : b ≤ c)
 def overtimeMinutes (actual norm special : Nat) : Nat :=
   actual - norm - special
 
+-- Net minutes in the second occurrence of 23:00–24:00, in local time.
+def paidRollback (day stop : Nat) (reported : Option Nat) : Except String Nat := do
+  let crosses := day == 20240229 && stop ≥ 1440
+  if crosses && reported.isNone then throw "clockChangeRequired"
+  let minutes := reported.getD 0
+  if minutes > 60 || (!crosses && reported.isSome) then throw "invalidRollback"
+  return minutes
+
 def paidSpans (start stop : Nat) (breaks : List (Nat × Nat)) :
     Except String (List (Nat × Nat)) :=
   if start ≥ 1440 ∨ stop ≤ start ∨ stop > start + 1440 then

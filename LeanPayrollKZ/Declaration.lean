@@ -65,6 +65,11 @@ def formAccrual (j : Json) : R Json := do
   if year == 2023 then
     for source in [r,service,ep] do
       if has source "opvr" then ensure ((← nat source "opvr") == 0) "prematureOPVR"
+  -- Ordinary services have no employer pension, including a second contract with the employee.
+  if m.getObjValD "regime" == toJson "contract" then
+    ensure ((← opt r "opvr" (0:Nat)) == 0) "serviceOPVR"
+  if has r "services" then
+    ensure ((← opt service "opvr" (0:Nat)) == 0) "serviceOPVR"
   if year < 2025 then
     if m.getObjValD "regime" == toJson "contract" then
       ensure ((← opt r "so" (0:Nat)) == 0) "prematureServiceSO"
@@ -122,12 +127,14 @@ def formCash (j : Json) : R Json := do
   let year ← nat j "year"
   let form ← str j "form"
   let e ← j.getObjVal? "event"
-  let sign : Int := if (← str e "kind") == "return" then -1 else 1
+  let kind ← str e "kind"
+  ensure (kind == "payment" || kind == "return") "invalidKind"
+  let sign : Int := if kind == "return" then -1 else 1
   let mut cells := []
   let mut detail := []
   for k in ["paidIncome","ipn","opv"], code in ["200.01.007","200.00.001","200.00.002"],
       col in cashCols form year do
-    let n := sign * (← opt e k (0:Int))
+    let n := sign * (← opt e k (0:Nat))
     cells := (code,toJson n)::cells
     detail := (col,toJson n)::detail
   return obj [("cells",obj cells),("detail",obj detail),("cash",toJson (sign * (← nat e "amount"))),
@@ -188,6 +195,8 @@ def formLedger (j : Json) : R Json := do
   let mut mask := []
   let mut persons : Detail := {}
   let mut payments := #[]
+  -- Track components by source across partial payments, including prior quarters.
+  let mut recognized : Std.HashMap (Nat × String) Int := {}
   let mut monthly : Monthly := {}
   for code in ["200.00.001","200.00.002","200.00.008","200.01.007"] do
     monthly := monthly.insert code #[0,0,0]
@@ -228,7 +237,18 @@ def formLedger (j : Json) : R Json := do
     let form ← str o "form"
     let name ← str o "person"
     let kind ← str e "kind"
-    if !has e "ipn" then warnings := "missingAllocation"::warnings
+    if !["ipn","opv","paidIncome"].all (has e) then warnings := "missingAllocation"::warnings
+    let row := o.getObjValD "row"
+    for (key,cap) in [("opv","opv"),("ipn","ipn"),("paidIncome","gross")] do
+      let delta : Int := (← opt e key (0:Nat))
+      let value := recognized.getD (i,key) 0 + (if kind == "return" then -delta else delta)
+      recognized := recognized.insert (i,key) value
+      if value < 0 || value > (← opt row cap value) then
+        warnings := "cashAllocationReview"::warnings
+    if has e "paidIncome" then
+      let gross ← nat e "paidIncome"
+      let held := (← opt e "opv" (0:Nat)) + (← opt e "ipn" (0:Nat))
+      if held + (← nat e "amount") > gross then warnings := "cashAllocationReview"::warnings
     if kind == "return" && ["ipn","opv","paidIncome"].any (fun k => has e k && e.getObjValD k != toJson 0) then
       warnings := "returnTaxReview"::warnings
     let v ← formCash (obj [("year",toJson year),("form",toJson form),("event",e)])

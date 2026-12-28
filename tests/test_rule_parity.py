@@ -67,6 +67,10 @@ class Reference(unittest.TestCase):
                     end=stop,
                     breaks=[[c, d], [a, b]],
                 )
+                extra = 0
+                if day == date(2024, 2, 29) and stop >= 1440:
+                    extra = (0, 25, 60)[i % 3]
+                    shift["rollbackMinutes"] = extra
                 absence = dict(date=stamp(day), start=100, end=200)
                 points = (
                     set(range(start, stop))
@@ -78,6 +82,8 @@ class Reference(unittest.TestCase):
                 for offset in (0, 1):
                     cur = day + timedelta(days=offset)
                     part = [x % 1440 for x in points if x // 1440 == offset]
+                    if offset == 0:
+                        part.extend(range(1380, 1380 + extra))
                     if part:
                         result.append(
                             (
@@ -115,6 +121,7 @@ class Reference(unittest.TestCase):
             self.assertEqual(x["deviation"], 0)
             paid = sum(
                 t["stop"] - t["start"] - sum(b - a for a, b in t["breaks"])
+                + t.get("rollbackMinutes", 0)
                 for t in x["shifts"]
             )
             self.assertEqual(paid, sum(n for d, n, _ in ref), q)

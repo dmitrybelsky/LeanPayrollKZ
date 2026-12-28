@@ -191,10 +191,7 @@ def splitShifts (p : Period) : Except String (List Piece × Bool) := do
     previous := some (midnight + s.stop)
     let intervals ← paidSpans s.start s.stop s.breaks
     -- The repeated local hour is recorded separately, net of breaks.
-    let crosses := s.date == 20240229 && s.stop ≥ 1440
-    if crosses && s.rollbackMinutes?.isNone then throw "clockChangeRequired"
-    let repeated := s.rollbackMinutes?.getD 0
-    if repeated > 60 || (!crosses && s.rollbackMinutes?.isSome) then throw "invalidRollback"
+    let repeated ← paidRollback s.date s.stop s.rollbackMinutes?
     let mut inserted := false
     for (a,b) in intervals do
       for (offset,x,y) in splitSpan a b do

@@ -950,10 +950,11 @@ class Acceptance(unittest.TestCase):
                 first = (
                     (y + 1) * 10000 + 101 if m == 12 else y * 10000 + (m + 1) * 100 + 1
                 )
-                approved.append(dict(key, date=last, start=1320, stop=1800))
+                clock = {"rollbackMinutes": 0} if last == 20240229 else {}
+                approved.append(dict(key, date=last, start=1320, stop=1800, **clock))
                 actual.extend(
                     [
-                        dict(key, date=last, start=1320, stop=1440),
+                        dict(key, date=last, start=1320, stop=1440, **clock),
                         dict(key, date=first, start=0, stop=360),
                     ]
                 )

@@ -136,7 +136,7 @@ def reconcile(report, path, pin=None):
     if {"missingAllocation", "incompleteCorrectionHistory"} & set(report["warnings"]):
         blocked.update(editions)
     for f in report["forms"]:
-        if set(f["warnings"]) & {"splitPaymentReview", "openingIncomeReview"}:
+        if set(f["warnings"]) & {"splitPaymentReview", "openingIncomeReview", "cashAllocationReview"}:
             blocked.add(f["quarter"])
     report.update(
         blockedQuarters=sorted(blocked),

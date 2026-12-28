@@ -276,7 +276,13 @@ private def splitRoster (items : List Json) (absence := false) :
     let shift ← if absence then pure "" else payText item "shift"
     let day ← nat item "date"
     ensure (validDate day) "shiftDate"
-    for (a,b) in ← paidSpans (← nat item "start") (← nat item "stop") (← opt item "breaks" []) do
+    let stop ← nat item "stop"
+    let reported ← if has item "rollbackMinutes" then some <$> nat item "rollbackMinutes" else pure none
+    let repeated ← paidRollback day stop reported
+    if repeated > 0 then
+      let key := (person,contract,day)
+      grouped := grouped.insert key ((1440,1440+repeated,shift)::grouped.getD key [])
+    for (a,b) in ← paidSpans (← nat item "start") stop (← opt item "breaks" []) do
       for (offset,lo,hi) in splitSpan a b do
         let d := if offset == 0 then day else civilNext day
         ensure (validDate d) "missingNextEdition"
@@ -326,16 +332,27 @@ def shiftAudit (j : Json) : R Json := do
         let start := max a x
         let stopAt := min b y
         if other != contract && start < stopAt then
-          issues := issues.push (flagRow "KZ23" "contractOverlap" (key ++
-            [("otherContract",toJson other),("start",toJson start),("stop",toJson stopAt),
-             ("minutes",toJson (stopAt-start))]))
+          let peer := ("otherContract",toJson other)::key
+          let ordinary := min stopAt 1440 - start
+          let left := b - 1440
+          let right := y - 1440
+          if left > 0 && right > 0 && max left right < 60 then
+            -- Net durations do not locate breaks inside the repeated hour.
+            issues := issues.push (flagRow "KZ23" "rollbackOverlapReview" (peer ++
+              [("minMinutes",toJson (ordinary + (left+right-60))),
+               ("maxMinutes",toJson (ordinary + min left right))]))
+          else
+            issues := issues.push (flagRow "KZ23" "contractOverlap" (peer ++
+              [("start",toJson start),("stop",toJson stopAt),("minutes",toJson (stopAt-start))]))
       worked := worked.insert (person,d) ((a,b,contract)::prior)
       if (absences.getD k []).any (fun (x,y,_) => x < b && a < y) then
         issues := issues.push (flagRow "V048" "absenceOverlap" key)
+      let night := nightMinutes a b + (b - max a 1440)
       pieces := pieces.push (obj (key ++ [("periodEnd",toJson stop),("start",toJson a),
-        ("stop",toJson b),("minutes",toJson (b-a)),("night",toJson (nightMinutes a b)),
+        ("stop",toJson b),("minutes",toJson (b-a)),("night",toJson night),
+        ("rollbackMinutes",toJson (b - max a 1440)),
         ("holidayMinutes",toJson (if holiday d then b-a else 0)),
-        ("holidayNight",toJson (if holiday d then nightMinutes a b else 0))]))
+        ("holidayNight",toJson (if holiday d then night else 0))]))
   return ((resultOf issues).setObjVal! "pieces" (toJson pieces)).setObjVal!
     "periodsPinned" (toJson pinned)
 

@@ -83,6 +83,7 @@ structure Benefits where
   eventPolicies? : Option (List EventPolicy) := none
   severanceReview? : Option SeveranceReview := none
   sickReviews? : Option (List SickReview) := none
+  usedMinutes? : Option (List (Nat × Nat)) := none
   deriving FromJson, ToJson
 
 def Benefits.policyFor (b : Benefits) (id : String) : Option HistoricalPolicy := do
@@ -134,6 +135,10 @@ def Benefits.validate (b : Benefits) : Except String (List Nat) := do
   if b.events.map Event.date != (b.events.map Event.date).mergeSort then throw "eventOrder"
   if !distinctKeys (b.used.map Prod.fst) || b.used.any (fun (ym,amount) =>
       !validDate (ym*100+1) || amount > sickCap ym (rulesFor ym true).mrp) then throw "invalidUsed"
+  let hoursUsed := b.usedMinutes?.getD []
+  if !distinctKeys (hoursUsed.map Prod.fst) || hoursUsed.any (fun (ym,n) =>
+      b.basis != "summed" || ym < 202401 || !validDate (ym*100+1) ||
+      n == 0 || n > monthNorm ym b.week b.hours) then throw "invalidUsedMinutes"
   if !distinctKeys b.absences || b.absences.any (!validDate ·) then throw "invalidAbsence"
   if let some decisions := b.eventPolicies? then
     if b.historical?.isSome || b.basis != "summed" || decisions.isEmpty ||
@@ -292,6 +297,9 @@ private def sickUnits (b : Benefits) (dates : List Nat) (missed : List (Nat × N
     if dayNorm d b.week b.hours > 0 then 1 else 0
     else (missed.lookup d).getD 0)
 
+private def usedIn (xs : List (Nat × Nat)) (ym : Nat) : Nat :=
+  ((xs.filter (fun x => x.1 == ym)).map Prod.snd).sum
+
 def sickLines (b : Benefits) (a : Average) (ds : List Nat) (injury : Bool)
     (missed used priorMinutes : List (Nat × Nat)) (change : Option LeaveChange) :
     List BenefitLine × List Json := Id.run do
@@ -299,7 +307,7 @@ def sickLines (b : Benefits) (a : Average) (ds : List Nat) (injury : Bool)
   let mut trace := []
   for ym in (ds.map (· / 100)).eraseDups do
     let days := sickUnits b (ds.filter (fun d => d/100 == ym)) missed
-    let counted := ((priorMinutes.filter (fun x => x.1 == ym)).map Prod.snd).sum
+    let counted := usedIn priorMinutes ym
     let full := (days.map Prod.snd).sum
     let units := if b.basis == "day" || ym < 202401 then full
       else min (monthNorm ym b.week b.hours - counted) full
@@ -307,7 +315,7 @@ def sickLines (b : Benefits) (a : Average) (ds : List Nat) (injury : Bool)
       | some q => q.indexedPay a days units
       | none => (paidFor a units, [])
     trace := trace ++ details
-    let prior := ((used.filter (fun x => x.1 == ym)).map Prod.snd).sum
+    let prior := usedIn used ym
     let amount := sickLimit (rulesFor ym true).mrp prior requested injury ym
     let line : BenefitLine := ⟨ym, units, requested, amount⟩
     lines := line :: lines
@@ -315,12 +323,12 @@ def sickLines (b : Benefits) (a : Average) (ds : List Nat) (injury : Bool)
 
 -- The alternate week is informational. Only missed shifts consume the sick-pay ceiling.
 private def sickHours (b : Benefits) (a : Average) (ds : List Nat) (injury : Bool)
-    (missed used : List (Nat × Nat)) (lines : List BenefitLine) (change : Option LeaveChange) : List Json :=
+    (missed used priorMinutes : List (Nat × Nat)) (lines : List BenefitLine) (change : Option LeaveChange) : List Json :=
   lines.map fun line =>
     let ym := line.month
     let days := ds.filter (fun d => d/100 == ym)
     let roster := ((missed.filter (fun x => days.contains x.1)).map Prod.snd).sum
-    let prior := ((used.filter (fun x => x.1 == ym)).map Prod.snd).sum
+    let prior := usedIn used ym
     let mrp := (rulesFor ym true).mrp
     let (week,full,weighted) := match change with
       | none => (eventPay {b with basis := "hour"} a (ym*100+1) days,paidFor a roster,weightedMinutes b days)
@@ -336,7 +344,10 @@ private def sickHours (b : Benefits) (a : Average) (ds : List Nat) (injury : Boo
          (q.indexedPay a (sickUnits b days missed) roster).1, weighted)
     -- Compare an event-window cap against the monthly cap with the same prior payments.
     let alternate := sickLimit mrp prior (min week full) injury ym
+    let counted := usedIn priorMinutes ym
     Json.mkObj [("month",toJson ym), ("rosterMinutes",toJson roster),
+      ("priorMinutes",toJson (if ym < 202401 then 0 else counted)),
+      ("normMinutes",toJson (monthNorm ym b.week b.hours)),
       ("weekMinutes",toJson (roundRatio weighted 10000)),
       ("minutes",toJson line.units), ("prior",toJson prior),
       ("limit",if injury then Json.null else toJson (sickCap ym mrp)),
@@ -367,7 +378,9 @@ def eventResults (b : Benefits) (earlier : List EventResult := [])
   let skip ← b.validate
   let prior := (earlier.filter (·.kind == "sick")).flatMap (·.lines)
   let mut used := b.used ++ prior.map (fun l => (l.month,l.amount))
-  let mut priorMinutes := (earlier.flatMap (·.lines)).map (fun l => (l.month,l.units))
+  let imported := b.usedMinutes?.getD []
+  let earlierSick := earlier.filter fun e => e.kind == "sick" || e.kind == "injury"
+  let mut priorMinutes := imported ++ (earlierSick.flatMap (·.lines)).map (fun l => (l.month,l.units))
   let mut results := []
   for e in b.events do
     let (a,career?) ← match b.career? with
@@ -421,10 +434,14 @@ def eventResults (b : Benefits) (earlier : List EventResult := [])
       if change.any (fun q => q.changes.any fun x => x.reason? == some "raise" &&
           (x.date/100 < start/100 || (b.career?.isSome && x.date ≤ start))) then
         throw "sickSalaryHistoryReview"
+      -- A cash balance cannot reconstruct spent hours when the average or cap has changed.
+      if b.basis == "summed" && eligible.any (fun d => d ≥ 20240101 &&
+          (b.used.lookup (d/100)).getD 0 > 0 && (imported.lookup (d/100)).isNone) then
+        throw "invalidUsedMinutes"
       let (lines,trace) := sickLines b a eligible injury missed used priorMinutes change
       let sickIndex? := if trace.isEmpty then none else some trace
       let sickBasis? := if b.basis == "summed" then
-        some (sickHours b a eligible injury missed used lines sickChange) else none
+        some (sickHours b a eligible injury missed used priorMinutes lines sickChange) else none
       let reviewed := (b.sickReviews?.getD []).find? (fun x => x.id == e.key)
       if let some review := reviewed then
         -- Equal totals do not identify the split across monthly caps.

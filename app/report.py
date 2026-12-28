@@ -508,6 +508,9 @@ td:first-child,th:first-child{text-align:left}strong{color:#126354}
             rows.append(f'<p>{x["month"]} · Пропущено по графику {x["rosterMinutes"]} мин. '
                         f'Учтено {x["minutes"]} мин, {ceiling}. Для сравнения по рабочей неделе '
                         f'{x["weekMinutes"]} мин, {amount(x["weekAmount"])} ₸.</p>')
+            if x.get("priorMinutes"):
+                rows.append(f'<p>Ранее учтено {x["priorMinutes"]} мин. '
+                            f'Месячная норма {x["normMinutes"]} мин.</p>')
             if x["month"] >= 202401 and x["windowDelta"]:
                 rows.append(f'<p>Проверьте период ограничения часов. Если ограничить пропущенные часы '
                             f'нормой за дни болезни, пособие составит {amount(x["eventCapAmount"])} ₸. '

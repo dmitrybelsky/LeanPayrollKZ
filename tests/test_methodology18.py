@@ -40,7 +40,7 @@ class SickAmendment(unittest.TestCase):
     def test_salary_change_during_sick_shift_uses_roster_once_before_monthly_cap(self):
         for year in range(2023, 2028):
             with self.subTest(year=year):
-                day = year * 10000 + 201
+                day = year * 10000 + 215
                 q = revised(raise_on(day + 1), basis="summed")
                 job = q["secondary"]
                 b = job["benefits"]
@@ -64,6 +64,8 @@ class SickAmendment(unittest.TestCase):
                         }[year],
                     ]
                 ]  # 7,000 KZT left
+                if year >= 2024:
+                    b["usedMinutes"] = [[year * 100 + 2, 2400]]
                 job["transfer"] = dict(kind="sick", request="R", date=day, order="T")
                 if year == 2023:
                     b["historical"] = dict(
