@@ -1,0 +1,169 @@
+{
+  "mode": "rules",
+  "op": "controlReview",
+  "data": {
+    "organization": "KZ",
+    "snapshot": "S1",
+    "release": "3.1",
+    "revision": 1,
+    "month": 202602,
+    "plan": {
+      "organization": "KZ",
+      "snapshot": "S1",
+      "release": "3.1",
+      "revision": 1,
+      "month": 202602,
+      "checks": [
+        {
+          "id": "I",
+          "person": "P",
+          "contract": "C",
+          "department": "D",
+          "line": "L",
+          "owner": "A",
+          "priority": "P1",
+          "group": "G",
+          "document": "M",
+          "rule": "C028",
+          "version": "v1",
+          "date": 20260227,
+          "start": 20260101,
+          "end": 20261231,
+          "lead": 2,
+          "threshold": 0,
+          "fact": {
+            "money": {
+              "net": 0,
+              "gross": 10000,
+              "advance": 7000,
+              "withheld": 3000,
+              "reason": "combined"
+            }
+          }
+        },
+        {
+          "id": "II",
+          "person": "P",
+          "contract": "C",
+          "department": "D",
+          "line": "L2",
+          "owner": "A",
+          "priority": "P1",
+          "group": "G",
+          "document": "D2",
+          "rule": "V009",
+          "version": "v1",
+          "date": 20260227,
+          "start": 20260101,
+          "end": 20261231,
+          "lead": 2,
+          "threshold": 0,
+          "fact": {
+            "delta": 0,
+            "effects": [
+              {
+                "month": 202512,
+                "change": "L2",
+                "document": "D2",
+                "result": "R202512",
+                "before": 10000,
+                "after": 10100,
+                "expectedDelta": 100
+              },
+              {
+                "month": 202601,
+                "change": "L2",
+                "document": "D2",
+                "result": "R202601",
+                "before": 10000,
+                "after": 10000,
+                "expectedDelta": 0,
+                "reason": "no change to rate"
+              },
+              {
+                "month": 202602,
+                "change": "L2",
+                "document": "D2",
+                "result": "R202602",
+                "before": 10000,
+                "after": 9900,
+                "expectedDelta": -100
+              }
+            ]
+          },
+          "entry": {
+            "first": 202512,
+            "results": [
+              {
+                "id": "R202512",
+                "person": "P",
+                "contract": "C",
+                "department": "D",
+                "month": 202512,
+                "change": "L2",
+                "document": "D2",
+                "before": 10000,
+                "after": 10100,
+                "expectedDelta": 100
+              },
+              {
+                "id": "R202601",
+                "person": "P",
+                "contract": "C",
+                "department": "D",
+                "month": 202601,
+                "change": "L2",
+                "document": "D2",
+                "before": 10000,
+                "after": 10000,
+                "expectedDelta": 0,
+                "reason": "no change to rate"
+              },
+              {
+                "id": "R202602",
+                "person": "P",
+                "contract": "C",
+                "department": "D",
+                "month": 202602,
+                "change": "L2",
+                "document": "D2",
+                "before": 10000,
+                "after": 9900,
+                "expectedDelta": -100
+              }
+            ]
+          }
+        }
+      ],
+      "groups": [
+        {
+          "id": "G",
+          "close": 20260228
+        }
+      ],
+      "previous": [],
+      "approvals": [],
+      "access": []
+    },
+    "runs": [
+      {
+        "id": "I",
+        "owner": "A",
+        "version": "v1",
+        "revision": 1,
+        "status": "executed",
+        "result": "clear"
+      },
+      {
+        "id": "II",
+        "owner": "A",
+        "version": "v1",
+        "revision": 1,
+        "status": "executed",
+        "result": "clear"
+      }
+    ],
+    "asOf": 20260227,
+    "decisions": []
+  }
+}

@@ -145,7 +145,8 @@ class Membership(unittest.TestCase):
             with self.assertRaises(ValueError):
                 rule("inventoryCheck", **q)
             prev["mapping"] = "approved conversion 2.0"
-            self.assertTrue(rule("inventoryCheck", **q)["matched"])
+            with self.assertRaises(ValueError):
+                rule("inventoryCheck", **q)
             prev["month"] -= 1
             with self.assertRaises(ValueError):
                 rule("inventoryCheck", **q)
@@ -243,7 +244,16 @@ def review(y):
     return dict(
         s,
         plan=plan,
-        runs=[dict(id="I", revision=1, status="executed", result="clear")],
+        runs=[
+            dict(
+                id="I",
+                owner="A",
+                version="v1",
+                revision=1,
+                status="executed",
+                result="clear",
+            )
+        ],
         asOf=date,
         decisions=[],
     )
@@ -402,7 +412,14 @@ def attach_controls(gate, y, shift, snap):
     )
     gate.policy["reviewPlan"] = deepcopy(q["plan"])
     gate.stage("P57", q, rule("controlReview", **q))
-    check = dict(code="C026", stage="P57", thresholdKZT=300000, owner="A", source="ZUP")
+    check = dict(
+        version="v1",
+        code="C026",
+        stage="P57",
+        thresholdKZT=300000,
+        owner="A",
+        source="ZUP",
+    )
     gate.policy["required"].append(check)
     gate.m["controls"]["executions"].append(
         dict(check, status="executed", enabled=True, input=gate.m["inputs"]["P57"])
@@ -444,7 +461,15 @@ class Continuity(unittest.TestCase):
     def test_non_threshold_checks_keep_zero_and_missing_separate(self):
         checks = [
             ("C010", dict(blocked=True), dict(blocked=False)),
-            ("C028", dict(money={}), dict(money=dict(net=0))),
+            (
+                "C028",
+                dict(money={}),
+                dict(
+                    money=dict(
+                        net=0, gross=0, withheld=0, advance=0, reason="noAccrual"
+                    )
+                ),
+            ),
             ("C031", dict(money=dict(gross=-1)), dict(money=dict(gross=0))),
             ("C045", dict(messages=["W7", "W7"]), dict(messages=[])),
             ("C047", dict(state="rejected"), dict(state="calculated")),
@@ -453,7 +478,25 @@ class Continuity(unittest.TestCase):
                 dict(deferred=True, reason="HR", due=20230225),
                 dict(deferred=False),
             ),
-            ("V009", dict(delta=0), dict(delta=0, reason="not applicable")),
+            (
+                "V009",
+                dict(delta=0),
+                dict(
+                    delta=0,
+                    effects=[
+                        dict(
+                            month=202302,
+                            change="L",
+                            document="M",
+                            result="R",
+                            before=1,
+                            after=1,
+                            expectedDelta=0,
+                            reason="not applicable",
+                        )
+                    ],
+                ),
+            ),
             ("V015", dict(state="retry"), dict(state="calculated")),
             (
                 "ZU24",
@@ -466,6 +509,21 @@ class Continuity(unittest.TestCase):
                 q = review(2023)
                 x = q["plan"]["checks"][0]
                 x.update(rule=code, fact=clear)
+                if code == "V009":
+                    x.update(
+                        entry=dict(
+                            first=202302,
+                            results=[
+                                dict(
+                                    id="R",
+                                    person="P",
+                                    contract="C",
+                                    department="D",
+                                    **clear["effects"][0],
+                                )
+                            ],
+                        )
+                    )
                 self.assertTrue(rule("controlReview", **q)["matched"])
                 x.update(fact=hit)
                 q["runs"][0]["result"] = "signal"

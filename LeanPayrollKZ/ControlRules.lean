@@ -3,6 +3,14 @@ import LeanPayrollKZ.LeaveRights
 namespace Payroll.Domain
 open Lean
 
+-- v1 names only evaluators callable by controlReview. A policy cannot
+-- introduce a new implementation merely by listing a code twice.
+def reviewCodes := ["C010","C026","C027","C028","C030","C031","C035","C039",
+  "C041","C042","C043","C044","C045","C047","C048O","C049","V007","V009",
+  "V010","V011","V012","V015","V032","ZU24"]
+
+def ratioCodes := ["C035","C043","C048O","C049","V010","V011"]
+
 private def issue (code kind name : String) (extra : List (String × Json) := []) :=
   obj ([("rule",toJson code),("kind",toJson kind),("field",toJson name)] ++ extra)
 

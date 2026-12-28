@@ -212,7 +212,8 @@ def audit(args, data):
                 raise ValueError("orphanInput")
             request = pinned(base / "inputs" / (stage + ".json"), digest)
             material = dict(request=request)
-            if stage in ("P53", "P54") or (
+            custodian = stage == "P47" and (base / "inputs/P47.response").exists()
+            if custodian or stage in ("P53", "P54") or (
                 stage == "P55" and "staffing" in request["data"]
             ):
                 root = base / "inputs"

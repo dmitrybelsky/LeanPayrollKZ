@@ -8,6 +8,7 @@ from shutil import copytree
 from tempfile import TemporaryDirectory
 
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+from primary_evidence import add_primary, set_mapping, certify
 from test_p45_p57 import ROOT, cli, example, rule
 from test_p59_p66 import attach_controls, scope
 from test_p60_p61 import attach_staff_time, freeze
@@ -395,7 +396,29 @@ class SignedGate(unittest.TestCase):
                 self.assertFalse(out["productionApproved"])
                 attach_controls(self, y, shift, snap)
                 attach_staff_time(self, y, time)
+                for side in [self.policy["inventory"], *snap["inventory"].values()]:
+                    add_primary(side)
+                set_mapping(self.policy["inventory"])
                 self.stage("P47", snap, rule("snapshotCheck", **snap))
+                self.others = []
+                self.assertIn("P74", self.check(True)["blocked"])
+                certify(self)
+                self.policy["inventory"]["previous"]["mapping"]["decision"] = "other"
+                self.assertIn("P74", self.check(True)["blocked"])
+                self.policy["inventory"]["previous"]["mapping"]["decision"] = (
+                    "conversion 1"
+                )
+                req = self.policy["required"].pop(0)
+                run = self.m["controls"]["executions"].pop(0)
+                self.assertIn("P73", self.check(True)["blocked"])
+                self.policy["required"].insert(0, req)
+                self.m["controls"]["executions"].insert(0, run)
+                self.m["controls"]["start"] += 1
+                self.assertIn("P73", self.check(True)["blocked"])
+                self.m["controls"]["start"] -= 1
+                self.m["controls"]["leaveOrders"] = []
+                self.assertIn("P73", self.check(True)["blocked"])
+                self.m["controls"]["leaveOrders"] = [y * 10000 + 205]
                 out = self.check(True)
                 self.assertFalse(out["blocked"], out)
                 self.assertIn("P57", out["reproduced"])
@@ -743,7 +766,14 @@ def control_pair(y):
     s = scope(y)
     law = f"kz-{y}-v2"
     first = y * 10000 + 201
-    check = dict(code="KZ01", stage="P48", thresholdKZT=0, owner="tax", source="ZUP")
+    check = dict(
+        version="v1",
+        code="KZ01",
+        stage="P48",
+        thresholdKZT=0,
+        owner="tax",
+        source="ZUP",
+    )
     policy = dict(
         s,
         version="c1",

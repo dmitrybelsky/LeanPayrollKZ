@@ -188,6 +188,36 @@ private def timeEvidence (p m sources : Json) : R Unit := do
     ensure ((← nat term "date") == tomorrow && (← nat term "through") == tomorrow)
   ensure (has data "calculation" && (← rows data "terms") == history ++ next)
 
+-- This grant pins the independent export, including the conversion links.
+-- The reviewer of the package cannot also certify its source material.
+private def sourceEvidence (j p m sources : Json) : R Json := do
+  let material := (sources.getObjValD "P47").getObjValD "derived"
+  let att := material.getObjValD "response"
+  let ctx := material.getObjValD "trust"
+  let approval := j.getObjValD "approval"
+  let day ← nat att "signedOn"
+  let signer ← payText att "signer"
+  ensure (sameScope att m && att.getObjValD "profile" == m.getObjValD "profile" &&
+    day / 100 > (← nat m "month") && day ≤ (← nat approval "signedOn") &&
+    signer != (← payText approval "author") && signer != (← payText approval "reviewer") &&
+    ["registry","asOf"].all (fun k => ctx.getObjValD k == (j.getObjValD "trust").getObjValD k) &&
+    ctx.getObjValD "key" != (j.getObjValD "trust").getObjValD "key" &&
+    signedGrant ctx att (runScope m) "inventory" "custodian" (← str (m.getObjValD "inputs") "P47"))
+  let c := p.getObjValD "inventory"
+  ensure (att.getObjValD "inventory" == c && has c "average" && has c "orders")
+  return att
+
+private def catalogueEvidence (att p m : Json) : R Unit := do
+  let required ← rows p "required"
+  ensure (required.any (fun x => x.getObjValD "code" == toJson "KZ01") &&
+    att.getObjValD "required" == toJson required &&
+    att.getObjValD "checks" == (p.getObjValD "reviewPlan").getObjValD "checks" &&
+    ["start","end","version","timeVersion","leaveOrders"].all (fun k =>
+      (att.getObjValD "window").getObjValD k == (m.getObjValD "controls").getObjValD k))
+  for k in ["P46","P48","P51","P57"] do
+    let digest ← str (att.getObjValD "inputs") k
+    ensure (Transport.lowerHex digest && digest == (← str (m.getObjValD "inputs") k))
+
 private def inventoryEvidence (p sources : Json) : R Unit := do
   let c := p.getObjValD "inventory"
   ensure (sameScope c p)
@@ -251,13 +281,19 @@ private def reviewEvidence (p sources registry : Json) : R Unit := do
     let some row := payroll[key]? | throw "reviewRoster"
     let code ← payText x "rule"
     let some r := required.find? (fun r => r.getObjValD "code" == toJson code) | throw "unknownRule"
-    ensure (x.getObjValD "owner" == r.getObjValD "owner")
+    ensure (["owner","version"].all (fun k => x.getObjValD k == r.getObjValD k))
     let money := (x.getObjValD "fact").getObjValD "money"
     for k in ["gross","net"] do
       ensure (!has money k || money.getObjValD k == row.getObjValD k)
     if ["C026","C027","C030","C039","C041","C042","V012","V032"].contains code then
       ensure ((← nat x "threshold") == (← nat r "thresholdKZT") * 100)
+    if ratioCodes.contains code then
+      ensure ((← nat x "threshold") == (← nat r "thresholdBps"))
+    if code == "C044" then ensure ((← nat x "threshold") == (← nat r "thresholdDays"))
     covered := covered.insert (code,key)
+  for (key,row) in payroll do
+    let net : Int ← field row "net"
+    if net == 0 then ensure (covered.contains ("C028",key))
   for r in required do
     for key in payroll.keys do ensure (covered.contains (← payText r "code",key))
 
@@ -321,10 +357,21 @@ def acceptanceGate (j : Json) : R Json := do
   if has sources "P51" && !(timeEvidence policy m sources).isOk then
     blocked := blocked.push "P61"
     reasons := reasons.setObjVal! "P61" (toJson "timeUnconfirmed")
-  if has sources "P47" && !(inventoryEvidence policy sources).isOk then
+  let inventoryOk := (inventoryEvidence policy sources).isOk
+  let att := (sourceEvidence j policy m sources).toOption.getD Json.null
+  if has sources "P47" && (!inventoryOk || att == Json.null) then
+    blocked := blocked.push "P74"
+    reasons := reasons.setObjVal! "P74" (toJson (if att == Json.null then
+      "unconfirmedSource" else "inventoryMismatch"))
+  if has sources "P47" && !inventoryOk then
     blocked := blocked.push "P59"
     reasons := reasons.setObjVal! "P59" (toJson "inventoryUnconfirmed")
-  if has sources "P57" && !(reviewEvidence policy sources registry).isOk then
+  let reviewed := (reviewEvidence policy sources registry).isOk
+  if has sources "P57" && (!reviewed || readiness.getObjValD "ready" != toJson true ||
+      !(catalogueEvidence att policy m).isOk) then
+    blocked := blocked.push "P73"
+    reasons := reasons.setObjVal! "P73" (toJson "unconfirmedControls")
+  if has sources "P57" && !reviewed then
     blocked := blocked.push "P66"
     reasons := reasons.setObjVal! "P66" (toJson "reviewUnconfirmed")
   let coverage := (coverageMatches policy (j.getObjValD "sources")).isOk

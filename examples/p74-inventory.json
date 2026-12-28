@@ -1,0 +1,817 @@
+{
+  "mode": "rules",
+  "op": "inventoryCheck",
+  "data": {
+    "control": {
+      "organization": "KZ",
+      "snapshot": "S1",
+      "release": "3.1",
+      "revision": 1,
+      "month": 202301,
+      "base": "B",
+      "staff": [
+        {
+          "person": "P",
+          "contract": "C",
+          "department": "D",
+          "id": "1",
+          "status": "active"
+        }
+      ],
+      "documents": [
+        {
+          "id": "M",
+          "month": 202301,
+          "posted": true,
+          "deleted": false
+        }
+      ],
+      "t13": [
+        {
+          "person": "P",
+          "contract": "C",
+          "department": "D",
+          "shift": "N",
+          "date": 20230110,
+          "start": 60,
+          "stop": 120
+        }
+      ],
+      "registers": [
+        {
+          "person": "P",
+          "contract": "C",
+          "department": "D",
+          "id": "R",
+          "document": "M",
+          "value": 10
+        }
+      ],
+      "movements": [
+        {
+          "person": "P",
+          "contract": "C",
+          "department": "D",
+          "id": "L",
+          "document": "M",
+          "balance": "B",
+          "value": -1
+        }
+      ],
+      "balances": [
+        {
+          "person": "P",
+          "contract": "C",
+          "department": "D",
+          "id": "B",
+          "account": "3350",
+          "value": -12,
+          "closing": -13
+        }
+      ],
+      "payroll": [
+        {
+          "person": "P",
+          "contract": "C",
+          "department": "D",
+          "gross": 10
+        }
+      ],
+      "previous": {
+        "organization": "KZ",
+        "snapshot": "prior",
+        "release": "2",
+        "revision": 1,
+        "month": 202212,
+        "base": "old",
+        "balances": [
+          {
+            "person": "P",
+            "contract": "old-C",
+            "department": "D",
+            "id": "old-B",
+            "account": "3350",
+            "value": -12
+          }
+        ],
+        "mapping": {
+          "decision": "conversion 1",
+          "fromBase": "old",
+          "fromRelease": "2",
+          "toBase": "B",
+          "toRelease": "3.1",
+          "links": [
+            {
+              "old": {
+                "id": "old-B",
+                "person": "P",
+                "contract": "old-C",
+                "department": "D",
+                "account": "3350"
+              },
+              "new": {
+                "id": "B",
+                "person": "P",
+                "contract": "C",
+                "department": "D",
+                "account": "3350"
+              }
+            }
+          ]
+        }
+      },
+      "orders": [
+        {
+          "person": "P",
+          "contract": "C",
+          "department": "D",
+          "id": "order1",
+          "document": "M",
+          "value": 10,
+          "register": "R",
+          "date": 20230101
+        }
+      ],
+      "average": [
+        {
+          "person": "P",
+          "department": "D",
+          "contract": "C",
+          "month": 202201,
+          "earnings": 0,
+          "minutes": 0,
+          "reason": "beforeHire"
+        },
+        {
+          "person": "P",
+          "department": "D",
+          "contract": "C",
+          "month": 202202,
+          "earnings": 0,
+          "minutes": 0,
+          "reason": "beforeHire"
+        },
+        {
+          "person": "P",
+          "department": "D",
+          "contract": "C",
+          "month": 202203,
+          "earnings": 0,
+          "minutes": 0,
+          "reason": "beforeHire"
+        },
+        {
+          "person": "P",
+          "department": "D",
+          "contract": "C",
+          "month": 202204,
+          "earnings": 0,
+          "minutes": 0,
+          "reason": "beforeHire"
+        },
+        {
+          "person": "P",
+          "department": "D",
+          "contract": "C",
+          "month": 202205,
+          "earnings": 0,
+          "minutes": 0,
+          "reason": "beforeHire"
+        },
+        {
+          "person": "P",
+          "department": "D",
+          "contract": "C",
+          "month": 202206,
+          "earnings": 0,
+          "minutes": 0,
+          "reason": "beforeHire"
+        },
+        {
+          "person": "P",
+          "department": "D",
+          "contract": "C",
+          "month": 202207,
+          "earnings": 25000000,
+          "minutes": 9600
+        },
+        {
+          "person": "P",
+          "department": "D",
+          "contract": "C",
+          "month": 202208,
+          "earnings": 25000000,
+          "minutes": 9600
+        },
+        {
+          "person": "P",
+          "department": "D",
+          "contract": "C",
+          "month": 202209,
+          "earnings": 25000000,
+          "minutes": 9600
+        },
+        {
+          "person": "P",
+          "department": "D",
+          "contract": "C",
+          "month": 202210,
+          "earnings": 25000000,
+          "minutes": 9600
+        },
+        {
+          "person": "P",
+          "department": "D",
+          "contract": "C",
+          "month": 202211,
+          "earnings": 25000000,
+          "minutes": 9600
+        },
+        {
+          "person": "P",
+          "department": "D",
+          "contract": "C",
+          "month": 202212,
+          "earnings": 25000000,
+          "minutes": 9600
+        }
+      ]
+    },
+    "source": {
+      "organization": "KZ",
+      "snapshot": "S1",
+      "release": "3.1",
+      "revision": 1,
+      "month": 202301,
+      "base": "B",
+      "staff": [
+        {
+          "person": "P",
+          "contract": "C",
+          "department": "D",
+          "id": "1",
+          "status": "active"
+        }
+      ],
+      "documents": [
+        {
+          "id": "M",
+          "month": 202301,
+          "posted": true,
+          "deleted": false
+        }
+      ],
+      "t13": [
+        {
+          "person": "P",
+          "contract": "C",
+          "department": "D",
+          "shift": "N",
+          "date": 20230110,
+          "start": 60,
+          "stop": 120
+        }
+      ],
+      "registers": [
+        {
+          "person": "P",
+          "contract": "C",
+          "department": "D",
+          "id": "R",
+          "document": "M",
+          "value": 10
+        }
+      ],
+      "movements": [
+        {
+          "person": "P",
+          "contract": "C",
+          "department": "D",
+          "id": "L",
+          "document": "M",
+          "balance": "B",
+          "value": -1
+        }
+      ],
+      "balances": [
+        {
+          "person": "P",
+          "contract": "C",
+          "department": "D",
+          "id": "B",
+          "account": "3350",
+          "value": -12,
+          "closing": -13
+        }
+      ],
+      "payroll": [
+        {
+          "person": "P",
+          "contract": "C",
+          "department": "D",
+          "gross": 10
+        }
+      ],
+      "orders": [
+        {
+          "person": "P",
+          "contract": "C",
+          "department": "D",
+          "id": "order1",
+          "document": "M",
+          "value": 10,
+          "register": "R",
+          "date": 20230101
+        }
+      ],
+      "average": [
+        {
+          "person": "P",
+          "department": "D",
+          "contract": "C",
+          "month": 202201,
+          "earnings": 0,
+          "minutes": 0,
+          "reason": "beforeHire"
+        },
+        {
+          "person": "P",
+          "department": "D",
+          "contract": "C",
+          "month": 202202,
+          "earnings": 0,
+          "minutes": 0,
+          "reason": "beforeHire"
+        },
+        {
+          "person": "P",
+          "department": "D",
+          "contract": "C",
+          "month": 202203,
+          "earnings": 0,
+          "minutes": 0,
+          "reason": "beforeHire"
+        },
+        {
+          "person": "P",
+          "department": "D",
+          "contract": "C",
+          "month": 202204,
+          "earnings": 0,
+          "minutes": 0,
+          "reason": "beforeHire"
+        },
+        {
+          "person": "P",
+          "department": "D",
+          "contract": "C",
+          "month": 202205,
+          "earnings": 0,
+          "minutes": 0,
+          "reason": "beforeHire"
+        },
+        {
+          "person": "P",
+          "department": "D",
+          "contract": "C",
+          "month": 202206,
+          "earnings": 0,
+          "minutes": 0,
+          "reason": "beforeHire"
+        },
+        {
+          "person": "P",
+          "department": "D",
+          "contract": "C",
+          "month": 202207,
+          "earnings": 25000000,
+          "minutes": 9600
+        },
+        {
+          "person": "P",
+          "department": "D",
+          "contract": "C",
+          "month": 202208,
+          "earnings": 25000000,
+          "minutes": 9600
+        },
+        {
+          "person": "P",
+          "department": "D",
+          "contract": "C",
+          "month": 202209,
+          "earnings": 25000000,
+          "minutes": 9600
+        },
+        {
+          "person": "P",
+          "department": "D",
+          "contract": "C",
+          "month": 202210,
+          "earnings": 25000000,
+          "minutes": 9600
+        },
+        {
+          "person": "P",
+          "department": "D",
+          "contract": "C",
+          "month": 202211,
+          "earnings": 25000000,
+          "minutes": 9600
+        },
+        {
+          "person": "P",
+          "department": "D",
+          "contract": "C",
+          "month": 202212,
+          "earnings": 25000000,
+          "minutes": 9600
+        }
+      ]
+    },
+    "target": {
+      "organization": "KZ",
+      "snapshot": "S1",
+      "release": "3.1",
+      "revision": 1,
+      "month": 202301,
+      "base": "B",
+      "staff": [
+        {
+          "person": "P",
+          "contract": "C",
+          "department": "D",
+          "id": "1",
+          "status": "active"
+        }
+      ],
+      "documents": [
+        {
+          "id": "M",
+          "month": 202301,
+          "posted": true,
+          "deleted": false
+        }
+      ],
+      "t13": [
+        {
+          "person": "P",
+          "contract": "C",
+          "department": "D",
+          "shift": "N",
+          "date": 20230110,
+          "start": 60,
+          "stop": 120
+        }
+      ],
+      "registers": [
+        {
+          "person": "P",
+          "contract": "C",
+          "department": "D",
+          "id": "R",
+          "document": "M",
+          "value": 10
+        }
+      ],
+      "movements": [
+        {
+          "person": "P",
+          "contract": "C",
+          "department": "D",
+          "id": "L",
+          "document": "M",
+          "balance": "B",
+          "value": -1
+        }
+      ],
+      "balances": [
+        {
+          "person": "P",
+          "contract": "C",
+          "department": "D",
+          "id": "B",
+          "account": "3350",
+          "value": -12,
+          "closing": -13
+        }
+      ],
+      "payroll": [
+        {
+          "person": "P",
+          "contract": "C",
+          "department": "D",
+          "gross": 10
+        }
+      ],
+      "orders": [
+        {
+          "person": "P",
+          "contract": "C",
+          "department": "D",
+          "id": "order1",
+          "document": "M",
+          "value": 10,
+          "register": "R",
+          "date": 20230101
+        }
+      ],
+      "average": [
+        {
+          "person": "P",
+          "department": "D",
+          "contract": "C",
+          "month": 202201,
+          "earnings": 0,
+          "minutes": 0,
+          "reason": "beforeHire"
+        },
+        {
+          "person": "P",
+          "department": "D",
+          "contract": "C",
+          "month": 202202,
+          "earnings": 0,
+          "minutes": 0,
+          "reason": "beforeHire"
+        },
+        {
+          "person": "P",
+          "department": "D",
+          "contract": "C",
+          "month": 202203,
+          "earnings": 0,
+          "minutes": 0,
+          "reason": "beforeHire"
+        },
+        {
+          "person": "P",
+          "department": "D",
+          "contract": "C",
+          "month": 202204,
+          "earnings": 0,
+          "minutes": 0,
+          "reason": "beforeHire"
+        },
+        {
+          "person": "P",
+          "department": "D",
+          "contract": "C",
+          "month": 202205,
+          "earnings": 0,
+          "minutes": 0,
+          "reason": "beforeHire"
+        },
+        {
+          "person": "P",
+          "department": "D",
+          "contract": "C",
+          "month": 202206,
+          "earnings": 0,
+          "minutes": 0,
+          "reason": "beforeHire"
+        },
+        {
+          "person": "P",
+          "department": "D",
+          "contract": "C",
+          "month": 202207,
+          "earnings": 25000000,
+          "minutes": 9600
+        },
+        {
+          "person": "P",
+          "department": "D",
+          "contract": "C",
+          "month": 202208,
+          "earnings": 25000000,
+          "minutes": 9600
+        },
+        {
+          "person": "P",
+          "department": "D",
+          "contract": "C",
+          "month": 202209,
+          "earnings": 25000000,
+          "minutes": 9600
+        },
+        {
+          "person": "P",
+          "department": "D",
+          "contract": "C",
+          "month": 202210,
+          "earnings": 25000000,
+          "minutes": 9600
+        },
+        {
+          "person": "P",
+          "department": "D",
+          "contract": "C",
+          "month": 202211,
+          "earnings": 25000000,
+          "minutes": 9600
+        },
+        {
+          "person": "P",
+          "department": "D",
+          "contract": "C",
+          "month": 202212,
+          "earnings": 25000000,
+          "minutes": 9600
+        }
+      ]
+    },
+    "repeat": {
+      "organization": "KZ",
+      "snapshot": "S1",
+      "release": "3.1",
+      "revision": 1,
+      "month": 202301,
+      "base": "B",
+      "staff": [
+        {
+          "person": "P",
+          "contract": "C",
+          "department": "D",
+          "id": "1",
+          "status": "active"
+        }
+      ],
+      "documents": [
+        {
+          "id": "M",
+          "month": 202301,
+          "posted": true,
+          "deleted": false
+        }
+      ],
+      "t13": [
+        {
+          "person": "P",
+          "contract": "C",
+          "department": "D",
+          "shift": "N",
+          "date": 20230110,
+          "start": 60,
+          "stop": 120
+        }
+      ],
+      "registers": [
+        {
+          "person": "P",
+          "contract": "C",
+          "department": "D",
+          "id": "R",
+          "document": "M",
+          "value": 10
+        }
+      ],
+      "movements": [
+        {
+          "person": "P",
+          "contract": "C",
+          "department": "D",
+          "id": "L",
+          "document": "M",
+          "balance": "B",
+          "value": -1
+        }
+      ],
+      "balances": [
+        {
+          "person": "P",
+          "contract": "C",
+          "department": "D",
+          "id": "B",
+          "account": "3350",
+          "value": -12,
+          "closing": -13
+        }
+      ],
+      "payroll": [
+        {
+          "person": "P",
+          "contract": "C",
+          "department": "D",
+          "gross": 10
+        }
+      ],
+      "orders": [
+        {
+          "person": "P",
+          "contract": "C",
+          "department": "D",
+          "id": "order1",
+          "document": "M",
+          "value": 10,
+          "register": "R",
+          "date": 20230101
+        }
+      ],
+      "average": [
+        {
+          "person": "P",
+          "department": "D",
+          "contract": "C",
+          "month": 202201,
+          "earnings": 0,
+          "minutes": 0,
+          "reason": "beforeHire"
+        },
+        {
+          "person": "P",
+          "department": "D",
+          "contract": "C",
+          "month": 202202,
+          "earnings": 0,
+          "minutes": 0,
+          "reason": "beforeHire"
+        },
+        {
+          "person": "P",
+          "department": "D",
+          "contract": "C",
+          "month": 202203,
+          "earnings": 0,
+          "minutes": 0,
+          "reason": "beforeHire"
+        },
+        {
+          "person": "P",
+          "department": "D",
+          "contract": "C",
+          "month": 202204,
+          "earnings": 0,
+          "minutes": 0,
+          "reason": "beforeHire"
+        },
+        {
+          "person": "P",
+          "department": "D",
+          "contract": "C",
+          "month": 202205,
+          "earnings": 0,
+          "minutes": 0,
+          "reason": "beforeHire"
+        },
+        {
+          "person": "P",
+          "department": "D",
+          "contract": "C",
+          "month": 202206,
+          "earnings": 0,
+          "minutes": 0,
+          "reason": "beforeHire"
+        },
+        {
+          "person": "P",
+          "department": "D",
+          "contract": "C",
+          "month": 202207,
+          "earnings": 25000000,
+          "minutes": 9600
+        },
+        {
+          "person": "P",
+          "department": "D",
+          "contract": "C",
+          "month": 202208,
+          "earnings": 25000000,
+          "minutes": 9600
+        },
+        {
+          "person": "P",
+          "department": "D",
+          "contract": "C",
+          "month": 202209,
+          "earnings": 25000000,
+          "minutes": 9600
+        },
+        {
+          "person": "P",
+          "department": "D",
+          "contract": "C",
+          "month": 202210,
+          "earnings": 25000000,
+          "minutes": 9600
+        },
+        {
+          "person": "P",
+          "department": "D",
+          "contract": "C",
+          "month": 202211,
+          "earnings": 25000000,
+          "minutes": 9600
+        },
+        {
+          "person": "P",
+          "department": "D",
+          "contract": "C",
+          "month": 202212,
+          "earnings": 25000000,
+          "minutes": 9600
+        }
+      ]
+    }
+  }
+}

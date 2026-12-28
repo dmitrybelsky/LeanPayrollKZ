@@ -1,3 +1,4 @@
+import LeanPayrollKZ.ControlRules
 import LeanPayrollKZ.Assurance
 
 namespace Payroll.Domain
@@ -33,7 +34,13 @@ def runReadiness (j : Json) : R Json := do
     let code ← payText r "code"
     let stage ← payText r "stage"
     for k in ["owner","source"] do discard (payText r k)
-    discard (nat r "thresholdKZT")
+    let limit ← nat r "thresholdKZT"
+    let supported := (stage == "P48" && code == "KZ01" && limit == 0) ||
+      (stage == "P57" && reviewCodes.contains code)
+    if !supported || r.getObjValD "version" != toJson "v1" then incomplete := true
+    if ratioCodes.contains code then
+      if limit != 0 || !(nat r "thresholdBps").isOk then incomplete := true
+    if code == "C044" && (limit != 0 || !(nat r "thresholdDays").isOk) then incomplete := true
     let digest := ((str (m.getObjValD "inputs") stage).toOption.getD "")
     let hits := runs.filter (fun x => x.getObjValD "code" == toJson code)
     if ids.contains code || !Transport.lowerHex digest || hits.length != 1 then
@@ -42,7 +49,8 @@ def runReadiness (j : Json) : R Json := do
     let x := hits.headD Json.null
     if x.getObjValD "enabled" != toJson true || x.getObjValD "status" != toJson "executed" ||
         x.getObjValD "input" != toJson digest ||
-        ["owner","source","stage","thresholdKZT"].any (fun k => x.getObjValD k != r.getObjValD k) then
+        ["version","owner","source","stage","thresholdKZT","thresholdBps","thresholdDays"].any
+          (fun k => x.getObjValD k != r.getObjValD k) then
       incomplete := true
   if incomplete then gaps := gaps.push "V001"
   return obj [("ready",toJson gaps.isEmpty),("issues",toJson gaps)]

@@ -13,6 +13,43 @@ private def byId (items : List Json) : R (Std.TreeMap String Json) := do
     m := m.insert id r
   return m
 
+private def reconcileNet (money : Json) : R Unit := do
+  let gross : Int ← field money "gross"
+  let net : Int ← field money "net"
+  let withheld ← nat money "withheld"
+  let advance ← nat money "advance"
+  ensure (net == gross - withheld - advance)
+  if net == 0 then
+    let reason := if gross == 0 then "noAccrual" else if advance == 0 then "withholding"
+      else if withheld == 0 then "advance" else "combined"
+    ensure ((← payText money "reason") == reason)
+
+-- One plan line per change. The month sequence is derived, never supplied
+-- as a second list of "expected" months by the executor.
+private def reconcileChange (x f : Json) : R Unit := do
+  let first ← nat (x.getObjValD "entry") "first"
+  let ym := (← nat x "date") / 100
+  ensure (first ≥ 202201 && first ≤ ym && evidenceDate (first*100+1))
+  let count := (ym/100-first/100)*12+ym%100-first%100+1
+  let effects ← rows f "effects"
+  let results ← byId (← rows (x.getObjValD "entry") "results")
+  ensure (effects.length == count && results.size == count)
+  let mut total : Int := 0
+  for e in effects, i in [:count] do
+    ensure ((← nat e "month") == anniversary (first*100+1) i / 100 &&
+      e.getObjValD "change" == x.getObjValD "line" &&
+      e.getObjValD "document" == x.getObjValD "document")
+    let some r := results[← payText e "result"]? | throw "missingEffect"
+    ensure (assignmentKeys.all (fun k => x.getObjValD k == r.getObjValD k &&
+        (!has e k || e.getObjValD k == r.getObjValD k)) &&
+      ["month","change","document","before","after","expectedDelta","reason"].all
+        (fun k => r.getObjValD k == e.getObjValD k))
+    let delta := (← field e "after" : Int) - (← field e "before" : Int)
+    ensure (delta == (← field e "expectedDelta" : Int))
+    if delta == 0 then discard (payText e "reason")
+    total := total + delta
+  ensure (total == (← field f "delta" : Int))
+
 private def evaluateCheck (x : Json) (close today : Nat) : R Json := do
   let code ← payText x "rule"
   let f := x.getObjValD "fact"
@@ -23,8 +60,7 @@ private def evaluateCheck (x : Json) (close today : Nat) : R Json := do
   | "C028" =>
     discard money.getObj?
     if !has money "net" then return issue "noNet"
-    discard (field money "net" (α := Int))
-    return Json.null
+    return if (reconcileNet money).isOk then Json.null else issue "unexplainedNet"
   | "C031" => return if (← field money "gross" (α := Int)) < 0 then issue "negativeGross" else Json.null
   | "C045" =>
     let messages ← field f "messages" (α := List String)
@@ -42,9 +78,7 @@ private def evaluateCheck (x : Json) (close today : Nat) : R Json := do
     discard (payText f "reason")
     return (issue "deferredChange").setObjVal! "overdue" (toJson (decide (today > due)))
   | "V009" =>
-    if !has f "delta" then return issue "lostChange"
-    return if (← field f "delta" (α := Int)) == 0 && !(payText f "reason").isOk then
-      issue "zeroWithoutReason" else Json.null
+    return if (reconcileChange x f).isOk then Json.null else issue "lostChange"
   | "ZU24" =>
     if !(← field f "recalculate") then return Json.null
     let since ← nat f "fromMonth"
@@ -122,7 +156,8 @@ def controlReview (j : Json) : R Json := do
     identity := identity.insert key
     for k in ["organization","month","snapshot","release","revision"] do
       ensure (!has x k || x.getObjValD k == plan.getObjValD k) "checkScope"
-    for k in ["version","owner"] do discard (payText x k)
+    discard (payText x "owner")
+    ensure (reviewCodes.contains (← payText x "rule") && (← payText x "version") == "v1") "unknownRule"
     let some g := groups[← payText x "group"]? | throw "missingGroup"
     let date ← nat x "date"
     let first ← nat x "start"
@@ -135,7 +170,8 @@ def controlReview (j : Json) : R Json := do
     let outcome := if finding == Json.null then "clear" else "signal"
     let hits := runIndex.getD id []
     let run := hits.headD Json.null
-    if hits.length != 1 || run.getObjValD "status" != toJson "executed" ||
+    if ["owner","version"].any (fun k => run.getObjValD k != x.getObjValD k) ||
+        hits.length != 1 || run.getObjValD "status" != toJson "executed" ||
         run.getObjValD "revision" != plan.getObjValD "revision" ||
         run.getObjValD "result" != toJson outcome then
       faults := faults.push id
@@ -170,18 +206,22 @@ def controlReview (j : Json) : R Json := do
     let some signal := current[id]? | do
       ensure (previous.contains id) "orphanDecision"
       continue
-    if (authorizedDecision plan d signal today).isOk && (← payText d "action") == "waive" &&
+    if !faults.contains id && !["C028","V009"].contains (← payText signal "rule") &&
+        (authorizedDecision plan d signal today).isOk && (← payText d "action") == "waive" &&
         signal.getObjValD "priority" != toJson "P0" then
       waived := waived.push (signal.mergeObj (obj [("author",d.getObjValD "author"),
         ("reason",d.getObjValD "reason"),("action",toJson "waive"),("until",d.getObjValD "until")]))
     else faults := faults.push id
   let report ← signalReview (obj [("groups",plan.getObjValD "groups"),("asOf",toJson today),
     ("signals",toJson signals),("decisions",toJson waived)])
-  let matched := faults.isEmpty && report.getObjValD "matched" == toJson true
+  let missingProof := signals.filter (fun s =>
+    ["C028","V009"].contains ((str s "rule").toOption.getD ""))
+  let matched := faults.isEmpty && missingProof.isEmpty && report.getObjValD "matched" == toJson true
   let quality := if has j "qualityCases" then
       ((anomalyPilot (obj [("month",toJson ym),("cases",j.getObjValD "qualityCases")])).toOption.getD Json.null).getObjValD "population"
     else Json.null
   return report.mergeObj (obj [("matched",toJson matched),("failedRuns",toJson faults),
+    ("missingProof",toJson (missingProof.map (·.getObjValD "id"))),
     ("quality",quality),("automaticDecision",toJson false),
     ("signals",toJson signals),("resolved",toJson resolved),("results",toJson results)])
 
