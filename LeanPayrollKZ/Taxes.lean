@@ -1,3 +1,4 @@
+import LeanPayrollKZ.TreatyCash
 import LeanPayrollKZ.TaxMatrix
 import LeanPayrollKZ.Allocation
 import LeanPayrollKZ.Family
@@ -564,8 +565,7 @@ private def actReliefs (m : TaxMonth) : Except String (Option (List ActRelief)) 
   for p in parts do
     if p.document.trim.isEmpty || seen.contains p.document || p.fee == 0 then throw "servicePortions"
     seen := seen.insert p.document
-    let z ← treatyDecision {border with treaty? := p.treaty?} m.month true
-    out := out.push ⟨p.document,p.fee,if z.any (·.exempt) then 0 else p.fee,z⟩
+    out := out.push (← assessPortion border m.month p)
   return some out.toList
 
 private def assessMonth (m : TaxMonth) (birth : Nat) (prev : Opening) (used : Credits)
@@ -787,7 +787,8 @@ private def paymentMatrix (m : TaxMonth) (birth : Nat) (a : Assessment) (extras 
     lines := lines.filter (·.kind != "services")
     for p in acts do
       let line := serviceObjects m.month ("@act:" ++ p.document) p.fee
-      let part := if p.taxable == 0 then {line with bases := {line.bases with ipn := 0},rule := "treaty"} else line
+      let part := if p.cashTax?.isSome then {line with bases := {line.bases with ipn := p.taxable},rule := "treatyCash"}
+                  else if p.taxable == 0 then {line with bases := {line.bases with ipn := 0},rule := "treaty"} else line
       lines := part :: lines
   if m.segments?.isNone then
     let localProfile ← coverageFor (if a.qualification? == some "employment" then
@@ -983,7 +984,7 @@ def assessTaxes (q : TaxLedger) (advances : List Nat := []) : Except String Json
       warnings := "socialRoundingReview" :: warnings
     if rules.year == 2025 && a.services?.any (fun x => x.separateBase != x.sharedBase) then
       warnings := "mixedLimitReview" :: warnings
-    if ([a.treaty?, a.services?.bind (·.treaty?)] ++ (a.actReliefs?.getD []).map (·.treaty?)).any (·.any (fun r => r.late && r.exempt)) then
+    if ([a.treaty?, a.services?.bind (·.treaty?)] ++ ((a.actReliefs?.getD []).filter (·.cashTax?.isNone)).map (·.treaty?)).any (·.any (fun r => r.late && r.exempt)) then
       warnings := "lateCertificateReview" :: warnings
     if profile == "nonresident" then
       let feeBase := if m.regime == "contract" then a.slip.taxable else

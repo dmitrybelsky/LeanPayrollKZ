@@ -24,7 +24,7 @@ def serviceMonth (ym asOf : Nat) (entries : List Json) (decision : Option Json) 
     ensure ((← qualify ym x) == "independent") "contractReview"
     if let some z := x.treaty? then
       ensure (z.workDay ≤ date && date ≤ z.paidOn && z.paidOn ≤ asOf && z.received ≤ asOf) "actCertificateDate"
-    portions := portions.push ⟨← payText a "document",x.fee,x.treaty?⟩
+    portions := portions.push ⟨← payText a "document",x.fee,x.treaty?,← opt a "cash" (none : Option (List Json))⟩
     ensure (x.socialLimit?.all (fun z => ["shared","separate"].contains z) &&
       x.socialRounding?.all (fun z => ["sources","combined"].contains z.method &&
         !z.evidence.trim.isEmpty)) "invalidServiceMethod"
@@ -101,6 +101,10 @@ def splitActs (service source item : Json) (basic taxable ipn : Nat) : R (List J
       let methodInfo := obj (keys.map (fun k => (k,source.getObjValD k)))
       line := line.mergeObj (obj [("decision",service.getObjValD "decision"),("socialMethod",methodInfo)])
     if let some relief := reliefs[i]? then
+      if has relief "cashTax" then
+        let cashTax := relief.getObjValD "cashTax"
+        ensure (taxes[i]! == (← nat cashTax "ipn")) "cashRounding"
+        line := line.setObjVal! "cashTax" cashTax
       if has relief "treaty" then
         let z := (a.getObjValD "terms").getObjValD "treaty"
         line := line.mergeObj (obj [("treaty",relief.getObjValD "treaty"),("certificate",z.getObjValD "certificate"),
@@ -224,11 +228,12 @@ def actCash (line : Json) (payments : List Json) : R (Json × Bool) := do
       ensure (doc.isEmpty || index.contains [doc]) "unknownPaymentAct"
       for a in acts do
         if doc.isEmpty || doc == (← str a "document") then
-          if has a "paidOn" then ensure ((← nat e "date") == (← nat a "paidOn")) "actPaymentDate"
+          if has a "paidOn" && !has a "cashTax" then ensure ((← nat e "date") == (← nat a "paidOn")) "actPaymentDate"
           ensure ((← nat e "date") ≥ (← nat a "signedOn")) "receiptBeforeAct"
       paid := paid.insert doc (paid.getD doc 0 + amount)
       refs := refs.insert (← payText e "id") doc
   let pooled := paid.contains ""
+  ensure (!pooled || !acts.any (has · "cashTax")) "cashActRequired"
   if pooled && (paid.size > 1 || (← nat line "paid") != (← nat line "net") ||
       (← field line "opening" (α := Int)) != 0 || returned.contains "") then
     return (line.setObjVal! "cashByAct" (toJson "review"),true)
@@ -238,7 +243,10 @@ def actCash (line : Json) (payments : List Json) : R (Json × Bool) := do
     let doc ← str a "document"
     let net ← nat a "net"
     let settled := if pooled then net else paid.getD doc 0
-    if has a "paidOn" then ensure (settled == net && !returned.contains doc) "actPaymentEvidence"
+    if has a "paidOn" && !has a "cashTax" then ensure (settled == net && !returned.contains doc) "actPaymentEvidence"
+    if has a "cashTax" then
+      let c := a.getObjValD "cashTax"
+      ensure (settled == (← nat c "paid")) "cashEvidence"
     sum := sum + settled
     detail := detail.push (a.mergeObj (obj [("paid",toJson settled),
       ("returned",toJson (returned.getD doc 0)),("balance",toJson ((net : Int) - settled))]))

@@ -100,7 +100,8 @@ private def paidByKey (events scope : Json) (asOf : Nat) : R (Std.TreeMap Key In
   return (paid,returns)
 
 private def amended (events scope : Json) (asOf : Nat) : R (Std.TreeMap Key Int) := do
-  ensure ((← events.getObj?).size == 2 && has events "payments" && has events "adjustments") "eventFields"
+  let extra := if has scope "unified" && has events "ipnAdjustments" then 1 else 0
+  ensure ((← events.getObj?).size == 2+extra && has events "payments" && has events "adjustments") "eventFields"
   let codes ← opt scope "codes" ([] : List Json)
   let mut known : Std.HashSet String := {}
   let mut changes : Std.TreeMap Key Int := {}
@@ -232,6 +233,21 @@ private def prepare (flows : Flows) (j scope : Json) (org : String) (months : Li
   ensure (covered.size == months.length && plan.isEmpty && tab.isEmpty && changes.isEmpty) "uncoveredPeriodOrExtraRow"
   return state
 
+-- Payment-month totals include only the opted-in treaty acts. A correction
+-- belongs to its decision period, even when it changes a much older act.
+private def cashMonths (reports : Array Json) : R Json := do
+  let mut months : Std.TreeMap Nat Json := {}
+  for ledger in reports do
+    for e in ← rows ledger "entries" do
+      let ym := (← nat e "date")/100
+      let mut line := months.getD ym (obj [("month",toJson ym)])
+      for k in ["gross","taxable","ipn","amount","other"] do
+        let label := if k == "amount" then "paid" else k
+        let old ← opt line label (0 : Int)
+        line := line.setObjVal! label (toJson (old+(← field e k (α := Int))))
+      months := months.insert ym line
+  return toJson months.values
+
 private def replay (calculate : Json → Json) (j : Json) : R Json := do
   let first ← nat j "first"
   let last ← nat j "last"
@@ -264,6 +280,8 @@ private def replay (calculate : Json → Json) (j : Json) : R Json := do
   let mut paid := receipts
   let mut actual := #[]
   let mut warnings := flows.warnings
+  let mut cashReports := #[]
+  let mut cashDifferences := #[]
   let mut bankOrders := #[]
   let mut people : Std.HashSet String := {}
   let mut totals := obj []
@@ -336,6 +354,27 @@ private def replay (calculate : Json → Json) (j : Json) : R Json := do
         if has line "acts" then
           let (settled,pending) ← actCash line (actPayments.getD k []).reverse
           line := settled
+          for act in ← rows line "acts" do
+            if let .ok ledger := act.getObjVal? "cashTax" then
+              let info := obj [("person",toJson person),("period",toJson k.2),("contract",toJson key.2),
+                ("act",act.getObjValD "document")]
+              cashReports := cashReports.push (info.mergeObj ledger)
+              let other := (← nat act "withheld")-(← nat act "ipn")
+              let applied ← nat ledger "other"
+              if applied > other || ((← nat ledger "remainingGross") == 0 && applied != other) then
+                cashDifferences := cashDifferences.push (info.mergeObj (obj [
+                  ("field",toJson "other"),("operation",act.getObjValD "document"),("date",act.getObjValD "signedOn"),
+                  ("lean",toJson other),("zup",toJson applied),("delta",toJson ((applied : Int)-other))]))
+              for diff in ← rows ledger "differences" do
+                cashDifferences := cashDifferences.push (info.mergeObj diff)
+              for (amount,code) in [("overpayment","overpaidAfterTax"),("refundDue","taxRefundDue"),
+                  ("unresolvedReturns","returnedPaymentReview")] do
+                if (← nat ledger amount) > 0 then
+                  warnings := warnings.push (info.setObjVal! "warning" (toJson code))
+              if ← field ledger "deadlineMissed" (α := Bool) then
+                warnings := warnings.push (info.setObjVal! "warning" (toJson "certificateDeadlineReview"))
+              if (← nat ledger "pendingRelief") > 0 then
+                warnings := warnings.push (info.setObjVal! "warning" (toJson "lateCertificateReview"))
           if pending then
             warnings := warnings.push (obj [("person",toJson person),("contract",toJson key.2),
               ("period",toJson k.2),("warning",toJson "unallocatedActPayment")])
@@ -354,6 +393,11 @@ private def replay (calculate : Json → Json) (j : Json) : R Json := do
     ("fields",j.getObjValD "fields"),("labels",toJson metrics),("core",toJson metrics),("trip",Json.arr #[])])
   let actDetail ← opt (scope.getObjValD "unified") "actDetail" false
   let result ← if has j "components" then componentCheck actDetail result actual (← rows j "components") else pure result
+  let byMonth ← cashMonths cashReports
+  let result := if cashReports.isEmpty then result else result.mergeObj (obj [
+    ("treatyCash",toJson cashReports),("cashDifferences",toJson cashDifferences),
+    ("treatyCashMonths",byMonth)])
+  let result := if cashDifferences.isEmpty then result else result.setObjVal! "status" (toJson "different")
   let result ← verifyAverages calculate j scope result
   let (result,remainingWarnings) ← checkBank j scope bankOrders result warnings
   let verdict ← str result "status"
@@ -375,6 +419,9 @@ private def deltaReport (prior current old now : Json) : R (Array Json) := do
     let before ← rows (prior.getObjValD "events") k
     let after ← rows (current.getObjValD "events") k
     ensure (after.take before.length == before) "paymentHistory"
+  let before ← opt (prior.getObjValD "events") "ipnAdjustments" ([] : List Json)
+  let after ← opt (current.getObjValD "events") "ipnAdjustments" ([] : List Json)
+  ensure (after.take before.length == before) "adjustmentHistory"
   checkFlowHistory prior current
   preserveRegisters prior current
   preserveBank prior current

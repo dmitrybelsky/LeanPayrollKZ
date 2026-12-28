@@ -254,6 +254,27 @@ def readFlows (calculate : Json → Json) (j scope : Json) (org : String) (asOf 
   let shifts ← readShifts inputs policy org asOf
   let mut result ← readLeaves calculate shifts inputs policy (j.getObjValD "events") org asOf
   let mut approved ← indexLines (← rows policy "services") ["document"]
+  let mut cash : Std.TreeMap String (List Json) := {}
+  let mut decisionsSeen : Std.HashSet String := {}
+  for r in ← opt (j.getObjValD "events") "ipnAdjustments" ([] : List Json) do
+    let doc ← payText r "act"
+    let id ← payText r "id"
+    let some a := approved[[doc]]? | throw "unknownAdjustmentAct"
+    ensure ((← opt a "cashBasis" false) && !decisionsSeen.contains id &&
+      (← nat r "date") ≤ asOf && !has r "kind" && !has r "amount") "cashAdjustment"
+    for k in ["document","approvedBy","reason"] do discard (payText r k)
+    decisionsSeen := decisionsSeen.insert id
+    let event := r.setObjVal! "kind" (toJson "adjustment")
+    cash := cash.insert doc (event :: cash.getD doc [])
+  for e in ← rows (j.getObjValD "events") "payments" do
+    ensure (!decisionsSeen.contains (← payText e "id")) "cashAdjustment"
+    let doc ← opt e "act" ""
+    if let some a := approved[[doc]]? then
+      if ← opt a "cashBasis" false then
+        ensure ((← job a) == (← job e) && (← nat e "month") == (← nat a "month")) "cashOwner"
+        cash := cash.insert doc (e :: cash.getD doc [])
+        continue
+    ensure (!["ipn","gross","refundOf","reissueOf","other"].any (has e)) "unapprovedCash"
   let mut grouped : Std.TreeMap (String × Nat) (List Json) := {}
   for item in ← rows inputs "services" do
     let act ← item.getObjVal? "act"
@@ -272,6 +293,10 @@ def readFlows (calculate : Json → Json) (j scope : Json) (org : String) (asOf 
     let data := obj [("department",toJson (← payText a "department")),("contract",toJson owner.2),
       ("person",toJson owner.1),("document",toJson doc),("act",act),("terms",terms)]
     let data := if has a "opening" then data.setObjVal! "opening" (a.getObjValD "opening") else data
+    let mut data := data
+    if ← opt a "cashBasis" false then
+      ensure (has terms "treaty" && ym ≥ 202501 && ym ≤ 202612) "cashTreatyRequired"
+      data := data.setObjVal! "cash" (toJson (cash.getD doc []))
     grouped := grouped.insert id (data :: grouped.getD id [])
   let mut decisions : Std.TreeMap (String × Nat) Json := {}
   for d in ← opt policy "serviceDecisions" ([] : List Json) do

@@ -34,6 +34,7 @@ structure ServicePortion where
   document : String
   fee : Nat
   treaty? : Option Treaty
+  cash? : Option (List Json) := none
   deriving FromJson, ToJson
 
 structure ActRelief where
@@ -41,6 +42,7 @@ structure ActRelief where
   fee : Nat
   taxable : Nat
   treaty? : Option TreatyResult
+  cashTax? : Option Json := none
   deriving ToJson
 
 structure CrossBorder where
@@ -113,23 +115,27 @@ private def presence (ym : Nat) (z : Treaty) (contract : Bool) : Except String N
             best := max best (present spans (serialDay lo) (serialDay hi))
   return best
 
-def treatyDecision (x : CrossBorder) (ym : Nat) (contract : Bool) :
+def treatyDeadline (z : Treaty) : Except String Nat := do
+  let mut deadline := (z.paidOn/10000+1)*10000 + 331
+  if let some last := z.auditEnd? then
+    if !validDate last || last ≤ z.paidOn then throw "auditReview"
+    let prior := allDates.filter (fun d => d < last && dayNorm d 5 40 > 0)
+    let some fifth := prior.reverse[4]? | throw "auditReview"
+    deadline := min deadline fifth
+  return deadline
+
+def treatyDecision (x : CrossBorder) (ym : Nat) (contract : Bool) (cashBasis := false) :
     Except String (Option TreatyResult) := do
   let some z := x.treaty? | return none
   if x.tax != "nonresident" || !["RU","CN","UZ","AM","BY","KG","IN","TR","DE","GB","TJ","GE","AZ"].contains z.country || !z.complete ||
       z.review.trim.isEmpty || z.certificate.trim.isEmpty || z.related || z.projectPE ||
       !validDate z.workDay || z.workDay/100 != ym then throw "treatyReview"
   if !civil z.validFrom || !civil z.validThrough || !civil z.received ||
-      !validDate z.paidOn || z.paidOn < z.workDay || z.paidOn/10000 != ym/100 ||
+      !validDate z.paidOn || z.paidOn < z.workDay || (!cashBasis && z.paidOn/10000 != ym/100) ||
       z.validFrom > z.workDay || z.validThrough < z.workDay ||
       z.received < z.validFrom then throw "certificateReview"
-  let mut deadline := (ym/100+1)*10000 + 331
-  if let some last := z.auditEnd? then
-    if !validDate last || last ≤ z.paidOn then throw "auditReview"
-    let prior := allDates.filter (fun d => d < last && dayNorm d 5 40 > 0)
-    let some fifth := prior.reverse[4]? | throw "auditReview"
-    deadline := min deadline fifth
-  if z.received > deadline then throw "certificateDeadline"
+  let deadline ← treatyDeadline z
+  if !cashBasis && z.received > deadline then throw "certificateDeadline"
   -- AM Art. 14 is employment. BY protocol Art. 8 has an atypical
   -- "not exceeding" source test, so do not infer relief for services.
   if contract && ["AM","BY"].contains z.country then throw "independentReview"

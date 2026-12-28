@@ -305,6 +305,85 @@ def protocol(result):
             ]
             + [unit]
         )
+    if "treatyCash" in result:
+        writer.writerow(
+            [
+                "ИПН по выплатам ГПХ",
+                "Договор",
+                "Акт",
+                "Операция",
+                "Дата",
+                "Минута",
+                "Вид",
+                "Связь",
+                "Сумма до удержаний, тг",
+                "База, тг",
+                "ИПН, тг",
+                "Другие удержания, тг",
+                "Выплачено, тг",
+            ]
+        )
+        for ledger in result["treatyCash"]:
+            for e in ledger["entries"]:
+                ref = e.get("original") or e.get("refundOf") or e.get("reissueOf")
+                writer.writerow(
+                    [
+                        identifier(ledger["person"]),
+                        identifier(ledger["contract"]),
+                        identifier(ledger["act"]),
+                        identifier(e["id"]),
+                        e["date"],
+                        e["minute"],
+                        e["kind"],
+                        identifier(ref) if ref else "",
+                        *[
+                            amount(e[k])
+                            for k in ("gross", "taxable", "ipn", "other", "amount")
+                        ],
+                    ]
+                )
+        writer.writerow(
+            [
+                "Месяц операций ГПХ",
+                "Сумма до удержаний, тг",
+                "База, тг",
+                "ИПН, тг",
+                "Другие удержания, тг",
+                "Выплачено, тг",
+            ]
+        )
+        for month in result["treatyCashMonths"]:
+            writer.writerow(
+                [
+                    month["month"],
+                    *[
+                        amount(month[k])
+                        for k in ("gross", "taxable", "ipn", "other", "paid")
+                    ],
+                ]
+            )
+        if result["cashDifferences"]:
+            writer.writerow(
+                [
+                    "Акт",
+                    "Операция",
+                    "Дата",
+                    "Показатель",
+                    "Lean, тг",
+                    "ЗУП, тг",
+                    "Отклонение, тг",
+                ]
+            )
+            for diff in result["cashDifferences"]:
+                writer.writerow(
+                    [
+                        identifier(diff["act"]),
+                        identifier(diff["operation"]),
+                        diff["date"],
+                        diff["field"],
+                        *[amount(diff[k]) for k in ("lean", "zup", "delta")],
+                    ]
+                )
     if "bankCheck" in result:
         info = result["bankCheck"]
         writer.writerow(
@@ -378,6 +457,11 @@ def protocol(result):
         for w in result["warnings"]:
             code = str(w["warning"])
             comment = {
+                "certificateDeadlineReview": "Пропущен срок сертификата. Проверить порядок возврата через бюджет",
+                "lateCertificateReview": "Проверить основание перерасчёта ИПН",
+                "overpaidAfterTax": "Разобрать переплату после доначисления ИПН",
+                "taxRefundDue": "Проверить доплату по решению об ИПН",
+                "returnedPaymentReview": "Уточнить основание возврата выплаты",
                 "transferEvidenceReview": "Проверить подтверждение перечисления взыскателю",
                 "unallocatedActPayment": "Уточнить распределение платежа по актам",
                 "beforeClarification": "Проверить предел СО по нескольким договорам до 08.02.2025",
