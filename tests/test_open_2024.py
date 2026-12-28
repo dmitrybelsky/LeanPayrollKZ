@@ -30,6 +30,7 @@ class Open2024(unittest.TestCase):
                 t13=[feb, march],
                 absences=[],
                 periodEnds=[20240229, 20240331],
+                approvedPeriodEnds=[20240229, 20240331],
             )
 
         for extra in (60, 25, 0):
@@ -403,6 +404,7 @@ class Open2024(unittest.TestCase):
                 approved=[n, other],
                 t13=[n, other],
                 periodEnds=[20240229],
+                approvedPeriodEnds=[20240229],
                 absences=[],
             )
 

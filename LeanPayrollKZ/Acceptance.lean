@@ -1,3 +1,4 @@
+import LeanPayrollKZ.ShiftControls
 import LeanPayrollKZ.ControlReview
 import LeanPayrollKZ.RunControls
 import LeanPayrollKZ.Institution
@@ -116,6 +117,51 @@ private def reproduce (k : String) (m entry material : Json) : R Unit := do
 private def stageData (sources : Json) (stage : String) : Json :=
   ((sources.getObjValD stage).getObjValD "request").getObjValD "data"
 
+-- The operator independently fixes the HR journal, time inputs and the
+-- dependent payroll. Re-signing a changed pilot does not refresh those pins.
+private def approvedStage (policy manifest : Json) (stage : String) : Bool :=
+  let expected := (policy.getObjValD "approvedInputs").getObjValD stage
+  Transport.lowerHex (expected.getStr?.toOption.getD "") &&
+    expected == (manifest.getObjValD "inputs").getObjValD stage
+
+private def personnelEvidence (p m sources : Json) : R Unit := do
+  ensure (approvedStage p m "P46")
+  let data := stageData sources "P46"
+  let policy := data.getObjValD "personnelPolicy"
+  discard (payText policy "decision")
+  discard (nat policy "numberHoldDays")
+  let fields ← field policy "requiredFields" (α := List String)
+  ensure (["birth","sex","iin","citizenship","identity"].all fields.contains)
+  let catalog ← rows policy "classifiers"
+  for f in ["sex","citizenship","position","grade","group","cost","department"] do
+    ensure (catalog.any fun row => row.getObjValD "field" == toJson f)
+  discard (field policy "signers" (α := List String))
+  let files ← rows policy "files"
+  let ym ← nat m "month"
+  let history ← rows ((sources.getObjValD "P46").getObjValD "derived") "history"
+  let staff ← inventoryIndex "staff" (← rows (p.getObjValD "inventory") "staff")
+  let mut current : Std.HashSet (List String) := {}
+  for term in history do
+    if (← nat term "date") / 100 ≤ ym && ym ≤ (← nat term "through") / 100 then
+      let key ← assignmentKeys.mapM (payText term)
+      ensure (staff.contains key)
+      current := current.insert key
+      ensure (files.any fun f => ["person","contract"].all
+        (fun k => f.getObjValD k == term.getObjValD k) &&
+        Transport.lowerHex ((str f "sha256").toOption.getD ""))
+  for (key,r) in staff do
+    if r.getObjValD "status" != toJson "excluded" then ensure (current.contains key)
+
+private def timeEvidence (p m sources : Json) : R Unit := do
+  ensure (["P46","P48","P51"].all (approvedStage p m))
+  let data := stageData sources "P51"
+  let history ← rows ((sources.getObjValD "P46").getObjValD "derived") "history"
+  let next ← opt p "nextTerms" ([] : List Json)
+  let tomorrow := anniversary ((← nat m "month")*100+1) 1
+  for term in next do
+    ensure ((← nat term "date") == tomorrow && (← nat term "through") == tomorrow)
+  ensure (has data "calculation" && (← rows data "terms") == history ++ next)
+
 private def inventoryEvidence (p sources : Json) : R Unit := do
   let c := p.getObjValD "inventory"
   ensure (sameScope c p)
@@ -197,6 +243,12 @@ def acceptanceGate (j : Json) : R Json := do
     blocked := blocked.push "P58"
     reasons := reasons.setObjVal! "P58" (readiness.getObjValD "issues")
   let sources := j.getObjValD "sources"
+  if has sources "P46" && !(personnelEvidence policy m sources).isOk then
+    blocked := blocked.push "P60"
+    reasons := reasons.setObjVal! "P60" (toJson "personnelUnconfirmed")
+  if has sources "P51" && !(timeEvidence policy m sources).isOk then
+    blocked := blocked.push "P61"
+    reasons := reasons.setObjVal! "P61" (toJson "timeUnconfirmed")
   if has sources "P47" && !(inventoryEvidence policy sources).isOk then
     blocked := blocked.push "P59"
     reasons := reasons.setObjVal! "P59" (toJson "inventoryUnconfirmed")

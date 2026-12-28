@@ -10,6 +10,7 @@ from tempfile import TemporaryDirectory
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from test_p45_p57 import ROOT, cli, example, rule
 from test_p59_p66 import attach_controls, scope
+from test_p60_p61 import attach_staff_time, freeze
 
 
 def package(y):
@@ -387,16 +388,28 @@ class SignedGate(unittest.TestCase):
                 out = self.check(True)
                 self.assertEqual(out["reproduced"], ["P47", "P48", "P51"], out)
                 self.assertIn("P59", out["blocked"], out)
+                self.assertIn("P61", out["blocked"], out)
                 self.assertTrue(out["replayMatched"])
                 self.assertFalse(out["matched"])
                 self.assertFalse(out["packageComplete"])
                 self.assertFalse(out["productionApproved"])
                 attach_controls(self, y, shift, snap)
+                attach_staff_time(self, y, time)
                 self.stage("P47", snap, rule("snapshotCheck", **snap))
                 out = self.check(True)
                 self.assertFalse(out["blocked"], out)
                 self.assertIn("P57", out["reproduced"])
                 self.assertFalse(out["productionApproved"])
+                saved = self.policy["approvedInputs"]["P46"]
+                self.policy["approvedInputs"]["P46"] = "0" * 64
+                self.assertIn("P60", self.check(True)["blocked"])
+                self.policy["approvedInputs"]["P46"] = saved
+                time["terms"][0]["grade"] = "other"
+                freeze(time)
+                self.stage("P51", time, rule("shiftAudit", **time))
+                self.assertIn("P61", self.check(True)["blocked"])
+                self.policy["approvedInputs"]["P51"] = self.m["inputs"]["P51"]
+                self.assertIn("P61", self.check(True)["blocked"])
                 snap["inventory"]["repeat"]["documents"] = []
                 self.stage("P47", snap, rule("snapshotCheck", **snap))
                 self.assertIn("P59", self.check(True)["blocked"])

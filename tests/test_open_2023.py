@@ -70,6 +70,7 @@ class Open2023(unittest.TestCase):
                 t13=shifts,
                 absences=[],
                 periodEnds=[20230630, 20230731],
+                approvedPeriodEnds=[20230630, 20230731],
                 version="1",
                 approvedVersion="1",
             )

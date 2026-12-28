@@ -205,12 +205,17 @@ def report(data):
         issues.extend(history.pop("issues"))
         upcoming.extend(history.pop("upcoming"))
         service[person] = history
+    history = [r for items in spans.values() for r in items]
     issues.extend(
         rule(
             "hrIntegrity",
             dict(
                 asOf=data["asOf"],
                 people=data["people"],
+                history=history,
+                organization=data["organization"],
+                personnelPolicy=data.get("personnelPolicy", {}),
+                **{k: data[k] for k in ("handovers", "fileChecks") if k in data},
                 countries=data.get("countries", []),
                 orders=orders,
                 active=list(active.values()),
@@ -230,7 +235,7 @@ def report(data):
         certificates=certificates,
         staffHistory=[p for p in posts if day(p["start"]) <= cutoff],
         documents=docs,
-        history=[r for items in spans.values() for r in items],
+        history=history,
         service=service,
         upcoming=upcoming,
         issues=issues,

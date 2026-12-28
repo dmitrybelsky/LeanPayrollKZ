@@ -1,0 +1,244 @@
+{
+  "mode": "rules",
+  "op": "shiftAudit",
+  "data": {
+    "version": "V",
+    "approvedVersion": "V",
+    "approved": [
+      {
+        "person": "P",
+        "contract": "C",
+        "department": "D",
+        "shift": "N",
+        "date": 20260607,
+        "start": 1320,
+        "stop": 1890,
+        "breaks": [
+          [
+            1425,
+            1455
+          ]
+        ]
+      }
+    ],
+    "t13": [
+      {
+        "person": "P",
+        "contract": "C",
+        "department": "D",
+        "shift": "N",
+        "date": 20260607,
+        "start": 1320,
+        "stop": 1890,
+        "breaks": [
+          [
+            1425,
+            1455
+          ]
+        ]
+      }
+    ],
+    "absences": [
+      {
+        "person": "P",
+        "contract": "C",
+        "date": 20260608,
+        "start": 450,
+        "stop": 900,
+        "status": "approved",
+        "document": "S",
+        "version": "s1"
+      }
+    ],
+    "periodEnds": [
+      20260607,
+      20260630
+    ],
+    "approvedPeriodEnds": [
+      20260607,
+      20260630
+    ],
+    "actual": [
+      {
+        "person": "P",
+        "contract": "C",
+        "department": "D",
+        "shift": "N",
+        "date": 20260607,
+        "start": 1320,
+        "stop": 1890,
+        "breaks": [
+          [
+            1425,
+            1455
+          ]
+        ]
+      }
+    ],
+    "rotation": [
+      {
+        "person": "P",
+        "contract": "C",
+        "department": "D",
+        "shift": "N",
+        "date": 20260607,
+        "start": 1320,
+        "stop": 1890,
+        "breaks": [
+          [
+            1425,
+            1455
+          ]
+        ]
+      }
+    ],
+    "versions": {
+      "breaks": "b1",
+      "premiums": "p1",
+      "sickness": "s1",
+      "terms": "t1"
+    },
+    "terms": [
+      {
+        "person": "P",
+        "contract": "C",
+        "department": "D",
+        "date": 20260101,
+        "through": 20260630,
+        "position": "X",
+        "group": "A",
+        "grade": "1",
+        "cost": "K",
+        "id": "H",
+        "fte": 10000,
+        "payFte": 10000,
+        "salary": 30000000
+      }
+    ],
+    "combinations": [],
+    "parallel": [],
+    "calculation": {
+      "ids": [
+        "PAY",
+        "OT"
+      ],
+      "inputs": {
+        "version": "V",
+        "approvedVersion": "V",
+        "approved": [
+          {
+            "person": "P",
+            "contract": "C",
+            "department": "D",
+            "shift": "N",
+            "date": 20260607,
+            "start": 1320,
+            "stop": 1890,
+            "breaks": [
+              [
+                1425,
+                1455
+              ]
+            ]
+          }
+        ],
+        "t13": [
+          {
+            "person": "P",
+            "contract": "C",
+            "department": "D",
+            "shift": "N",
+            "date": 20260607,
+            "start": 1320,
+            "stop": 1890,
+            "breaks": [
+              [
+                1425,
+                1455
+              ]
+            ]
+          }
+        ],
+        "absences": [
+          {
+            "person": "P",
+            "contract": "C",
+            "date": 20260608,
+            "start": 450,
+            "stop": 900,
+            "status": "approved",
+            "document": "S",
+            "version": "s1"
+          }
+        ],
+        "periodEnds": [
+          20260607,
+          20260630
+        ],
+        "approvedPeriodEnds": [
+          20260607,
+          20260630
+        ],
+        "actual": [
+          {
+            "person": "P",
+            "contract": "C",
+            "department": "D",
+            "shift": "N",
+            "date": 20260607,
+            "start": 1320,
+            "stop": 1890,
+            "breaks": [
+              [
+                1425,
+                1455
+              ]
+            ]
+          }
+        ],
+        "rotation": [
+          {
+            "person": "P",
+            "contract": "C",
+            "department": "D",
+            "shift": "N",
+            "date": 20260607,
+            "start": 1320,
+            "stop": 1890,
+            "breaks": [
+              [
+                1425,
+                1455
+              ]
+            ]
+          }
+        ],
+        "versions": {
+          "breaks": "b1",
+          "premiums": "p1",
+          "sickness": "s1",
+          "terms": "t1"
+        },
+        "terms": [
+          {
+            "person": "P",
+            "contract": "C",
+            "department": "D",
+            "date": 20260101,
+            "through": 20260630,
+            "position": "X",
+            "group": "A",
+            "grade": "1",
+            "cost": "K",
+            "id": "H",
+            "fte": 10000,
+            "payFte": 10000,
+            "salary": 30000000
+          }
+        ],
+        "combinations": [],
+        "parallel": []
+      }
+    }
+  }
+}

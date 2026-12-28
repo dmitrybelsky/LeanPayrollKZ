@@ -303,6 +303,7 @@ class Acceptance(unittest.TestCase):
             approved=approved,
             t13=t13,
             periodEnds=[20260607, 20260630],
+            approvedPeriodEnds=[20260607, 20260630],
             version="V",
             approvedVersion="V",
             absences=[],
@@ -967,6 +968,7 @@ class Acceptance(unittest.TestCase):
             approved=approved,
             t13=actual,
             periodEnds=cuts,
+            approvedPeriodEnds=cuts,
             absences=[],
             contracts=[dict(person="P", contract="C", start=20230101, end=20271130)],
         )
