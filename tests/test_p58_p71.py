@@ -394,7 +394,16 @@ class SignedGate(unittest.TestCase):
                 self.assertFalse(out["matched"])
                 self.assertFalse(out["packageComplete"])
                 self.assertFalse(out["productionApproved"])
+                self.assertIn("P77", out["blocked"])
+                self.assertIn("P78", out["blocked"])
                 attach_controls(self, y, shift, snap)
+                from test_p77_p78 import tax_control, control_month, empty_benefits
+
+                proof = tax_control(
+                    "A", register["employees"][0]["ledger"], [control_month(s["month"])]
+                )
+                self.policy["inventory"]["taxProfiles"] = [proof]
+                self.policy["inventory"]["benefits"] = empty_benefits()
                 attach_staff_time(self, y, time)
                 for side in [self.policy["inventory"], *snap["inventory"].values()]:
                     add_primary(side)
@@ -462,6 +471,17 @@ class SignedGate(unittest.TestCase):
                 self.assertFalse(out["blocked"], out)
                 self.assertIn("P57", out["reproduced"])
                 self.assertFalse(out["productionApproved"])
+                proof["expected"][0]["ytdTax"] += 1
+                certify(self)
+                self.assertIn("P77", self.check(True)["blocked"])
+                proof["expected"][0]["ytdTax"] -= 1
+                self.policy["inventory"]["benefits"]["payments"] = [
+                    dict(id="unknown", reference="bank", date=self.day)
+                ]
+                certify(self)
+                self.assertIn("P78", self.check(True)["blocked"])
+                self.policy["inventory"]["benefits"] = empty_benefits()
+                certify(self)
                 time_access[1]["revokedOn"] = rate["periodEnd"]
                 self.assertIn("P76", self.check(True)["blocked"])
                 del time_access[1]["revokedOn"]

@@ -1,0 +1,112 @@
+{
+  "mode": "rules",
+  "op": "taxAcceptance",
+  "data": {
+    "asOf": 20260201,
+    "month": 202601,
+    "register": {
+      "organization": "KZ",
+      "employees": [
+        {
+          "person": "A",
+          "department": "D",
+          "contract": "CA",
+          "ledger": {
+            "mode": "taxes",
+            "birthYear": 1990,
+            "opening": {
+              "tax": 0,
+              "taxable": 0,
+              "basic": 0,
+              "unused": 0
+            },
+            "months": [
+              {
+                "month": 202601,
+                "gross": 30000000,
+                "regime": "company",
+                "status": "ordinary",
+                "basic": false,
+                "employmentChange": false
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "taxProfiles": [
+      {
+        "id": "ref-A",
+        "person": "A",
+        "agent": "KZ",
+        "document": "ACCRUE",
+        "expected": [
+          {
+            "month": 202601,
+            "gross": 30000000,
+            "opv": 3000000,
+            "vosms": 600000,
+            "oosms": 900000,
+            "opvr": 1050000,
+            "so": 1350000,
+            "sn": 1584000,
+            "ipn": 2640000,
+            "net": 23760000,
+            "taxable": 26400000,
+            "basic_deduction": 0,
+            "oppv": 0,
+            "ytdBase": 26400000,
+            "ytdTax": 2640000,
+            "ytdBasic": 0,
+            "unused": 0
+          }
+        ],
+        "approved": {
+          "agent": "KZ",
+          "person": "A",
+          "ledger": {
+            "mode": "taxes",
+            "birthYear": 1990,
+            "opening": {
+              "tax": 0,
+              "taxable": 0,
+              "basic": 0,
+              "unused": 0
+            },
+            "months": [
+              {
+                "month": 202601,
+                "gross": 30000000,
+                "regime": "company",
+                "status": "ordinary",
+                "basic": false,
+                "employmentChange": false
+              }
+            ]
+          },
+          "document": "ACCRUE"
+        },
+        "bases": [
+          [
+            {
+              "id": "@base",
+              "kind": "salary",
+              "rule": "ordinary",
+              "amount": 30000000,
+              "bases": {
+                "vosms": 30000000,
+                "so": 30000000,
+                "sn": 30000000,
+                "opvr": 30000000,
+                "opv": 30000000,
+                "oosms": 30000000,
+                "ipn": 30000000,
+                "oppv": 0
+              }
+            }
+          ]
+        ]
+      }
+    ]
+  }
+}

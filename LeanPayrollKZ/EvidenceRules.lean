@@ -15,7 +15,7 @@ private def compareObserved (out : Findings) (rule key : String) (a b : Json) : 
     | _,_ => Json.null
   return out.push (reportIssue rule "difference" [("field",toJson key),("actual",b),("expected",a),("delta",diff)])
 
-private def checkProof (entry fact row : Json) (ym : Nat) : R Findings := do
+def checkProof (entry fact row : Json) (ym : Nat) : R (Array Json) := do
   let src ← row.getObjVal? "controlSource"
   let actual : List String ← opt fact "proofs" []
   let mut out := #[]

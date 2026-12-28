@@ -51,7 +51,7 @@ structure Request where
   data : Json
   deriving FromJson, ToJson
 
-def evaluate (op : String) (j : Json) : Except String Json := do
+def evaluate (calculate : Json → Json) (op : String) (j : Json) : Except String Json := do
   match op with
   | "round" =>
     let (n,d) ← fromJson? (α := Int × Nat) j
@@ -192,7 +192,9 @@ def evaluate (op : String) (j : Json) : Except String Json := do
   | "controlReview" => Domain.controlReview j
   | "signalReview" => Domain.signalReview j
   | "runReadiness" => Domain.runReadiness j
-  | "acceptanceGate" => Domain.acceptanceGate j
+  | "taxAcceptance" => Domain.taxAcceptance calculate j
+  | "benefitAcceptance" => Domain.benefitAcceptance calculate j
+  | "acceptanceGate" => Domain.acceptanceGate calculate j
   | "workforce" => Domain.workforce j
   | "parallelRun" => Domain.parallelRun j
   | "trialWindow" => Domain.trialWindow j

@@ -40,6 +40,11 @@ private def splitRoster (items : List Json) (absence := false) :
     grouped := grouped.insert key acc.reverse
   return grouped
 
+-- Downstream benefit controls need the dates of actual paid minutes,
+-- including the next day of a night shift, after removing breaks.
+def workedDates (items : List Json) : R (List (String × String × Nat)) := do
+  return (← splitRoster items).keys
+
 private def shiftIntervals (j : Json) : R Json := do
   let plan ← splitRoster (← rows j "approved")
   let fact ← splitRoster (← rows j "t13")

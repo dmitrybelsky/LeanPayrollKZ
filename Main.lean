@@ -12,12 +12,6 @@ def review (ids : List String) :=
 
 def runSingle (json : Json) : Json := Id.run do
   if let .ok mode := json.getObjVal? "mode" then
-    if mode == .str "rules" then
-      let .ok q := fromJson? (α := Rules.Request) json | return failure "invalidRule"
-      if toJson q != json then return failure "invalidRule"
-      match Rules.evaluate q.op q.data with
-      | .ok value => return Json.mkObj [("result", value)]
-      | .error e => return failure e
     if mode == .str "payBasis" then
       let .ok q := fromJson? (α := PayBasis) json | return failure "invalidPayBasis"
       if toJson q != json then return failure "invalidPayBasis"
@@ -150,6 +144,13 @@ def runSingle (json : Json) : Json := Id.run do
 
 def run (input : String) : Json := Id.run do
   let .ok json := Json.parse input | return failure "invalidInput"
+  if let .ok mode := json.getObjVal? "mode" then
+    if mode == .str "rules" then
+      let .ok q := fromJson? (α := Rules.Request) json | return failure "invalidRule"
+      if toJson q != json then return failure "invalidRule"
+      match Rules.evaluate runSingle q.op q.data with
+      | .ok value => return Json.mkObj [("result", value)]
+      | .error e => return failure e
   if json.getObjValD "mode" == toJson "taxProfiles" then
     match Domain.taxProfiles runSingle json with
     | .ok result => return result

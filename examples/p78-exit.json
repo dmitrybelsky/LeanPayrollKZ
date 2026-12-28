@@ -1,0 +1,187 @@
+{
+  "mode": "rules",
+  "op": "benefitAcceptance",
+  "data": {
+    "asOf": 20270101,
+    "register": {
+      "organization": "A",
+      "employees": [
+        {
+          "person": "P",
+          "contract": "C1",
+          "ledger": {
+            "source": {
+              "mode": "benefits",
+              "week": 5,
+              "hours": 40,
+              "basis": "day",
+              "confirmed": true,
+              "hired": 202611,
+              "salary": 22000000,
+              "indexSalary": 0,
+              "history": [
+                {
+                  "month": 202611,
+                  "gross": 20000000,
+                  "excluded": 0,
+                  "worked": 20,
+                  "norm": 20,
+                  "salary": 20000000
+                }
+              ],
+              "bonuses": [],
+              "events": [
+                {
+                  "termination": {
+                    "id": "T",
+                    "date": 20261218,
+                    "unused": 7,
+                    "reason": "resignation"
+                  }
+                }
+              ],
+              "absences": [],
+              "used": [],
+              "account": {
+                "birthYear": 1990,
+                "opening": {
+                  "taxable": 147675000,
+                  "tax": 14767500,
+                  "basic": 142725000,
+                  "unused": 0
+                },
+                "months": [
+                  {
+                    "month": 202612,
+                    "wages": 30000000,
+                    "deduction": "yes",
+                    "advances": [
+                      [
+                        "A1",
+                        2000000
+                      ]
+                    ]
+                  }
+                ]
+              }
+            },
+            "mode": "taxes",
+            "birthYear": 1990,
+            "opening": {
+              "taxable": 147675000,
+              "tax": 14767500,
+              "basic": 142725000,
+              "unused": 0
+            },
+            "openingSource": "prior",
+            "months": [
+              {
+                "month": 202612,
+                "basic": true,
+                "status": "ordinary",
+                "regime": "company",
+                "employmentChange": true
+              }
+            ]
+          },
+          "department": "D"
+        }
+      ]
+    },
+    "inventory": {
+      "month": 202612,
+      "benefits": {
+        "orders": [],
+        "payments": [
+          {
+            "id": "A1",
+            "reference": "bank:2",
+            "person": "P",
+            "contract": "C1",
+            "employer": "A",
+            "month": 202612,
+            "amount": 2000000,
+            "date": 20261210
+          }
+        ],
+        "sources": [
+          {
+            "person": "P",
+            "expected": {
+              "settlements": [
+                {
+                  "slip": {
+                    "worked_minutes": null,
+                    "vosms": 700000,
+                    "version": "kz-2026-v2",
+                    "taxable": 17825000,
+                    "so": 1575000,
+                    "sn": 1848000,
+                    "scheduled_minutes": null,
+                    "period": "2026-12",
+                    "opvr": 1225000,
+                    "opv": 3500000,
+                    "oosms": 1050000,
+                    "net": 29017500,
+                    "ipn": 1782500,
+                    "gross_plus_employer": 40698000,
+                    "gross": 35000000,
+                    "closing": {
+                      "unused": 0,
+                      "taxable": 165500000,
+                      "tax": 16550000,
+                      "basic": 155700000
+                    },
+                    "basic_deduction": 12975000
+                  },
+                  "paid": 2000000,
+                  "overpaid": 0,
+                  "due": 27017500,
+                  "benefits": 5000000
+                }
+              ],
+              "events": [
+                {
+                  "unusedPay": 5000000,
+                  "start": 20261218,
+                  "severance": 0,
+                  "lines": [
+                    {
+                      "units": 7,
+                      "month": 202612,
+                      "beforeLimit": 5000000,
+                      "amount": 5000000
+                    }
+                  ],
+                  "last": 20261218,
+                  "kind": "termination",
+                  "id": "T",
+                  "gross": 5000000,
+                  "excludedDates": [],
+                  "due": 20261223,
+                  "average": {
+                    "source": "current",
+                    "rate": 1000000,
+                    "numerator": 1000000,
+                    "denominator": 1
+                  }
+                }
+              ]
+            }
+          }
+        ],
+        "families": []
+      },
+      "registers": [
+        {
+          "kind": "event",
+          "person": "P",
+          "contract": "C1",
+          "event": "T",
+          "value": 5000000
+        }
+      ],
+      "t13": []
+    }
+  }
+}

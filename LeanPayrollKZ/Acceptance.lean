@@ -1,3 +1,4 @@
+import LeanPayrollKZ.PayrollEvidence
 import LeanPayrollKZ.ChannelTrial
 import LeanPayrollKZ.ReportRelease
 import LeanPayrollKZ.StatementLedger
@@ -403,7 +404,7 @@ private def authorisedRun (j m a : Json) (refs : List String) : R Unit := do
 
 -- Host verifies the signature and file digests and replays the actual pilot archive.
 -- This decision only concerns the submitted evidence; never issue a live authorization.
-def acceptanceGate (j : Json) : R Json := do
+def acceptanceGate (calculate : Json → Json) (j : Json) : R Json := do
   let m := j.getObjValD "manifest"
   let ym ← scopeMonth m
   let a := j.getObjValD "approval"
@@ -495,6 +496,24 @@ def acceptanceGate (j : Json) : R Json := do
     ensure (sameScope m entry && (← payText entry "stage") == k) "reportScope"
     let r := entry.getObjValD "result"
     let repeated := reproduce k m entry (sources.getObjValD k)
+    if k == "P48" then
+      let data := stageData sources k
+      let register := data.getObjValD "register"
+      let inv := policy.getObjValD "inventory"
+      let bound := repeated.isOk && inventoryOk && approvedStage policy m k &&
+        has att "inputs" && (att.getObjValD "inputs").getObjValD k == (m.getObjValD "inputs").getObjValD k &&
+        register.getObjValD "organization" == m.getObjValD "organization"
+      let evidence := obj [("register",register),("month",toJson ym),("asOf",att.getObjValD "signedOn"),
+        ("taxProfiles",inv.getObjValD "taxProfiles")]
+      let evidence := if has data "taxProofs" then
+        evidence.setObjVal! "taxProofs" (data.getObjValD "taxProofs") else evidence
+      if !bound || (taxAcceptance calculate evidence).toOption.map (·.getObjValD "blocked") != some (.arr #[]) then
+        blocked := blocked.push "P77"
+        reasons := reasons.setObjVal! "P77" (toJson "taxProfilesUnconfirmed")
+      if !bound || !(benefitAcceptance calculate (obj [("register",register),("inventory",inv),
+          ("asOf",att.getObjValD "signedOn")])).isOk then
+        blocked := blocked.push "P78"
+        reasons := reasons.setObjVal! "P78" (toJson "benefitsUnconfirmed")
     if k == "P51" && (!repeated.isOk || !(timePayEvidence policy m sources r).isOk) then
       blocked := blocked.push "P76"
       reasons := reasons.setObjVal! "P76" (toJson "timePayUnconfirmed")
