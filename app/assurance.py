@@ -153,6 +153,12 @@ def audit(args, data):
     if args.operation == "prepare-reports":
         return report_files(args.source, args.pin, create=True)
     source = pinned(args.source, args.pin)
+    if args.operation == "channels":
+        from channel_journal import record
+
+        trust = registry(args)
+        response = signed(args, trust)
+        return record(args.journal, source, args.pin, response, trust)
     if args.operation == "statement":
         if (
             not args.execution
@@ -206,7 +212,9 @@ def audit(args, data):
                 raise ValueError("orphanInput")
             request = pinned(base / "inputs" / (stage + ".json"), digest)
             material = dict(request=request)
-            if stage in ("P53", "P54"):
+            if stage in ("P53", "P54") or (
+                stage == "P55" and "staffing" in request["data"]
+            ):
                 root = base / "inputs"
                 context = trust.copy()
                 response = verify_response(
@@ -303,6 +311,7 @@ def main():
     parser.add_argument(
         "operation",
         choices=[
+            "channels",
             "prepare-reports",
             "ledger",
             "delivery",
@@ -313,6 +322,7 @@ def main():
     )
     parser.add_argument("source", type=Path)
     parser.add_argument("--pin")
+    parser.add_argument("--journal", type=Path)
     parser.add_argument("--reports", type=Path)
     parser.add_argument("--report-pin")
     parser.add_argument("--execution", type=Path)

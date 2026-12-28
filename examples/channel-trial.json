@@ -1,0 +1,149 @@
+{
+  "mode": "rules",
+  "op": "channelTrial",
+  "data": {
+    "dispatch": {
+      "organization": "KZ",
+      "snapshot": "S1",
+      "release": "3.1",
+      "revision": 1,
+      "month": 202302,
+      "interfaces": [
+        {
+          "route": "bus.accounting",
+          "schema": "kz/1",
+          "source": "ZUP",
+          "recipient": "Accounting",
+          "via": "1C:Bus",
+          "authority": "M"
+        },
+        {
+          "route": "enbek",
+          "schema": "kz/1",
+          "source": "HR",
+          "recipient": "ESUTD",
+          "via": "gateway",
+          "authority": "M"
+        }
+      ],
+      "items": [
+        {
+          "id": "a",
+          "route": "bus.accounting",
+          "schema": "kz/1",
+          "version": 1,
+          "reference": "J1",
+          "payload": {
+            "document": "J1",
+            "debit": "7210",
+            "credit": "3350",
+            "amount": 25000
+          },
+          "sent": 20230202
+        },
+        {
+          "id": "b",
+          "route": "enbek",
+          "schema": "kz/1",
+          "version": 1,
+          "reference": "hire",
+          "payload": {
+            "date": 20230202,
+            "person": "P",
+            "contract": "C",
+            "action": "hire"
+          },
+          "sent": 20230202
+        }
+      ]
+    },
+    "response": {
+      "organization": "KZ",
+      "snapshot": "S1",
+      "release": "3.1",
+      "revision": 1,
+      "month": 202302,
+      "purpose": "exchange",
+      "signedOn": 20230204,
+      "signer": "gateway",
+      "interfaces": [
+        {
+          "route": "bus.accounting",
+          "schema": "kz/1",
+          "source": "ZUP",
+          "recipient": "Accounting",
+          "via": "1C:Bus",
+          "authority": "M"
+        },
+        {
+          "route": "enbek",
+          "schema": "kz/1",
+          "source": "HR",
+          "recipient": "ESUTD",
+          "via": "gateway",
+          "authority": "M"
+        }
+      ],
+      "answers": [
+        {
+          "id": "a",
+          "item": {
+            "id": "a",
+            "route": "bus.accounting",
+            "schema": "kz/1",
+            "version": 1,
+            "reference": "J1",
+            "payload": {
+              "document": "J1",
+              "debit": "7210",
+              "credit": "3350",
+              "amount": 25000
+            },
+            "sent": 20230202
+          },
+          "history": [
+            {
+              "authority": "M",
+              "attempt": 1,
+              "sent": 20230202,
+              "at": 20230202,
+              "receipt": "receipta",
+              "status": "accepted",
+              "code": "",
+              "previous": ""
+            }
+          ]
+        },
+        {
+          "id": "b",
+          "item": {
+            "id": "b",
+            "route": "enbek",
+            "schema": "kz/1",
+            "version": 1,
+            "reference": "hire",
+            "payload": {
+              "date": 20230202,
+              "person": "P",
+              "contract": "C",
+              "action": "hire"
+            },
+            "sent": 20230202
+          },
+          "history": [
+            {
+              "authority": "M",
+              "attempt": 1,
+              "sent": 20230202,
+              "at": 20230202,
+              "receipt": "receiptb",
+              "status": "rejected",
+              "code": "temporary",
+              "previous": ""
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

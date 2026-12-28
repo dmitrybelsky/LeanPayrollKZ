@@ -54,6 +54,12 @@ class Acceptance(unittest.TestCase):
         u.update(actual=[], control=[])
         self.assertFalse(rule("workforce", **w)["coverageComplete"])
         u.update(costLedger=[], vacancy="vacancy-order")
+        self.assertFalse(rule("workforce", **w)["costMatched"])
+        u["vacancy"] = dict(
+            {k: u[k] for k in ("org", "program", "source", "revision", "plan")},
+            document="vacancy-order",
+            month=w["month"],
+        )
         self.assertTrue(rule("workforce", **w)["costMatched"])
         del u["costLedger"]
         self.assertFalse(rule("workforce", **w)["costMatched"])

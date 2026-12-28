@@ -1,3 +1,4 @@
+import LeanPayrollKZ.ChannelTrial
 import LeanPayrollKZ.ReportRelease
 import LeanPayrollKZ.StatementLedger
 import LeanPayrollKZ.ShiftControls
@@ -88,6 +89,11 @@ private def recompute (k : String) (m data derived : Json) : R Json := do
     let dispatch := data.getObjValD "dispatch"
     let response := derived.getObjValD "response"
     let context := derived.getObjValD "trust"
+    if k == "P54" && has dispatch "interfaces" then
+      ensure (sameScope dispatch m)
+      return ← channelEvidence (derived.mergeObj (obj [("manifest",(m.getObjValD "inputs").getObjValD k),
+        ("request",m.mergeObj (obj [("stage",toJson k),("data",data),("evidence",toJson "export")])),
+        ("prior",toJson (#[] : Array Json))]))
     let purpose := if k == "P53" then "delivery" else "exchange"
     ensure (sameScope dispatch m && ((← str dispatch "route") == "payslip") == (k == "P53") &&
       context.getObjValD "payload" == data.getObjValD "response" &&
@@ -101,6 +107,13 @@ private def recompute (k : String) (m data derived : Json) : R Json := do
   | "P55" =>
     ensure (data.getObjValD "month" == toJson ym &&
       data.getObjValD "parent" == m.getObjValD "organization")
+    if has data "staffing" then
+      let resp := derived.getObjValD "response"
+      let context := derived.getObjValD "trust"
+      ensure (sameScope resp m && context.getObjValD "payload" == data.getObjValD "response" &&
+        (← nat resp "signedOn") ≥ anniversary (ym*100+1) 1 &&
+        resp.getObjValD "flows" == data.getObjValD "flows" &&
+        signedGrant context resp (runScope m) "workforce" "controller" (← str (m.getObjValD "inputs") k))
     workforce data
   | "P57" =>
     if has data "plan" then return ← controlReview data
@@ -340,6 +353,16 @@ def acceptanceGate (j : Json) : R Json := do
     ensure (sameScope m entry && (← payText entry "stage") == k) "reportScope"
     let r := entry.getObjValD "result"
     let repeated := reproduce k m entry (sources.getObjValD k)
+    if k == "P54" && (!approvedStage policy m k || !repeated.isOk ||
+        !has ((stageData sources k).getObjValD "dispatch") "interfaces" ||
+        r.getObjValD "routes" != policy.getObjValD "routes" ||
+        r.getObjValD "matched" != toJson true) then
+      blocked := blocked.push "P69"
+      reasons := reasons.setObjVal! "P69" (toJson "channelsUnconfirmed")
+    if k == "P55" && (!approvedStage policy m k || !repeated.isOk ||
+        r.getObjValD "fundVerified" != toJson true) then
+      blocked := blocked.push "P70"
+      reasons := reasons.setObjVal! "P70" (toJson "fundUnconfirmed")
     if k == "P53" && (!approvedStage policy m k || !has (stageData sources k) "reportPin" ||
         r.getObjValD "issued" != toJson true ||
         !repeated.isOk) then

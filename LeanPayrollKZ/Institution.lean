@@ -1,4 +1,4 @@
-import LeanPayrollKZ.Execution
+import LeanPayrollKZ.Assurance
 
 namespace Payroll.Domain
 open Lean
@@ -277,14 +277,52 @@ private def costTotals (plan gross employer : Nat) :=
   obj [("planCost",toJson plan),("gross",toJson gross),("employer",toJson employer),
     ("cost",toJson (gross+employer)),("variance",toJson ((gross:Int)+employer-plan))]
 
+private def vacancyMatches (u : Json) (ym : Nat) : R Bool := do
+  let v := u.getObjValD "vacancy"
+  discard <| payText v "document"
+  return (← nat v "month") == ym && ["org","program","source","revision","plan"].all
+    (fun k => v.getObjValD k == u.getObjValD k)
+
+-- An approved section fixes the tariff inputs, including the complete time sheet.
+private def checkSection (u spec : Json) : R Unit := do
+  ensure (["source","revision","plan","vacancy"].all (fun k =>
+    u.getObjValD k == spec.getObjValD k)) "unapprovedPlan"
+  let roster ← indexLines (← rows spec "assignments") ["id"]
+  ensure (roster.toList == (← indexLines (← rows u "actual") ["id"]).toList) "staffSchedule"
+  let codes ← field spec "costCodes" (α := List String)
+  ensure (!codes.isEmpty && codes.eraseDups == codes &&
+    codes.all (fun k => !k.trim.isEmpty && k.trim == k)) "costCodes"
+  let controls ← indexLines (← rows u "control") ["id"]
+  for entry in ← rows u "costLedger" do
+    let parts := entry.getObjValD "parts"
+    let some control := controls[[← payText entry "id"]]? | throw "missingControl"
+    ensure (control.getObjValD "parts" == parts) "costBreakdown"
+    let values ← codes.mapM (nat parts)
+    ensure ((← parts.getObj?).size == codes.length &&
+      values.sum == (← nat entry "employer")) "costComponents"
+
+private structure PositionCost where
+  people : Std.HashSet String := {}
+  gross : Nat := 0
+  employer : Nat := 0
+
 def workforce (j : Json) : R Json := do
   let ym ← nat j "month"
   let parent ← payText j "parent"
   let expected ← field j "expected" (α := List String)
   let units ← rows j "units"
-  ensure (validDate (ym*100+1) && !units.isEmpty && expected.eraseDups.length == units.length &&
-    expected.length == units.length) "unitScope"
+  let full := has j "staffing"
+  let catalog := j.getObjValD "staffing"
+  ensure (validDate (ym*100+1) && !units.isEmpty && expected.eraseDups == expected &&
+    (full || expected.length == units.length)) "unitScope"
+  let mut sections ← indexLines (← opt catalog "sections" ([] : List Json)) ["org","program"]
+  if full then
+    discard <| payText catalog "document"
+    ensure ((← nat catalog "month") == ym && (← str catalog "parent") == parent) "staffingScope"
   let mut seen : Std.HashSet String := {}
+  let mut identities : Std.HashSet (String × String) := {}
+  let mut flows := #[]
+  let mut planGross := 0
   let mut staff : Std.HashSet String := {}
   let mut programs := obj []
   let mut plan := 0
@@ -298,7 +336,13 @@ def workforce (j : Json) : R Json := do
   for u in units do
     let org ← payText u "org"
     let program ← payText u "program"
-    ensure (expected.contains org && !seen.contains org) "unitScope"
+    ensure (expected.contains org && (full || !seen.contains org)) "unitScope"
+    if full then
+      let some approved := sections[[org,program]]? | throw "unexpectedProgram"
+      sections := sections.erase [org,program]
+      checkSection u approved
+    let mut amounts : Std.HashMap (String × String) PositionCost := {}
+    let mut plannedGross := 0
     seen := seen.insert org
     let source ← payText u "source"
     ensure (["ZUP","Fusion","local"].contains source && (← nat u "revision") > 0) "sourceRevision"
@@ -311,6 +355,7 @@ def workforce (j : Json) : R Json := do
       let slots ← nat pos "slotsBP"
       ensure (!cap.contains key && slots > 0) "staffPlan"
       cap := cap.insert key slots
+      plannedGross := plannedGross + (← nat pos "gross")
       budget := budget + (← nat pos "gross") + (← nat pos "employer")
     ensure (!cap.isEmpty) "staffPlan"
     let actual ← rows u "actual"
@@ -326,10 +371,11 @@ def workforce (j : Json) : R Json := do
       let id ← payText c "id"
       ensure (!ledger.contains id) "duplicateCost"
       ledger := ledger.insert id c
-    if !has u "costLedger" || (actual.isEmpty && (← opt u "vacancy" "").trim.isEmpty) then
+    if !has u "costLedger" || (if actual.isEmpty then
+        !(vacancyMatches u ym).toOption.getD false else has u "vacancy") then
       coverage := false
-      if strict || actual.isEmpty then
-        issues := issues.push (flagRow "F077" "missingCoverage" [("org",toJson org)])
+      issues := issues.push (flagRow "F077" "missingCoverage"
+        [("org",toJson org),("program",toJson program)])
     let mut costs := 0
     let mut people : Std.HashSet String := {}
     for line in ← rows sheet "lines" do
@@ -349,7 +395,7 @@ def workforce (j : Json) : R Json := do
       ensure (["person","contract"].all (fun f => line.getObjValD f == c.getObjValD f)) "employeeScope"
       let diff := ((← nat c "gross"):Int) - (← nat line "gross")
       if strict then
-        let attrs := [("org",toJson org),("id",toJson id)]
+        let attrs := [("org",toJson org),("program",toJson program),("id",toJson id)]
         match ledger[id]? with
         | none =>
           coverage := false
@@ -363,6 +409,13 @@ def workforce (j : Json) : R Json := do
       if diff != 0 then grossOk := false
       if diff != 0 then issues := issues.push (flagRow "F166" "grossMismatch"
         [("org",toJson org),("id",toJson id),("delta",toJson diff)])
+      if full then
+        ensure (!identities.contains (org,id)) "duplicateFunding"
+        identities := identities.insert (org,id)
+        let prev := amounts.getD k {}
+        amounts := amounts.insert k {
+          people := prev.people.insert person,
+          gross := prev.gross + (← nat line "gross"), employer := prev.employer + (← nat c "employer") }
       costs := costs + (← nat c "employer")
     if !ledger.isEmpty then
       coverage := false
@@ -370,19 +423,45 @@ def workforce (j : Json) : R Json := do
     ensure (checks.isEmpty) "extraControl"
     let salary ← nat sheet "gross"
     let prior := programs.getObjValD program
-    programs := programs.setObjVal! program (costTotals ((← opt prior "planCost" 0)+budget)
-      ((← opt prior "gross" 0)+salary) ((← opt prior "employer" 0)+costs))
+    if full then
+      for pos in ← rows u "plan" do
+        let k := (← str pos "position",← str pos "grade")
+        let val := amounts.getD k {}
+        let pg ← nat pos "gross"
+        flows := flows.push (obj [("org",toJson org),("program",toJson program),
+          ("source",toJson source),("revision",u.getObjValD "revision"),
+          ("position",toJson k.1),("grade",toJson k.2),("people",toJson val.people.size),
+          ("occupied",toJson (used.getD k 0)),("slotsBP",toJson (cap.getD k 0)),
+          ("planGross",toJson pg),("planCost",toJson (pg + (← nat pos "employer"))),
+          ("gross",toJson val.gross),("employer",toJson val.employer),
+          ("cost",toJson (val.gross+val.employer))])
+    planGross := planGross + plannedGross
+    let totals := costTotals ((← opt prior "planCost" 0)+budget)
+      ((← opt prior "gross" 0)+salary) ((← opt prior "employer" 0)+costs)
+    programs := programs.setObjVal! program
+      (totals.setObjVal! "planGross" (toJson ((← opt prior "planGross" 0)+plannedGross)))
     gross := gross+salary
     plan := plan+budget
     employer := employer+costs
     reports := reports.push ((costTotals budget salary costs).mergeObj (obj
       [("org",toJson org),("source",toJson source),("revision",u.getObjValD "revision"),
-       ("program",toJson program),("people",toJson people.size),("plan",u.getObjValD "plan"),
+       ("program",toJson program),("people",toJson people.size),("planGross",toJson plannedGross),("plan",u.getObjValD "plan"),
        ("lines",sheet.getObjValD "lines"),("control",u.getObjValD "control")]))
+  ensure (sections.isEmpty && seen.size == expected.length) "missingProgram"
+  if full then
+    let keys := ["org","program","position","grade"]
+    let expectedFlows ← indexLines flows.toList keys
+    let observed ← indexLines (← rows j "flows") keys
+    for k in Std.TreeSet.ofList (expectedFlows.keys ++ observed.keys) do
+      if expectedFlows[k]? != observed[k]? then
+        issues := issues.push (flagRow "F166" "flowMismatch" [("key",toJson k),
+          ("expected",expectedFlows.getD k Json.null),("actual",observed.getD k Json.null)])
   return (costTotals plan gross employer).mergeObj (obj [("parent",toJson parent),("month",toJson ym),
+    ("planGross",toJson planGross),("flows",toJson flows),
+    ("fundVerified",toJson (full && coverage && issues.isEmpty)),
     ("people",toJson staff.size),("units",toJson reports),("programs",programs),
     ("coverageComplete",toJson coverage),("grossMatched",toJson grossOk),
     ("costMatched",toJson (coverage && issues.isEmpty)),("issues",toJson issues),
-    ("matched",toJson issues.isEmpty)])
+    ("matched",toJson (coverage && issues.isEmpty))])
 
 end Payroll.Domain

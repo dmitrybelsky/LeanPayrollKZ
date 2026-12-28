@@ -1,0 +1,236 @@
+{
+  "month": 202302,
+  "parent": "KZ",
+  "expected": [
+    "School"
+  ],
+  "units": [
+    {
+      "org": "School",
+      "program": "A",
+      "revision": 1,
+      "source": "ZUP",
+      "plan": [
+        {
+          "position": "staff",
+          "grade": "G",
+          "order": "HR",
+          "slotsBP": 20000,
+          "gross": 60000000,
+          "employer": 6000000
+        }
+      ],
+      "actual": [
+        {
+          "id": "L",
+          "person": "P",
+          "contract": "C",
+          "org": "School",
+          "position": "staff",
+          "grade": "G",
+          "order": "O",
+          "profile": "state",
+          "serviceFrom": 20230101,
+          "approvedSalary": 30000000,
+          "authority": "scale",
+          "fteBP": 15000,
+          "norm": 480,
+          "days": [
+            {
+              "date": 20230201,
+              "plan": 480,
+              "actual": 480
+            }
+          ]
+        }
+      ],
+      "control": [
+        {
+          "id": "L",
+          "person": "P",
+          "contract": "C",
+          "gross": 45000000,
+          "employer": 4500000,
+          "parts": {
+            "tax": 3000000,
+            "fund": 1500000
+          }
+        }
+      ],
+      "costLedger": [
+        {
+          "id": "L",
+          "person": "P",
+          "contract": "C",
+          "employer": 4500000,
+          "parts": {
+            "tax": 3000000,
+            "fund": 1500000
+          }
+        }
+      ]
+    },
+    {
+      "org": "School",
+      "program": "B",
+      "revision": 1,
+      "source": "Fusion",
+      "plan": [
+        {
+          "position": "staff",
+          "grade": "G",
+          "order": "HR",
+          "slotsBP": 10000,
+          "gross": 25000000,
+          "employer": 2500000
+        }
+      ],
+      "actual": [],
+      "control": [],
+      "costLedger": [],
+      "vacancy": {
+        "org": "School",
+        "program": "B",
+        "revision": 1,
+        "source": "Fusion",
+        "plan": [
+          {
+            "position": "staff",
+            "grade": "G",
+            "order": "HR",
+            "slotsBP": 10000,
+            "gross": 25000000,
+            "employer": 2500000
+          }
+        ],
+        "month": 202302,
+        "document": "vacant-B"
+      }
+    }
+  ],
+  "flows": [
+    {
+      "org": "School",
+      "program": "A",
+      "position": "staff",
+      "grade": "G",
+      "source": "ZUP",
+      "revision": 1,
+      "slotsBP": 20000,
+      "occupied": 1080000,
+      "people": 1,
+      "planGross": 60000000,
+      "planCost": 66000000,
+      "gross": 45000000,
+      "employer": 4500000,
+      "cost": 49500000
+    },
+    {
+      "org": "School",
+      "program": "B",
+      "position": "staff",
+      "grade": "G",
+      "source": "Fusion",
+      "revision": 1,
+      "slotsBP": 10000,
+      "occupied": 0,
+      "people": 0,
+      "planGross": 25000000,
+      "planCost": 27500000,
+      "gross": 0,
+      "employer": 0,
+      "cost": 0
+    }
+  ],
+  "staffing": {
+    "month": 202302,
+    "parent": "KZ",
+    "document": "approved",
+    "sections": [
+      {
+        "org": "School",
+        "program": "A",
+        "revision": 1,
+        "source": "ZUP",
+        "plan": [
+          {
+            "position": "staff",
+            "grade": "G",
+            "order": "HR",
+            "slotsBP": 20000,
+            "gross": 60000000,
+            "employer": 6000000
+          }
+        ],
+        "assignments": [
+          {
+            "id": "L",
+            "person": "P",
+            "contract": "C",
+            "org": "School",
+            "position": "staff",
+            "grade": "G",
+            "order": "O",
+            "profile": "state",
+            "serviceFrom": 20230101,
+            "approvedSalary": 30000000,
+            "authority": "scale",
+            "fteBP": 15000,
+            "norm": 480,
+            "days": [
+              {
+                "date": 20230201,
+                "plan": 480,
+                "actual": 480
+              }
+            ]
+          }
+        ],
+        "vacancy": null,
+        "costCodes": [
+          "tax",
+          "fund"
+        ]
+      },
+      {
+        "org": "School",
+        "program": "B",
+        "revision": 1,
+        "source": "Fusion",
+        "plan": [
+          {
+            "position": "staff",
+            "grade": "G",
+            "order": "HR",
+            "slotsBP": 10000,
+            "gross": 25000000,
+            "employer": 2500000
+          }
+        ],
+        "assignments": [],
+        "vacancy": {
+          "org": "School",
+          "program": "B",
+          "revision": 1,
+          "source": "Fusion",
+          "plan": [
+            {
+              "position": "staff",
+              "grade": "G",
+              "order": "HR",
+              "slotsBP": 10000,
+              "gross": 25000000,
+              "employer": 2500000
+            }
+          ],
+          "month": 202302,
+          "document": "vacant-B"
+        },
+        "costCodes": [
+          "tax",
+          "fund"
+        ]
+      }
+    ]
+  }
+}

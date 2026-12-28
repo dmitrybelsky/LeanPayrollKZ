@@ -211,7 +211,8 @@ class Pilot(unittest.TestCase):
         a, b = unit("N", "ZUP"), unit("S", "Fusion")
         data = dict(month=202607, parent="HQ", expected=["N", "S"], units=[a, b])
         result = rule("workforce", **data)
-        self.assertTrue(result["matched"])
+        self.assertTrue(result["grossMatched"])
+        self.assertFalse(result["matched"])  # No cost ledgers
         self.assertEqual(
             (result["people"], result["cost"], result["planCost"], result["variance"]),
             (1, 51600000, 102000000, -50400000),
@@ -219,7 +220,8 @@ class Pilot(unittest.TestCase):
         self.assertEqual(result["programs"]["001"]["gross"], 50000000)
         a["control"][0]["gross"] += 1
         b["control"][0]["gross"] -= 1
-        self.assertEqual(len(rule("workforce", **data)["issues"]), 2)
+        problems = rule("workforce", **data)["issues"]
+        self.assertEqual(sum(i["code"] == "grossMismatch" for i in problems), 2)
         with self.assertRaisesRegex(ValueError, "unitScope"):
             rule("workforce", **dict(data, units=[a]))
 
