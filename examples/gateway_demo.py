@@ -71,6 +71,7 @@ def demo(path):
         "clerk", ["archive", "generate", "publish", "audit", "send/hcm.time"]
     )
     hcm = client("hcm", ["inbox/hcm.time", "answer/hcm.time"])
+    background = client("scheduler", ["send/hcm.time", "status/hcm.time"])
     gateway = Gateway(path, access, clock=lambda: 20260806)
     with make_server("127.0.0.1", 0, gateway, handler_class=Quiet) as server:
         thread = Thread(target=server.serve_forever, kwargs={"poll_interval": 0.05})
@@ -107,18 +108,45 @@ def demo(path):
             staff("send", **batch)
             inbox = hcm("inbox", route="hcm.time", ids=["A", "B"])
             answers = [
-                dict(row["state"], status=status, receipt="H-" + row["state"]["id"])
+                dict(
+                    row["state"],
+                    status=status,
+                    code="temporary" if status == "rejected" else "",
+                    receipt="H-" + row["state"]["id"],
+                )
                 for row, status in zip(
                     inbox["messages"], ["accepted", "rejected"], strict=True
                 )
             ]
             hcm("answer", route="hcm.time", answers=answers)
-            retry = staff("send", **batch)
+            # The scheduler has the same source rows but lost the sender IDs.
+            for row in batch["rows"]:
+                row["id"] = "new-" + row["id"]
+            observed = background("status", **batch)
+            retry = background("send", **batch)
+            repeat = staff("send", **batch)
+            pending = hcm("inbox", route="hcm.time", ids=["A", "B"])
+            hcm(
+                "answer",
+                route="hcm.time",
+                answers=[
+                    dict(
+                        msg["state"],
+                        status="accepted",
+                        receipt="final-" + msg["state"]["id"],
+                    )
+                    for msg in pending["messages"]
+                ],
+            )
+            settled = background("status", **batch)
             return dict(
                 balance=report["totals"]["balance"],
                 edition=report["form405"]["edition"],
                 issued=audit["ready"] and not audit["awaitingReceipt"],
                 resend=retry["send"],
+                observed=[s["status"] for s in observed["rows"]],
+                backgroundRepeat=repeat["send"],
+                settled=[s["status"] for s in settled["rows"]],
             )
         finally:
             server.shutdown()

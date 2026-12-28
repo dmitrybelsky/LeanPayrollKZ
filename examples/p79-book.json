@@ -1,0 +1,176 @@
+{
+  "mode": "rules",
+  "op": "statementBook",
+  "data": {
+    "organization": "KZ",
+    "month": 202502,
+    "date": 20250304,
+    "archive": {
+      "statements": [
+        {
+          "organization": "KZ",
+          "month": 202502,
+          "revision": 1,
+          "sent": 20250220,
+          "id": "S",
+          "lines": [
+            {
+              "person": "P",
+              "contract": "C",
+              "line": "01",
+              "channel": "bank",
+              "project": "Z",
+              "account": "KZ231230000000000001",
+              "amount": 60,
+              "due": 20250305,
+              "obligation": "wage"
+            }
+          ]
+        },
+        {
+          "organization": "KZ",
+          "month": 202502,
+          "revision": 2,
+          "sent": 20250220,
+          "id": "S",
+          "lines": [
+            {
+              "person": "P",
+              "contract": "C",
+              "line": "01",
+              "channel": "bank",
+              "project": "Z",
+              "account": "KZ231230000000000001",
+              "amount": 60,
+              "due": 20250305,
+              "obligation": "wage"
+            }
+          ]
+        },
+        {
+          "organization": "KZ",
+          "month": 202502,
+          "revision": 1,
+          "sent": 20250220,
+          "id": "T",
+          "lines": [
+            {
+              "person": "P",
+              "contract": "C",
+              "line": "02",
+              "channel": "cash",
+              "till": "T",
+              "amount": 40,
+              "due": 20250305,
+              "obligation": "wage"
+            }
+          ]
+        }
+      ],
+      "projects": [
+        {
+          "id": "Z",
+          "end": 20250220,
+          "bank": "123"
+        }
+      ],
+      "banks": [
+        {
+          "id": "123"
+        }
+      ],
+      "obligations": [
+        {
+          "person": "P",
+          "contract": "C",
+          "obligation": "wage",
+          "net": 100,
+          "due": 20250305
+        }
+      ]
+    },
+    "execution": {
+      "receipts": [
+        {
+          "receipt": "B",
+          "operation": "debit-1",
+          "channel": "bank",
+          "kind": "credit",
+          "account": "KZ231230000000000001",
+          "project": "Z",
+          "bank": "123",
+          "date": 20250220,
+          "amount": 60,
+          "allocations": [
+            {
+              "person": "P",
+              "contract": "C",
+              "obligation": "wage",
+              "id": "A",
+              "statement": "S",
+              "revision": 1,
+              "line": "01",
+              "amount": 60
+            }
+          ]
+        },
+        {
+          "receipt": "B",
+          "operation": "debit-1",
+          "channel": "bank",
+          "kind": "credit",
+          "account": "KZ231230000000000001",
+          "project": "Z",
+          "bank": "123",
+          "date": 20250220,
+          "amount": 60,
+          "allocations": [
+            {
+              "person": "P",
+              "contract": "C",
+              "obligation": "wage",
+              "id": "A",
+              "statement": "S",
+              "revision": 2,
+              "line": "01",
+              "amount": 60
+            }
+          ]
+        },
+        {
+          "receipt": "K",
+          "operation": "cash-1",
+          "channel": "cash",
+          "kind": "cash",
+          "signed": true,
+          "till": "T",
+          "date": 20250221,
+          "amount": 40,
+          "allocations": [
+            {
+              "person": "P",
+              "contract": "C",
+              "obligation": "wage",
+              "id": "C",
+              "statement": "T",
+              "revision": 1,
+              "line": "02",
+              "amount": 40
+            }
+          ]
+        }
+      ],
+      "balances": [
+        {
+          "person": "P",
+          "contract": "C",
+          "net": 100,
+          "paid": 100,
+          "remaining": 0,
+          "debt": 0,
+          "deposited": 0
+        }
+      ]
+    }
+  }
+}

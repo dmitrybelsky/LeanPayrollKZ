@@ -159,7 +159,7 @@ def audit(args, data):
         trust = registry(args)
         response = signed(args, trust)
         return record(args.journal, source, args.pin, response, trust)
-    if args.operation == "statement":
+    if args.operation in ("statement", "statement-book"):
         if (
             not args.execution
             or not args.execution_pin
@@ -167,6 +167,14 @@ def audit(args, data):
         ):
             raise ValueError("separateExecutionRequired")
         proof = pinned(args.execution, args.execution_pin)
+        if args.operation == "statement-book":
+            from payment_journal import record_book
+
+            if set(data) - {"organization", "month", "date", "policy"}:
+                raise ValueError("reservedField")
+            return record_book(
+                args.journal, dict(data, archive=source, execution=proof)
+            )
         if set(source) != {"frozen", "projects"} or set(proof) != {
             "bank",
             "cash",
@@ -227,6 +235,16 @@ def audit(args, data):
                     context,
                 )
                 material["derived"] = dict(response=response, trust=context)
+                if stage == "P54":
+                    archive_pin = (
+                        trust.get("registry", {})
+                        .get("policy", {})
+                        .get("channelArchive")
+                    )
+                    if archive_pin:
+                        material["derived"]["prior"] = pinned(
+                            root / "P54.archive", archive_pin
+                        )
                 if stage == "P53" and "reportPin" in request["data"]:
                     material["derived"]["proof"] = report_files(
                         base / "reports", request["data"]["reportPin"]
@@ -243,6 +261,9 @@ def audit(args, data):
                     archive=pinned(root / "P50.archive", data50["archive"]),
                     execution=pinned(root / "P50.execution", data50["execution"]),
                 )
+                pin = trust.get("registry", {}).get("policy", {}).get("paymentHistory")
+                if pin and data50.get("book"):
+                    material["derived"]["prior"] = pinned(root / "P50.history", pin)
             if stage == "P51" and "correction" in request["data"]:
                 pin = trust.get("registry", {}).get("policy", {}).get("shiftArchive")
                 if pin:
@@ -328,6 +349,7 @@ def main():
             "gate",
             "statement",
             "freeze-statement",
+            "statement-book",
         ],
     )
     parser.add_argument("source", type=Path)
@@ -348,7 +370,8 @@ def main():
         result = audit(
             args,
             {}
-            if args.operation not in ("ledger", "statement", "freeze-statement")
+            if args.operation
+            not in ("ledger", "statement", "statement-book", "freeze-statement")
             else json.load(sys.stdin, object_pairs_hook=unique),
         )
         print(json.dumps(result, ensure_ascii=False))

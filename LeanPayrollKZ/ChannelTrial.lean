@@ -30,6 +30,32 @@ private def supplement (route : String) (p : Json) : R Unit := do
 
 -- The signed envelope includes the exact payload, routing table and all attempts.
 -- No network action is authorised by this evidence check.
+private def extraRoutes := ["epm","smartErg","fiori","pcc","jde","workday","datalake"]
+
+private def invalidZero (route : String) (payload : Json) : Bool :=
+  ["bus.accounting","sap.finance","meals"].contains route &&
+    payload.getObjValD "amount" == toJson 0
+
+def channelRequest (j : Json) : R Json := do
+  let route ← payText j "route"
+  let items ← rows j "rows"
+  ensure (!items.isEmpty) "emptyBatch"
+  for item in items do
+    let payload := item.getObjValD "payload"
+    ensure (!invalidZero route payload) "zeroAmount"
+    if extraRoutes.contains route then supplement route payload
+  if extraRoutes.contains route then return obj [("deadlines",.arr #[])]
+  routeCheck j
+
+def channelStatus (j : Json) : R Json := do
+  let state := j.getObjValD "state"
+  if state == Json.null then
+    return obj [("id",toJson (← payText j "id")),("status",toJson "unknown")]
+  ensure (state.getObjValD "version" == j.getObjValD "version" &&
+    state.getObjValD "digest" == j.getObjValD "digest" &&
+    state.getObjValD "id" == j.getObjValD "id") "conflictingDigest"
+  return state
+
 private def trialRow (item spec : Json) (ym : Nat) : R Json := do
   let route ← str item "route"
   ensure ((← nat item "version") > 0 && (← str item "schema") == "kz/1" &&
@@ -44,7 +70,7 @@ private def trialRow (item spec : Json) (ym : Nat) : R Json := do
     (via == "1C:Bus" && ["ZUP","UPP"].contains source && recipient == "Accounting")) &&
     (route != "enbek" || recipient == "ESUTD")) "channelRouting"
   let payload := item.getObjValD "payload"
-  if ["epm","smartErg","fiori","pcc","jde","workday","datalake"].contains route then
+  if extraRoutes.contains route then
     supplement route payload
     return obj [("deadlines",toJson (#[] : Array Json))]
   if route == "bank" then
@@ -72,6 +98,46 @@ private def checkAttempt (item a : Json) (ym signedOn earliest n : Nat) (previou
       ("evidence",a.getObjValD "signature")])
   return (status,atDay,status == "rejected" && code == "temporary")
 
+-- A source document or a dated personnel fact is stable across retries.
+-- Envelope IDs, attempt numbers, amounts and mode of submission are not keys.
+private def businessKey (route : String) (p : Json) : R (List String) := do
+  let names := match route with
+    | "enbek" => ["person","contract","action","date"]
+    | "bus.accounting" => ["document","debit","credit"]
+    | "bank" | "bank.statement" | "docs.request" | "docs.result" => ["document"]
+    | "minhealth" => ["person","certificate"]
+    | "education" | "eks" | "smartErg" => ["person"]
+    | "hcm.unit" | "warehouse" => ["unit"]
+    | "hcm.schedule" | "hcm.attendance" | "hcm.time" | "meals" => ["person","date"]
+    | "hcm.absence" => ["person","date","kind"]
+    | "sap.center" => ["center"]
+    | "sap.order" => ["order"]
+    | "sap.vendor" => ["person","contract","date"]
+    | "sap.finance" => ["person","document","kind"]
+    | "epm" => ["unit","program","position","grade"]
+    | "fiori" => ["person","document","language"]
+    | "pcc" => ["control","group"]
+    | "jde" | "workday" | "datalake" => ["dataset"]
+    | _ => []
+  ensure (!names.isEmpty) "unsupportedRoute"
+  let fields ← names.mapM fun k => do
+    if k == "date" then return toString (← nat p k)
+    payText p k
+  return route :: fields
+
+def channelKeys (j : Json) : R Json := do
+  let mut keys := obj []
+  let mut seen : Std.HashSet (List String) := {}
+  for item in ← rows j "items" do
+    let id ← payText item "id"
+    let route ← if has j "route" then payText j "route" else payText item "route"
+    ensure ((← opt item "schema" "kz/1") == "kz/1") "channelVersion"
+    let key ← businessKey route (item.getObjValD "payload")
+    ensure (!has keys id && !seen.contains key) "duplicateBusinessEvent"
+    seen := seen.insert key
+    keys := keys.setObjVal! id (toJson key)
+  return keys
+
 def channelTrial (j : Json) : R Json := do
   let src := j.getObjValD "dispatch"
   let resp := j.getObjValD "response"
@@ -91,12 +157,20 @@ def channelTrial (j : Json) : R Json := do
   let mut retry := #[]
   let mut unresolved := #[]
   let mut deadlines : Array Json := #[]
+  let mut outcomes := #[]
+  let mut business : Std.HashSet (List String) := {}
   for (key,item) in items do
     let id ← payText item "id"
     let route ← payText item "route"
     let ref ← payText item "reference"
     let some spec := interfaces[[route]]? | throw "channelMissing"
     let check ← trialRow item spec ym
+    let payload := item.getObjValD "payload"
+    let identity ← businessKey route payload
+    ensure (!business.contains identity) "duplicateBusinessEvent"
+    business := business.insert identity
+    let zero := invalidZero route payload
+    let limit := ((← rows check "deadlines").headD Json.null).getObjValD "due"
     ensure ((← nat item "sent") ≤ signedOn) "futureDispatch"
     deadlines := deadlines ++ (← rows check "deadlines").toArray
     ensure (!keys.contains (route,ref)) "duplicateOperation"
@@ -107,6 +181,7 @@ def channelTrial (j : Json) : R Json := do
     let mut atDay := 0
     let mut n := 1
     let mut allowed := false
+    let mut reason := ""
     if let some ack := answers[key]? then
       answers := answers.erase key
       ensure (ack.getObjValD "item" == item) "payloadMismatch"
@@ -125,10 +200,19 @@ def channelTrial (j : Json) : R Json := do
         previous ← payText a "receipt"
         ensure (!receipts.contains previous) "duplicateReceipt"
         receipts := receipts.insert previous
+        reason ← str a "code"
         status := result
         allowed := again
         atDay := day
         n := n+1
+    let observed := if status == "accepted" then atDay else signedOn
+    let late := limit.getNat?.toOption.any (· < observed)
+    if late || zero then
+      allowed := false
+      reason := if zero then "zeroAmount" else "deadlineReview"
+      issues := issues.push (obj [("id",toJson id),("code",toJson reason)])
+    outcomes := outcomes.push (obj [("id",toJson id),("status",toJson status),("late",toJson late),
+      ("code",toJson reason),("attempts",toJson (n-1)),("receipt",toJson previous)])
     if status != "accepted" then
       issues := issues.push (obj [("id",toJson id),("code",toJson status)])
     if status == "unknown" then unresolved := unresolved.push id
@@ -136,7 +220,7 @@ def channelTrial (j : Json) : R Json := do
       retry := retry.push (obj [("id",toJson id),("previous",toJson previous),("attempt",toJson n)])
   ensure (answers.isEmpty && !items.isEmpty && routes.size == interfaces.size) "channelCoverage"
   return (resultOf issues).mergeObj (obj [("controlled",toJson true),("retry",toJson retry),
-    ("unresolved",toJson unresolved),("deadlines",toJson deadlines),
+    ("results",toJson outcomes),("unresolved",toJson unresolved),("deadlines",toJson deadlines),
     ("routes",toJson (interfaces.keys.map (·.headD "")))])
 
 private def checkPrior (old current : Json) : R Bool := do

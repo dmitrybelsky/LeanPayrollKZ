@@ -16,13 +16,14 @@ structure Row where
   attempt : Nat
   status : String
   receipt : String
+  code : String := ""
 
 def parseItem (j : Json) : R Item := do
   return { id := ← str j "id", digest := ← str j "digest", version := ← nat j "version" }
 
 def parseRow (j : Json) : R Row := do
   return { id := ← str j "id", digest := ← str j "digest", version := ← nat j "version",
-           attempt := ← nat j "attempt", status := ← str j "status", receipt := ← str j "receipt" }
+           attempt := ← nat j "attempt", status := ← str j "status", receipt := ← str j "receipt", code := ← opt j "code" "" }
 
 def nonblank (s : String) : Bool := s.trim != "" && s == s.trim
 
@@ -35,7 +36,7 @@ def validItem (i : Item) : Bool :=
 def baseOf (r : Row) : Item := { id := r.id, digest := r.digest, version := r.version }
 
 def validRow (r : Row) : Bool :=
-  validItem (baseOf r) && r.attempt != 0 &&
+  validItem (baseOf r) && (r.status == "rejected" || r.code == "") && r.attempt != 0 &&
     (if r.status == "pending" then r.receipt == ""
      else if r.status == "accepted" || r.status == "rejected" then nonblank r.receipt
      else false)
@@ -44,7 +45,7 @@ def mkPending (i : Item) (attempt : Nat) : Row :=
   { id := i.id, digest := i.digest, version := i.version,
     attempt := attempt, status := "pending", receipt := "" }
 
-def rowJson (r : Row) : Json := obj [
+def rowJson (r : Row) : Json := obj <| (if r.code == "" then [] else [("code",toJson r.code)]) ++ [
   ("id", toJson r.id), ("digest", toJson r.digest), ("version", toJson r.version),
   ("attempt", toJson r.attempt), ("status", toJson r.status), ("receipt", toJson r.receipt)]
 
@@ -55,10 +56,10 @@ def withoutAnswers (i : Item) : Option Row → R (Row × Bool)
   | some p => do
     if i.version == p.version then
       ensure (i.digest == p.digest) "conflictingDigest"
-      if p.status == "pending" || p.status == "accepted" then
+      if p.status == "pending" || p.status == "accepted" || (p.status == "rejected" && p.code != "temporary") then
         return (p, false)
       else if p.status == "rejected" then
-        return ({ p with attempt := p.attempt + 1, status := "pending", receipt := "" }, true)
+        return ({ p with attempt := p.attempt + 1, status := "pending", receipt := "", code := "" }, true)
       else
         throw "invalidPrior"
     else
@@ -70,9 +71,9 @@ def applyAnswer (p a : Row) : R Row := do
   ensure (a.id == p.id && a.version == p.version && a.digest == p.digest) "answerMismatch"
   ensure (a.attempt == p.attempt) "staleAttempt"
   if p.status == "pending" then
-    return { p with status := a.status, receipt := a.receipt }
+    return { p with status := a.status, receipt := a.receipt, code := a.code }
   else
-    ensure (p.status == a.status && p.receipt == a.receipt) "contradictingTerminal"
+    ensure (p.status == a.status && p.receipt == a.receipt && p.code == a.code) "contradictingTerminal"
     return p
 
 end Transport
@@ -98,10 +99,21 @@ def exchangeRows (j : Json) : R Json := do
   let mut receipts : Std.HashSet String := {}
   let mut result := #[]
   let mut send := #[]
-  for b in batch do
+  let mut review := #[]
+  for b in batch, raw in batchJson do
     ensure (!ids.contains b.id) "duplicateBatchId"
     ids := ids.insert b.id
-    let (r,dispatch) ← if answerJson.isEmpty then withoutAnswers b prior[b.id]? else do
+    let (r,dispatch) ← if answerJson.isEmpty then do
+      let next ← withoutAnswers b prior[b.id]?
+      if let some prev := prior[b.id]? then
+        if b.version > prev.version && has raw "previousPayload" then
+          ensure (raw.getObjValD "previousPayload" != raw.getObjValD "payload") "unchangedRevision"
+        if next.2 && ((nat raw "due").toOption.any (· < ((nat j "today").toOption.getD 0))) then
+          review := review.push b.id
+          pure (prev,false)
+        else pure next
+      else pure next
+    else do
       let some p := prior[b.id]? | throw "priorRequired"
       ensure (b.digest == p.digest && b.version == p.version) "batchMismatch"
       match answers[b.id]? with
@@ -116,6 +128,7 @@ def exchangeRows (j : Json) : R Json := do
     answers := answers.erase b.id
   ensure prior.isEmpty "unknownPrior"
   ensure answers.isEmpty "unknownAnswer"
-  return obj [("rows",toJson result),("send",toJson send)]
+  let reply := obj [("rows",toJson result),("send",toJson send)]
+  return if review.isEmpty then reply else reply.setObjVal! "review" (toJson review)
 
 end Payroll.Domain

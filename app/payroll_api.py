@@ -10,6 +10,7 @@ from datetime import datetime, timezone, timedelta
 
 from control_journal import canonical, fingerprint
 from lean_bridge import rule
+from journal_guard import checkpoint
 from report import unique
 from payslips import book, render
 
@@ -197,8 +198,17 @@ class Gateway:
             db.execute("CREATE INDEX IF NOT EXISTS timeline ON events(scope,seq)")
             if q["op"] == "compare":
                 return rule("enbekCompare", q)
-            if q["op"] in ("send", "answer", "inbox"):
-                return exchange(db, actor, q, grant, self.evidence, today)
+            if q["op"] in ("send", "answer", "inbox", "status"):
+                db.execute("""CREATE TABLE IF NOT EXISTS channel_ids(
+                    business TEXT PRIMARY KEY, address TEXT UNIQUE NOT NULL, original TEXT NOT NULL)""")
+                queries = [
+                    "SELECT * FROM channel_ids ORDER BY business",
+                    """SELECT * FROM events WHERE scope LIKE '["exchange",%' ORDER BY seq""",
+                ]
+                with checkpoint(
+                    db, self.path, "receiver", queries, "recipientStatusRequired"
+                ):
+                    return exchange(db, actor, q, grant, self.evidence, today)
             return slips(db, actor, q)
 
 
@@ -223,9 +233,9 @@ def exchange(db, actor, q, grant, evidence, today):
         pending = rule("pendingIndexes", dict(statuses=statuses))
         return dict(messages=[packets[i] for i in pending])
     outgoing = op == "send"
-    if outgoing:
+    if outgoing or op == "status":
         checks = rule(
-            "routeCheck",
+            "channelRequest",
             dict(
                 week=grant.get("week", 5),
                 route=q["route"],
@@ -234,6 +244,50 @@ def exchange(db, actor, q, grant, evidence, today):
                 basis=grant.get("basis", ""),
             ),
         )
+        # The recipient resolves technical aliases under the same write lock
+        # as the delivery. Only Lean defines which payload fields identify it.
+        keys = rule("channelKeys", dict(route=q["route"], items=q["rows"]))
+        resolved = []
+        aliases = {}
+        for row in q["rows"]:
+            business = canonical([*root, keys[row["id"]]])
+            existing = db.execute(
+                "SELECT original FROM channel_ids WHERE business=?", (business,)
+            ).fetchone()
+            if existing:
+                aliases[row["id"]] = existing[0]
+                row = dict(row, id=existing[0])
+                if latest(db, root + [row["id"]]) is None:
+                    raise ValueError("recipientStatusRequired")
+            elif outgoing:
+                if latest(db, root + [row["id"]]) is not None:
+                    raise ValueError("changedOperation")
+                db.execute(
+                    "INSERT INTO channel_ids VALUES(?,?,?)",
+                    (business, canonical(root + [row["id"]]), row["id"]),
+                )
+            if op == "status":
+                observed = latest(db, root + [row["id"]]) if existing else None
+                digest = fingerprint([root, row["id"], row["version"], row["payload"]])
+                resolved.append(
+                    rule(
+                        "channelStatus",
+                        dict(
+                            id=row["id"],
+                            version=row["version"],
+                            digest=digest,
+                            state=observed["state"] if observed else None,
+                        ),
+                    )
+                )
+            else:
+                resolved.append(row)
+        if op == "status":
+            return dict(rows=resolved, send=[])
+        for limit in checks["deadlines"]:
+            limit["id"] = aliases.get(limit["id"], limit["id"])
+        deadlines = {limit["id"]: limit["due"] for limit in checks["deadlines"]}
+        q = dict(q, rows=resolved)
     answers = [] if outgoing else q["answers"]
     inputs = q["rows"] if outgoing else answers
     if not inputs:
@@ -250,14 +304,19 @@ def exchange(db, actor, q, grant, evidence, today):
             version = row["version"]
             body = row["payload"]
             digest = fingerprint([root, key, version, body])
-            batch.append(dict(id=key, version=version, digest=digest))
+            item = dict(id=key, version=version, digest=digest, due=deadlines.get(key))
+            if old:
+                item.update(previousPayload=old["payload"], payload=body)
+            batch.append(item)
             packets[key] = dict(payload=body)
         else:
             if not old:
                 raise ValueError("unknownAnswer")
             batch.append({k: old["state"][k] for k in ("id", "version", "digest")})
             packets[key] = old
-    result = rule("exchangeRows", dict(batch=batch, prior=prior, answers=answers))
+    result = rule(
+        "exchangeRows", dict(batch=batch, prior=prior, answers=answers, today=today)
+    )
     send = set(result["send"])
     for state in result["rows"]:
         key = state["id"]

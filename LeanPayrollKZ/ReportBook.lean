@@ -222,7 +222,7 @@ def gatewayAccess (j : Json) : R Json := do
   let scopes : List String ← field grant "scopes"
   let org ← payText q "organization"
   let route ← opt q "route" ""
-  let permission := if ["send","answer","compare","inbox"].contains op then op ++ "/" ++ route else op
+  let permission := if ["send","answer","compare","inbox","status"].contains op then op ++ "/" ++ route else op
   ensure (scopes.contains permission && org == (← str grant "organization") &&
     validDate today && validDate untilDate && today ≤ untilDate && today ≥ (← opt grant "from" 20230101) &&
     !(← opt grant "revoked" false)) "forbidden"

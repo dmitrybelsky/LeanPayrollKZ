@@ -23,7 +23,13 @@ class Exchange(unittest.TestCase):
         batch = [dict(id=k, digest=k * 64, version=1) for k in "abc"]
 
         def ack(i, status):
-            return dict(**batch[i], attempt=1, status=status, receipt=str(i))
+            return dict(
+                **batch[i],
+                attempt=1,
+                status=status,
+                receipt=str(i),
+                code="temporary" if status == "rejected" else "",
+            )
 
         first = evaluate("exchangeRows", batch=batch, prior=[], answers=[])
         self.assertEqual(first["send"], ["a", "b", "c"])
@@ -284,7 +290,9 @@ class Service(Fixture):
             return client("answer", route="hcm.time", answers=list(values))
 
         accepted = dict(first["rows"][0], status="accepted", receipt="1")
-        rejected = dict(first["rows"][1], status="rejected", receipt="2")
+        rejected = dict(
+            first["rows"][1], status="rejected", receipt="2", code="temporary"
+        )
         with self.assertRaises(PermissionError):
             answer(send, accepted)
         with self.assertRaisesRegex(ValueError, "answerMismatch"):
@@ -295,8 +303,8 @@ class Service(Fixture):
         with self.assertRaisesRegex(ValueError, "staleAttempt"):
             answer(peer, rejected)
         with self.assertRaisesRegex(ValueError, "usedReceipt"):
-            answer(peer, dict(rejected, attempt=2, status="accepted"))
-        answer(peer, dict(rejected, attempt=2, status="accepted", receipt="3"))
+            answer(peer, dict(rejected, attempt=2, status="accepted", code=""))
+        answer(peer, dict(rejected, attempt=2, status="accepted", code="", receipt="3"))
         self.assertEqual(send("send", **q)["send"], [])
         rows[0]["payload"]["minutes"] = 1
         with self.assertRaisesRegex(ValueError, "conflictingDigest"):
@@ -430,7 +438,9 @@ class Integration(Fixture):
         self.api.evidence[key] = base
         msg = pay()["rows"][0]
         peer(
-            "answer", route="bank", answers=[dict(msg, status="rejected", receipt="R")]
+            "answer",
+            route="bank",
+            answers=[dict(msg, status="rejected", receipt="R", code="temporary")],
         )
         with self.assertRaisesRegex(ValueError, "signatureRequired"):
             pay()

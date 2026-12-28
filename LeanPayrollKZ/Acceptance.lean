@@ -1,3 +1,4 @@
+import LeanPayrollKZ.StatementBook
 import LeanPayrollKZ.PayrollEvidence
 import LeanPayrollKZ.ChannelTrial
 import LeanPayrollKZ.ReportRelease
@@ -62,6 +63,11 @@ private def recompute (k : String) (m data derived : Json) : R Json := do
       (← nat scope "asOf") / 100 ≥ ym)
     return derived
   | "P50" =>
+    if data.getObjValD "book" == toJson true then
+      return ← statementBook (obj [("month",toJson ym),("organization",m.getObjValD "organization"),
+        ("date",data.getObjValD "date"),("policy",toJson (← opt data "policy" "")),
+        ("archive",derived.getObjValD "archive"),("execution",derived.getObjValD "execution"),
+        ("prior",toJson (← opt derived "prior" ([] : List Json)))])
     let st := data.getObjValD "statement"
     if has data "archive" then
       ensure (["month","organization","revision"].all fun x => st.getObjValD x == m.getObjValD x)
@@ -97,7 +103,7 @@ private def recompute (k : String) (m data derived : Json) : R Json := do
       ensure (sameScope dispatch m)
       return ← channelEvidence (derived.mergeObj (obj [("manifest",(m.getObjValD "inputs").getObjValD k),
         ("request",m.mergeObj (obj [("stage",toJson k),("data",data),("evidence",toJson "export")])),
-        ("prior",toJson (#[] : Array Json))]))
+        ("prior",toJson (← opt derived "prior" ([] : List Json)))]))
     let purpose := if k == "P53" then "delivery" else "exchange"
     ensure (sameScope dispatch m && ((← str dispatch "route") == "payslip") == (k == "P53") &&
       context.getObjValD "payload" == data.getObjValD "response" &&
@@ -514,9 +520,30 @@ def acceptanceGate (calculate : Json → Json) (j : Json) : R Json := do
           ("asOf",att.getObjValD "signedOn")])).isOk then
         blocked := blocked.push "P78"
         reasons := reasons.setObjVal! "P78" (toJson "benefitsUnconfirmed")
+    if k == "P50" then
+      let material := (sources.getObjValD k).getObjValD "derived"
+      let archive := material.getObjValD "archive"
+      let catalogue := policy.getObjValD "paymentCatalogue"
+      if !repeated.isOk || (stageData sources k).getObjValD "book" != toJson true ||
+          !has material "prior" || !Transport.lowerHex ((str policy "paymentHistory").toOption.getD "") ||
+          ((nat (stageData sources k) "date").toOption.getD 0 > (nat a "signedOn").toOption.getD 0) ||
+          !(paymentEvidence policy m sources).isOk || r.getObjValD "matched" != toJson true ||
+          !["banks","projects"].all (fun name =>
+            has catalogue name && catalogue.getObjValD name == archive.getObjValD name) then
+        blocked := blocked.push "P79"
+        reasons := reasons.setObjVal! "P79" (toJson "paymentBookUnconfirmed")
     if k == "P51" && (!repeated.isOk || !(timePayEvidence policy m sources r).isOk) then
       blocked := blocked.push "P76"
       reasons := reasons.setObjVal! "P76" (toJson "timePayUnconfirmed")
+    if k == "P54" then
+      let material := (sources.getObjValD k).getObjValD "derived"
+      let routes := (stageData sources k).getObjValD "dispatch"
+      if !repeated.isOk || !has material "prior" || !has routes "interfaces" ||
+          !Transport.lowerHex ((str policy "channelArchive").toOption.getD "") ||
+          routes.getObjValD "interfaces" != policy.getObjValD "interfaces" ||
+          r.getObjValD "matched" != toJson true || !has r "results" then
+        blocked := blocked.push "P80"
+        reasons := reasons.setObjVal! "P80" (toJson "channelHistoryUnconfirmed")
     if k == "P54" && (!approvedStage policy m k || !repeated.isOk ||
         !has ((stageData sources k).getObjValD "dispatch") "interfaces" ||
         r.getObjValD "routes" != policy.getObjValD "routes" ||

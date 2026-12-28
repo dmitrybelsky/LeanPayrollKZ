@@ -1,3 +1,4 @@
+import LeanPayrollKZ.StatementBook
 import LeanPayrollKZ.ReportRelease
 import LeanPayrollKZ.StatementLedger
 import LeanPayrollKZ.Acceptance
@@ -137,6 +138,9 @@ def evaluate (calculate : Json → Json) (op : String) (j : Json) : Except Strin
   | "reportBook" => Domain.reportBook j
   | "exchangeRows" => Domain.exchangeRows j
   | "channelEvidence" => Domain.channelEvidence j
+  | "channelStatus" => Domain.channelStatus j
+  | "channelRequest" => Domain.channelRequest j
+  | "channelKeys" => Domain.channelKeys j
   | "channelTrial" => Domain.channelTrial j
   | "slipAudit" => Domain.slipAudit j
   | "gatewayAccess" => Domain.gatewayAccess j
@@ -183,6 +187,7 @@ def evaluate (calculate : Json → Json) (op : String) (j : Json) : Except Strin
   | "filingReceipt" => Domain.filingReceipt j
   | "filingBridge" => Domain.filingBridge j
   | "freezeStatement" => Domain.freezeStatement j
+  | "statementBook" => Domain.statementBook j
   | "statementLedger" => Domain.statementLedger j
   | "statementCheck" => Domain.statementCheck j
   | "shiftJournal" => Domain.shiftJournal j
