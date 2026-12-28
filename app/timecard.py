@@ -242,9 +242,13 @@ def report(data):
     require(issues or rows or data.get("taxpayers"))
     if "workflow" in data:
         validate(data["workflow"], issues)
-    accounts = payroll(data, ym, rows, issues, lean) if "taxpayers" in data else []
+    basis_issues = []
+    bases = averages(data, rows, basis_issues)
+    totals = bases.pop("totals")
+    accounts = payroll(data, ym, totals, issues, lean) if "taxpayers" in data else []
+    issues.extend(basis_issues)
     return dict(
-        **averages(data, rows, issues),
+        **bases,
         payroll=accounts,
         organization=org,
         month=ym,

@@ -37,7 +37,7 @@ def month_end(label):
     return year * 10000 + m * 100 + calendar.monthrange(year, m)[1]
 
 
-def span(request, as_of):
+def window(request, as_of):
     require(
         isinstance(request, dict)
         and set(request)
@@ -48,10 +48,20 @@ def span(request, as_of):
     label = request["quarter"]
     require(re.fullmatch(r"202[3-7]-Q[1-4]", label), "invalidQuarter")
     year, q = int(label[:4]), int(label[-1])
-    months = [f"{year}-{m:02}" for m in range(q * 3 - 2, q * 3 + 1)]
-    last = request.get("liquidation", month_end(months[-1]))
-    require(day(last) in months and last <= as_of, "incompleteQuarter")
-    return year, q, months, last
+    return rule(
+        "filingWindow",
+        dict(
+            year=year,
+            quarter=q,
+            asOf=as_of,
+            **{k: request[k] for k in ("liquidation",) if k in request},
+        ),
+    )
+
+
+def span(request, as_of):
+    scope = window(request, as_of)
+    return tuple(scope[k] for k in ("year", "quarter", "months", "last"))
 
 
 def tax_rows(reg, rows):
@@ -96,11 +106,11 @@ def statement_columns(form, year, values):
 
 
 def build_form(request, as_of, reg, rows, opening, events, versions=()):
-    year, q, months, last = span(request, as_of)
+    scope = window(request, as_of)
+    year, q, months, last, start, annual = (
+        scope[k] for k in ("year", "quarter", "months", "last", "start", "annual")
+    )
     end = day(last)
-    initial = months[0]
-    annual = year >= 2025 and (q == 4 or "liquidation" in request)
-    start = f"{year}-01" if annual else initial
     facts = tax_rows(reg, rows)
     require(
         all(
@@ -115,11 +125,7 @@ def build_form(request, as_of, reg, rows, opening, events, versions=()):
     routes = {key: route(key[0], m, year) for key, (_, m) in facts.items()}
 
     def in_detail(target, p):
-        if target[0] == "200.02":
-            return p >= initial
-        if target[0] == "200.06" and year == 2025:
-            return p >= initial
-        return (annual or year < 2025) and p >= start
+        return target[0] in scope["details"] and p >= scope["details"][target[0]]
 
     parts = allocated(
         rows, [e for e in events if e["date"] <= last], opening, reg, versions

@@ -1,3 +1,11 @@
+import LeanPayrollKZ.SonoFormula
+import LeanPayrollKZ.Comparison
+import LeanPayrollKZ.WorkflowPolicy
+import LeanPayrollKZ.FilingWindow
+import LeanPayrollKZ.FilingScope
+import LeanPayrollKZ.FundDistribution
+import LeanPayrollKZ.CorrectionPolicy
+import LeanPayrollKZ.AgentScope
 import LeanPayrollKZ.Integration
 import LeanPayrollKZ.ExchangeRows
 import LeanPayrollKZ.ReportBook
@@ -124,6 +132,32 @@ def evaluate (op : String) (j : Json) : Except String Json := do
   | "routeCheck" => Domain.routeCheck j
   | "enbekCompare" => Domain.enbekCompare j
   | "signatureCheck" => Domain.signatureCheck j
+  | "contractDecision" => Domain.contractDecision j
+  | "agentBases" => Domain.agentBases j
+  | "payBases" => Domain.payBases j
+  | "fundProjection" => Domain.fundProjection j
+  | "reversePermission" => Domain.reversePermission j
+  | "ipnReconcile" => Domain.ipnReconcile j
+  | "distributeFunds" => Domain.distributeFunds j
+  | "correctGross" => Domain.correctGross j
+  | "gphStatus" => Domain.gphStatus j
+  | "filingWindow" => Domain.filingWindow j
+  | "branchMovements" => Domain.branchMovements j
+  | "singleControl" => Domain.singleControl j
+  | "contractScope" => Domain.contractScope j
+  | "leaveRoute" => Domain.leaveRoute j
+  | "importDecision" => Domain.importDecision j
+  | "waiverCheck" => Domain.waiverCheck j
+  | "ownerVisibility" => Domain.ownerVisibility j
+  | "absenceConflict" => Domain.absenceConflict j
+  | "chainMatch" => Domain.chainMatch j
+  | "zupMatch" => Domain.zupMatch j
+  | "sonoEval" => Domain.sonoEval j
+  | "sonoPeriod" => Domain.sonoPeriod j
+  | "dispatchPolicy" => Domain.dispatchPolicy j
+  | "pendingIndexes" => Domain.pendingIndexes j
+  | "bookAccess" => Domain.bookAccess j
+  | "substituteSN" => Domain.substituteSN j
   | _ => throw "unknownRule"
 
 end Payroll.Rules

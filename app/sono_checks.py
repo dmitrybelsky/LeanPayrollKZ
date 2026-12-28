@@ -5,6 +5,7 @@ from datetime import datetime
 from decimal import Decimal
 
 from cash import require
+from lean_bridge import rule
 
 
 def valid_id(text):
@@ -138,32 +139,34 @@ def periods(doc, errors):
     year, q = int(doc["quarter"][:4]), int(doc["quarter"][-1])
     forms = doc["forms"]
     main = forms["00"][0]["fields"]
-    if q != 4 and main.get("dt_final") != "1":
-        for name, first in (("05", 2025), ("06", 2026)):
-            if year >= first and name in forms:
-                errors.append(dict(rule="annualOnly", form=name))
-    if year == 2023:
-        for name, line in [("00", "013"), ("03", "008")]:
-            for block in forms.get(name, []):
-                if any(
-                    Decimal(x or 0)
-                    for k, x in block["fields"].items()
-                    if k.startswith(f"field_200_{name}_{line}_")
-                ):
-                    errors.append(dict(rule="opvrBefore2024", form=name))
-        for name, key in [("02", "AM"), ("05", "AD"), ("06", "L")]:
-            if any(Decimal(r.get(key) or 0) for b in forms.get(name, []) for r in b["rows"]):
-                errors.append(dict(rule="opvrBefore2024", form=name))
-    warnings = []
-    if year == 2026:
-        warnings.append("legacy2026")
-    if (
-        year == 2023
-        and q == 1
-        and (
-            "06" in forms
-            or any(Decimal(v or 0) for k, v in main.items() if k.startswith("field_200_00_014_"))
-        )
-    ):
-        warnings.append("firstSingleEditionReview")
-    return warnings
+    opvr = []
+    for name, line in [("00", "013"), ("03", "008")]:
+        for block in forms.get(name, []):
+            if any(
+                Decimal(x or 0)
+                for k, x in block["fields"].items()
+                if k.startswith(f"field_200_{name}_{line}_")
+            ):
+                opvr.append(name)
+    for name, key in [("02", "AM"), ("05", "AD"), ("06", "L")]:
+        if any(
+            Decimal(r.get(key) or 0) for b in forms.get(name, []) for r in b["rows"]
+        ):
+            opvr.append(name)
+    result = rule(
+        "sonoPeriod",
+        dict(
+            year=year,
+            quarter=q,
+            forms=list(forms),
+            final=main.get("dt_final") == "1",
+            opvr=opvr,
+            single=any(
+                Decimal(v or 0)
+                for k, v in main.items()
+                if k.startswith("field_200_00_014_")
+            ),
+        ),
+    )
+    errors.extend(result["errors"])
+    return result["warnings"]

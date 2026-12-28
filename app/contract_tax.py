@@ -2,10 +2,9 @@
 
 from collections import defaultdict
 from datetime import datetime
-from decimal import Decimal
-from lean_bridge import contract_tax
-from cash import day, require
-from fno import kzt, month_end, route
+from lean_bridge import rule
+from cash import day
+from fno import month_end, route, window
 from zup import identifier
 
 
@@ -26,7 +25,11 @@ def link_contracts(data, plan, form, ledger, owners, contracts, warnings):
         isinstance(scopes, list) and len(scopes) == len(contracts), "contractCoverage"
     )
     year, q = form["quarter"].split("-Q")
-    months = [f"{year}-{int(q) * 3 - i:02}" for i in (2, 1, 0)]
+    scope = window(
+        dict(quarter=form["quarter"], confirmed=True, liquidation=form["through"]),
+        form["through"],
+    )
+    months = scope["months"]
     slots = ("I", "II", "III")
     monthspec = {
         (e["person"], day(m["month"] * 100 + 1)): m
@@ -36,7 +39,7 @@ def link_contracts(data, plan, form, ledger, owners, contracts, warnings):
     raw = defaultdict(int)
     staff = {}
     accrued = defaultdict(int)
-    start = year + "-01" if year >= "2025" else months[0]
+    start = scope["unitStart"]
     for row in ledger["accounts"]:
         person, period = row["person"], row["period"]
         if row.get("opening") or not start <= period <= day(form["through"]):
@@ -80,20 +83,13 @@ def link_contracts(data, plan, form, ledger, owners, contracts, warnings):
                 "stableSN",
                 "method",
                 "workers",
-            }
-            and spec["stableSN"] is True
-            and spec["method"] == "replace"
-            and (
-                spec["kind"] == "presidential"
-                or (spec["kind"] == "psa" and signed < 20090101)
-            ),
+            },
             "contractEligibility",
         )
         identifier(spec["basis"])
         identifier(spec["authority"])
         ensure(isinstance(spec["workers"], list) and spec["workers"], "contractWorkers")
-        base, special, ordinary = [0] * 3, [0] * 3, [0] * 3
-        people = [set() for _ in slots]
+        workers, owners_for_delta = [], []
         for entry in spec["workers"]:
             person, period = entry["person"], entry["period"]
             k = person, period, entry["department"], entry["contract"]
@@ -103,54 +99,53 @@ def link_contracts(data, plan, form, ledger, owners, contracts, warnings):
             used.add(k)
             unit, part = staff[k][0]
             m = monthspec[person, period]
-            ensure(
-                m["regime"] == "company"
-                and not m.get("services")
-                and not m.get("sector")
-                and m.get("crossBorder", {}).get("citizenship", "KZ") == "KZ"
-                and signed <= min(month_end(period), form["through"]),
-                "contractWorkerEligibility",
-            )
             i = months.index(period)
-            amount, tax = entry["base"], entry["sn"]
             ensure(
                 set(entry)
                 == {"person", "period", "department", "contract", "base", "sn"}
-                and type(amount) is int
-                and 0 < amount <= kzt(part["gross"])
-                and type(tax) is int
-                and tax >= 0,
+                and type(entry["base"]) is int
+                and type(entry["sn"]) is int,
                 "contractWorkerAmounts",
             )
-            exact = contract_tax(Decimal(amount), fields[2][slots[i]])
-            ensure(
-                exact == tax,
-                "contractRateMismatch",
+            workers.append(
+                dict(
+                    person=person,
+                    slot=i,
+                    gross=part["gross"],
+                    sn=part["sn"],
+                    base=entry["base"],
+                    tax=entry["sn"],
+                    rate=fields[2][slots[i]].as_integer_ratio(),
+                    regime=m["regime"],
+                    services=bool(m.get("services")),
+                    sector=bool(m.get("sector")),
+                    citizenship=m.get("crossBorder", {}).get("citizenship", "KZ"),
+                    through=min(month_end(period), form["through"]),
+                )
             )
-            base[i] += amount
-            special[i] += tax
-            ordinary[i] += part["sn"]
-            people[i].add(person)
-            delta = tax * 100 - part["sn"]
+            owners_for_delta.append((unit, period, person))
+        try:
+            outcome = rule(
+                "contractScope",
+                dict(
+                    year=int(year),
+                    kind=spec["kind"],
+                    signed=signed,
+                    stableSN=spec["stableSN"],
+                    method=spec["method"],
+                    workers=workers,
+                    base=[fields[1][k] for k in slots],
+                    special=[fields[3][k] for k in slots],
+                ),
+            )
+        except ValueError as exc:
+            raise ScopeError(str(exc)) from exc
+        for (unit, period, person), delta in zip(
+            owners_for_delta, outcome.pop("deltas"), strict=True
+        ):
             changes[unit, period] += delta
             personal[person] += delta
-        ensure(
-            all(
-                base[i] == fields[1][slot] and special[i] == fields[3][slot]
-                for i, slot in enumerate(slots)
-            ),
-            "contractMonthlyMismatch",
-        )
-        audit.append(
-            dict(
-                index=len(audit) + 1,
-                article=755 if year >= "2026" else 722,
-                workers=list(map(len, people)),
-                ordinarySN=list(map(kzt, ordinary)),
-                contractSN=special,
-                base=base,
-            )
-        )
+        audit.append(dict(index=len(audit) + 1, **outcome))
     form["contractAudit"] = audit
     column = "X" if year >= "2026" else "AA"
     for item in form["persons"]:
@@ -160,26 +155,34 @@ def link_contracts(data, plan, form, ledger, owners, contracts, warnings):
             and item["person"] in personal
         ):
             name = item["person"]
-            ensure(
-                item["columns"][column] == kzt(accrued[name]),
-                "contractOriginalMismatch",
-            )
-            item["columns"][column] = kzt(accrued[name] + personal[name])
+            try:
+                item["columns"][column] = rule(
+                    "substituteSN",
+                    dict(
+                        line=[item["columns"][column]],
+                        changes=[
+                            dict(slot=0, base=accrued[name], delta=personal[name])
+                        ],
+                    ),
+                )[0]
+            except ValueError as exc:
+                raise ScopeError(str(exc)) from exc
             if year >= "2025" and q != "1":
                 warnings.append("contractPriorQuartersReview")
-    return {
-        (unit, months.index(period)): (
-            kzt(raw[unit, period]),
-            kzt(raw[unit, period] + delta),
+    result = defaultdict(list)
+    for (unit, period), delta in changes.items():
+        result[unit].append(
+            dict(slot=months.index(period), base=raw[unit, period], delta=delta)
         )
-        for (unit, period), delta in changes.items()
-    }
+    return result
 
 
 def adjust_sn(lines, unit, changes):
-    for (owner, i), (before, after) in changes.items():
-        if owner == unit:
-            sn = lines["200.00.005"]
-            require(sn[i] == before, "contractOriginalMismatch")
-            sn[i] = after
-            sn[3] = sum(sn[:3])
+    if unit in changes:
+        lines["200.00.005"] = rule(
+            "substituteSN",
+            dict(
+                line=lines["200.00.005"],
+                changes=changes[unit],
+            ),
+        )

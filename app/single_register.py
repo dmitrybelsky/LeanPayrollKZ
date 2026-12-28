@@ -5,6 +5,7 @@ from decimal import Decimal
 from fno import detail_accrual, kzt
 from cash import day
 from zup import identifier
+from lean_bridge import rule
 
 COMPONENTS = ("ipn", "opv", "vosms", "so", "oosms", "opvr")
 
@@ -16,18 +17,6 @@ class RegisterError(ValueError):
 def check(ok, message):
     if not ok:
         raise RegisterError(message)
-
-
-MANDATORY = {
-    "retired": 1,
-    "servicePension": 1,
-    "permanent12": 2,
-    "temporary12": 2,
-    "group3": 2,
-    "veteran": 3,
-    "decoratedMother": 10,
-    "student": 11,
-}
 
 
 def reconcile_single(source, plan, form, ledger, owners, register, warnings):
@@ -97,59 +86,33 @@ def reconcile_single(source, plan, form, ledger, owners, register, warnings):
         unit = owners[key] if "routing" in plan else owners[key[0]]
         check(item["unit"] == unit, "singleUnit")
         check(item["independent"] is (unit == org), "singleSeparatePayer")
-        check(
-            all(
-                type(item[k]) is int and item[k] >= 0
-                for k in ("gross", "transferred", "returned", *COMPONENTS)
-            ),
-            "singleAmount",
-        )
-        codes = item["categories"]
-        check(
-            isinstance(codes, list)
-            and all(type(v) is int and 1 <= v <= 11 for v in codes)
-            and len(codes) == len(set(codes)),
-            "singleCategories",
-        )
-        status = statuses[key]
-        primary = MANDATORY.get(status)
-        check(primary is None or primary in codes, "singleCategoryConflict")
-        check(
-            status != "ordinary" or not set(codes).intersection({1, 2, 3, 10, 11}),
-            "singleCategoryConflict",
-        )
-        if set(codes) - {primary} or status == "ageOnly":
+        try:
+            outcome = rule(
+                "singleControl",
+                dict(
+                    row=i,
+                    ledger=r,
+                    item=item,
+                    year=int(year),
+                    branch=unit != org,
+                    status=statuses[key],
+                ),
+            )
+        except ValueError as exc:
+            raise RegisterError(str(exc)) from exc
+        if outcome["review"]:
             warnings.append("singleCategoryReview")
-        group = categories[key[0], unit]
-        group.update(codes)
-        for field in ("gross", *COMPONENTS):
-            if item[field] != r[field]:
-                errors.append(dict(row=i, field=field, delta=item[field] - r[field]))
-        ep = r["single"]
-        paid = item["transferred"]
-        refund = item["returned"]
-        due = ep["due"]
-        if paid not in (due, due + ep["excess"]):
-            errors.append(dict(row=i, field="transferred", delta=paid - due))
-        pending = paid - refund - due
-        if pending:
-            errors.append(dict(row=i, field="unsettled", delta=pending))
-        line = (
-            "200.03.009"
-            if unit != org
-            else "200.00.015"
-            if year >= "2026"
-            else "200.00.014"
-        )
+        categories[key[0], unit].update(item["categories"])
+        errors.extend(outcome["differences"])
         audit.append(
             dict(
                 period=key[1],
                 unit=bins.index(unit),
-                line=line,
-                **ep,
-                transferred=paid,
-                returned=refund,
-                pending=pending,
+                line=outcome["line"],
+                **r["single"],
+                transferred=item["transferred"],
+                returned=item["returned"],
+                pending=outcome["pending"],
             )
         )
     check(not expected, "singleCoverage")

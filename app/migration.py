@@ -245,21 +245,26 @@ def stage(data, args, sent, report, stream):
             require(digest(saved) == prior[1])
             require(saved["stream"] == stream and saved["version"] == prior[0])
             before = index(saved["rows"], saved["scope"], "stored", report["issues"])
-            if version < prior[0]:
-                report["issues"].append(dict(rule="F139", code="staleVersion"))
-            elif version > prior[0] and scope["asOf"] < saved["scope"]["asOf"]:
-                report["issues"].append(dict(rule="F139", code="staleCutoff"))
-            elif version == prior[0]:
-                if checksum != prior[1]:
-                    report["issues"].append(dict(rule="F139", code="versionConflict"))
-                elif not report["issues"]:
-                    report["replay"] = True
+        context = dict(
+            version=version,
+            asOf=scope["asOf"],
+            checksum=checksum,
+            blocked=bool(report["issues"]),
+        )
+        if prior:
+            context["prior"] = dict(
+                version=prior[0], checksum=prior[1], asOf=saved["scope"]["asOf"]
+            )
+        decision = rule("importDecision", context)
+        if decision["code"]:
+            report["issues"].append(dict(rule="F139", code=decision["code"]))
+        report["replay"] = decision["replay"]
         report["delta"] = dict(
             inserted=len(sent.keys() - before.keys()),
             deleted=len(before.keys() - sent.keys()),
             updated=sum(before[k] != sent[k] for k in sent.keys() & before.keys()),
         )
-        if not report["issues"] and not report["replay"]:
+        if decision["apply"]:
             db.execute(
                 "INSERT INTO stages VALUES(?,?,?,?)",
                 (stream, version, checksum, canonical(payload)),

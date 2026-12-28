@@ -3,6 +3,7 @@
 from copy import deepcopy
 from decimal import Decimal
 from money_json import encode
+from lean_bridge import rule
 import calendar
 import json
 import sqlite3
@@ -172,46 +173,27 @@ def close_month(facts, report, label, closed):
 
 
 def reverse(facts, request, reversals, closed):
-    target = identifier(request["target"])
-    require(target not in {r["target"] for r in reversals}, "alreadyReversed")
-    date = request["date"]
-    require(day(date) > closed and date >= facts["asOf"], "closedDocument")
+    identifier(request["target"])
     identifier(request["reason"])
-    active = [
-        e
-        for e in facts["corrections"] + facts["events"]
-        if not any(r["target"] == e["id"] for r in reversals)
-    ]
-    item = next((e for e in active if e["id"] == target), None)
-    require(item is not None, "unknownReversal")
-    if "kind" not in item:
-        require("mistakenImport" not in request, "journalRequest")
-        require(
-            not any(
-                e["person"] == item["person"]
-                and e["id"] != target
-                and (e["date"], i) > (item["date"], active.index(item))
-                for i, e in enumerate(active)
-                if "kind" not in e
-            ),
-            "reverseLaterFirst",
+    day(request["date"])
+    decision = rule(
+        "reversePermission",
+        dict(
+            request,
+            closed=closed,
+            asOf=facts["asOf"],
+            active=facts["corrections"] + facts["events"],
+            reversed=[r["target"] for r in reversals],
+        ),
+    )
+    entry = {k: request[k] for k in ("id", "date", "reason", "target")}
+    if decision["bank"]:
+        entry.update(
+            original=decision["original"],
+            mistakenImport=identifier(request["mistakenImport"]),
         )
-    else:
-        require(
-            not any(c["payment"] == target for e in active for c in e.get("recover", [])),
-            "leaveRecoveryDependency",
-        )
-        require("mistakenImport" in request, "bankReversalEvidence")
-        identifier(request["mistakenImport"])
-        require(
-            item["kind"] in ("payment", "return")
-            and not any(e.get("reference") == target for e in active),
-            "reverseDependency",
-        )
-    reversals.append({k: request[k] for k in ("id", "date", "reason", "target")})
-    if "kind" in item:
-        reversals[-1].update(original=item, mistakenImport=request["mistakenImport"])
-    facts["asOf"] = date
+    reversals.append(entry)
+    facts["asOf"] = request["date"]
 
 
 def frozen_orders(report, through):

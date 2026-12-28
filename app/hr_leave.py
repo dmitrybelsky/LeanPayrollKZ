@@ -79,7 +79,7 @@ def leave_report(data, spans, people, docs, flag):
         programs.append(item)
     screenings = defaultdict(int)
     longest = defaultdict(int)
-    occupied = set()
+    occupied = defaultdict(set)
     orders = set()
     stats = {}
 
@@ -110,40 +110,27 @@ def leave_report(data, spans, people, docs, flag):
             flag("F007", "outsideEmployment", r)
             continue
 
-        def routes_on(d):
-            fields = assignment(k, d)
-            return [
-                v
-                for v in data.get("routes", [])
-                if (v["department"], v["grade"], v["cost"]) == fields
-                and v.get("start", 20230101) <= d <= v.get("end", 20271231)
-            ]
-
-        routes = routes_on(key(a))
         docs.append(render(data, "request", dict(r, date=r["start"])))
-        if r["status"] == "rejected":
-            if r.get("attendanceRestored") is not True:
-                flag("V047", "restoreAttendance", r)
+        dates = [key(a + i * DAY) for i in range((b - a).days + 1)]
+        route = rule(
+            "leaveRoute",
+            dict(
+                request=r,
+                routes=data.get("routes", []),
+                days=[
+                    dict(date=d, department=dept, grade=g, cost=c)
+                    for d in dates
+                    for dept, g, c in [assignment(k, d)]
+                ],
+            ),
+        )
+        details = {"owner": identifier(route["owner"])} if "owner" in route else {}
+        if "code" in route:
+            flag(route["rule"], route["code"], r, **details)
             continue
-        if len(routes) != 1:
-            flag("F154", "routeReview", r)
-            continue
-        route = routes[0]
-        owner = identifier(route["owner"])
-        if (
-            r["status"] != "approved"
-            or not r.get("actor")
-            or r["actor"] == k[0]
-            or r["actor"] not in (owner, route.get("deputy"))
-            or not r.get("order")
-        ):
-            flag("V047", "approvalRequired", r, owner=owner)
+        if route.get("skip"):
             continue
         paid = r["kind"] in ("annual", "additional")
-        dates = [key(a + i * DAY) for i in range((b - a).days + 1)]
-        if any(routes_on(d) != routes for d in dates[1:]):
-            flag("F154", "routeChanged", r, owner=owner)
-            continue
         original_end = b
         recall = r.get("recall")
         role = job
@@ -189,7 +176,14 @@ def leave_report(data, spans, people, docs, flag):
             if recall["decision"] == "pay":
                 identifier(recall["agreement"])
             b = day(recall["date"]) - DAY
-        if r["order"] in orders or any((k, d) in occupied for d in dates):
+        if rule(
+            "absenceConflict",
+            dict(
+                orderUsed=r["order"] in orders,
+                dates=dates,
+                occupied=sorted(occupied[k]),
+            ),
+        ):
             flag("F008", "overlapReview", r)
             continue
         if paid:
@@ -223,7 +217,7 @@ def leave_report(data, spans, people, docs, flag):
                 )
         orders.add(r["order"])
         for d in dates:
-            occupied.add((k, d))
+            occupied[k].add(d)
             department(k, d)["absenceDays"][r["kind"]] += 1
         docs.append(
             render(data, "absence", dict(r, date=r["start"], id=identifier(r["order"])))
@@ -268,7 +262,7 @@ def leave_report(data, spans, people, docs, flag):
             continue
         require(k in spans and any(v["date"] <= d <= v["through"] for v in spans[k]))
         require(num(row["minutes"]) <= 1440)
-        if (k, d) in occupied and row["minutes"]:
+        if d in occupied[k] and row["minutes"]:
             flag("F086", "workedDuringAbsence", row, date=d)
         department(k, d)["worked"] += row["minutes"]
     schedule = []

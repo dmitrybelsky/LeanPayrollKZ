@@ -3,7 +3,7 @@
 from collections import defaultdict
 from decimal import Decimal
 from cash import day, require
-from fno import kzt
+from fno import kzt, window
 from lean_bridge import rule
 from zup import identifier
 from recognition import ceilings
@@ -64,13 +64,15 @@ def schedule(routing, org, form, ledger, warnings, register):
     identifier(routing["basis"])
     departments = routing["departments"]
     bins = [org, *sorted(set(departments.values()) - {org})]
-    year, q = form["quarter"].split("-Q")
-    months = [f"{year}-{int(q) * 3 - i:02}" for i in (2, 1, 0)]
-    start = year + "-01" if int(year) >= 2025 else months[0]
-    ep_start = start if int(year) >= 2026 else months[0]
+    scope = window(
+        dict(quarter=form["quarter"], confirmed=True, liquidation=form["through"]),
+        form["through"],
+    )
+    months, start, ep_start, ep = (
+        scope[k] for k in ("months", "unitStart", "singleStart", "singleLine")
+    )
     through = day(form["through"])
     codes = {int(k[-3:]) for k in form["lines"] if k.startswith("200.00.")}
-    ep = 15 if int(year) >= 2026 else 14
     single = {}
     ep_keys = set()
     require(codes <= {1, 2, ep, *ACCRUAL}, "routingRegimeReview")
@@ -145,60 +147,44 @@ def schedule(routing, org, form, ledger, warnings, register):
     require(not services, "unusedServiceBranch")
     require(not opening, "unusedOpeningBranch")
 
-    def apply_movements():
-        """The original obligation determines the unit even after a transfer."""
-        posted = {}
-        mapping = routing["payments"].copy()
-        for event, recognition in zip(
-            ledger["journal"], ledger["recognition"], strict=True
-        ):
-            if event["kind"] not in ("payment", "return"):
-                continue
-            sign = 1 if event["kind"] == "payment" else -1
-            key = event["person"], event["period"]
-            candidates = debt[key]
-            if sign < 0:
-                b, original = posted[event["reference"]]
-            elif (key, event.get("incomeType")) in service_bins:
-                b = service_bins[key, event["incomeType"]]
-            elif event["id"] in mapping:
-                b = departments.get(mapping.pop(event["id"]))
-                require(b in candidates, "wrongPaymentBranch")
-            else:
-                require(len(candidates) == 1, "paymentBranchRequired")
-                b = next(iter(candidates))
-            if sign > 0:
-                posted[event["id"]] = b, event["date"]
-            remaining = candidates[b]
-            require("ipn" in event, "missingBranchAmounts")
-            for field in remaining:
-                remaining[field] -= sign * event[field]
-                require(remaining[field] >= 0, "paymentExceedsBranch")
-            tax = recognition["taxPeriod"]
-            if recognition["executed"] in months and event["date"] <= form["through"]:
-                raw[b]["movement"][months.index(recognition["executed"])] += (
-                    sign * event["amount"]
-                )
-            recognized = (
-                original if event.get("treatment") == "original" else event["date"]
-            )
-            if (
-                key not in ep_keys
-                and tax
-                and start <= tax <= through
-                and recognized <= form["through"]
-            ):
-                category = (
-                    "2" if event.get("incomeType", origins[key]) == "contract" else "1"
-                )
-                flags[event["person"], category].add(b != org)
-            if key not in ep_keys and tax in months and recognized <= form["through"]:
-                slot = months.index(tax)
-                raw[b][1][slot] += sign * event["ipn"]
-                raw[b][2][slot] += sign * event["opv"]
-        require(not mapping, "unusedPaymentBranch")
-
-    apply_movements()
+    accounts = [
+        dict(
+            person=k[0],
+            period=k[1],
+            balances=v,
+            origin=origins.get(k),
+            single=k in ep_keys,
+            services={
+                t: service_bins[k, t]
+                for t in ("wage", "contract")
+                if (k, t) in service_bins
+            },
+        )
+        for k, v in debt.items()
+    ]
+    movements = rule(
+        "branchMovements",
+        dict(
+            accounts=accounts,
+            events=ledger["journal"],
+            recognized=ledger["recognition"],
+            months=months,
+            org=org,
+            departments=departments,
+            mapping=routing["payments"],
+            through=form["through"],
+            start=start,
+        ),
+    )
+    for item in movements:
+        b = item["unit"]
+        if item["cashSlot"] is not None:
+            raw[b]["movement"][item["cashSlot"]] += item["amount"]
+        if item["branch"] is not None:
+            flags[item["person"], item["category"]].add(item["branch"])
+        if item["slot"] is not None:
+            for n, k in ((1, "ipn"), (2, "opv")):
+                raw[b][n][item["slot"]] += item[k]
     result = monthly_controls(bins, codes, raw, ep, form, warnings)
     return result, resolve_flags(routing, form, flags, warnings), single
 

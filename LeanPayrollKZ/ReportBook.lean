@@ -263,4 +263,30 @@ def slipStep (j : Json) : R Json := do
   let _ ← payText q "receipt"
   return toJson "received"
 
+
+-- Uniqueness is enforced again by SQLite in the same write transaction.
+def dispatchPolicy (j : Json) : R Json := do
+  let kind ← str j "kind"
+  if kind == "approval" then
+    ensure ((← payText j "approved") == (← payText j "checksum")) "staleApproval"
+  else
+    ensure (kind == "pay" || kind == "advance")
+    if j.getObjValD "previous" != Json.null then
+      ensure (kind == "pay" && j.getObjValD "previous" == j.getObjValD "priorAdvance") "existingSalaryOrAdvance"
+  return toJson true
+
+def pendingIndexes (j : Json) : R Json := do
+  let statuses ← rows j "statuses"
+  return toJson (statuses.zipIdx.filterMap fun (s,index) =>
+    if s == toJson "pending" then some index else none)
+
+def bookAccess (j : Json) : R Json := do
+  let op ← str j "op"
+  let target := j.getObjValD "target"
+  let current := sameBook target (j.getObjValD "archive")
+  if !current && op == "audit" then return toJson "auditMismatch"
+  ensure (current || op == "history") "staleVersion"
+  if has j "snapshot" then ensure (sameBook target (j.getObjValD "snapshot")) "wrongBook"
+  return toJson "load"
+
 end Payroll.Domain

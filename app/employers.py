@@ -4,6 +4,7 @@ from collections import defaultdict
 from copy import deepcopy
 
 from zup import identifier
+from lean_bridge import rule
 
 
 def coordinated(data):
@@ -54,41 +55,11 @@ def coordinated(data):
             raise ValueError("missingCertificate")
         c = certs[key]
         ref = identifier(c["certificate"])
-        if sorted(c["order"]) != sorted(agents):
-            raise ValueError("certificateScope")
-        if sum(bool(m["basic"]) for _, m in agents.values()) > 1:
-            raise ValueError("duplicateBasic")
-        previous = 0
-        for name in c["order"]:
-            ledger, m = agents[name]
-            if (
-                "source" in ledger
-                or m.get("regime") != "company"
-                or m.get("status") != "ordinary"
-                or set(m).intersection(
-                    {
-                        "otherHealthBase",
-                        "healthCertificate",
-                        "crossBorder",
-                        "services",
-                        "segments",
-                        "expenses",
-                        "earnings",
-                        "targetNet",
-                        "familyClaim",
-                        "personal",
-                        "medical",
-                        "mortgage",
-                        "preliminary",
-                        "family",
-                        "voluntary",
-                        "dependants",
-                    }
-                )
-            ):
-                raise ValueError("agentProfileReview")
-            m["healthCertificate"] = {"previous": previous, "document": ref}
-            previous += (
-                m["gross"] if "gross" in m else sum(p["gross"] for p in m["contracts"])
-            )
+        months = {
+            name: dict(m, source=True) if "source" in ledger else m
+            for name, (ledger, m) in agents.items()
+        }
+        bases = rule("agentBases", dict(order=c["order"], agents=months))
+        for name, (_, m) in agents.items():
+            m["healthCertificate"] = {"previous": bases[name], "document": ref}
     return orgs

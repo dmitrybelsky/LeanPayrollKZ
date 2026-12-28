@@ -1,7 +1,6 @@
 """Link contract earnings with one monthly Lean tax ledger per person and agent."""
 
-from collections import defaultdict
-from hr_common import require, num, index, day
+from hr_common import require, num, index
 from zup import identifier
 from lean_bridge import rule
 
@@ -69,14 +68,7 @@ def external(t, ym, lean, flag):
     return result
 
 
-def payroll(data, ym, rows, issues, lean):
-    totals = defaultdict(int)
-    worked = defaultdict(int)
-    norms = defaultdict(int)
-    for row in rows:
-        totals[row["person"]] += row["gross"]
-        worked[row["person"]] += row["minutes"]
-        norms[row["person"]] += row["norm"]
+def payroll(data, ym, totals, issues, lean):
     people = index(data["taxpayers"])
     require(set(totals) <= people.keys())
     results = []
@@ -90,7 +82,7 @@ def payroll(data, ym, rows, issues, lean):
         staff = person in totals
         month = dict(
             month=ym,
-            gross=totals[person],
+            gross=totals.get(person, {}).get("gross", 0),
             regime="company",
             status="ordinary",
             basic=basic,
@@ -113,21 +105,12 @@ def payroll(data, ym, rows, issues, lean):
                 if staff:
                     month["services"] = service
                 else:
-                    facts = service["facts"]
-                    day(facts["signedOn"])
-                    signs = [
-                        facts[k]
-                        for k in ("jobFunction", "personalSubordination", "wage")
-                    ]
-                    require(all(type(v) is bool for v in signs))
-                    if any(signs):
-                        flag(
-                            "F102",
-                            "employmentRequired"
-                            if facts["signedOn"] >= 20260608
-                            else "contractReview",
-                        )
-                    month.update(regime="contract", gross=service["fee"])
+                    decision = rule("contractDecision", dict(month=ym, service=service))
+                    if "error" in decision:
+                        flag("F102", decision["error"])
+                        results.append(dict(person=person, error=decision["error"]))
+                        continue
+                    month.update(decision)
         ledger = dict(
             mode="taxes",
             birthYear=num(t["birthYear"]),
@@ -149,7 +132,8 @@ def payroll(data, ym, rows, issues, lean):
         if "slip" in last:
             # The consolidated taxes entry point receives money only.
             last["slip"].update(
-                worked_minutes=worked[person], scheduled_minutes=norms[person]
+                worked_minutes=totals.get(person, {}).get("minutes", 0),
+                scheduled_minutes=totals.get(person, {}).get("norm", 0),
             )
             last["deductionsChecked"] = deductions(t, ym, last["slip"], flag)
         else:

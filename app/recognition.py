@@ -193,20 +193,9 @@ def income_balances(lots):
 
 
 def reconcile_remittances(report):
-    """Treasury transfers settle a recognition month, while the bank keeps its dates."""
-    recognized = report["recognized"]
-    for month, bucket in report["cash"].items():
-        if bucket["remitted"]:
-            recognized.setdefault(month, dict(ipn=0, opv=0, paidIncome=0))
-    if any(e.get("treatment") == "original" for e in report["journal"]):
-        report["warnings"] = [w for w in report["warnings"] if w != "remittanceReview"]
-    for month, row in recognized.items():
-        remitted = report["cash"][month]["remitted"]
-        row["remitted"] = remitted
-        if row["ipn"] is None:
-            row.update(excess=None, outstanding=None)
-            continue
-        gap = row["ipn"] - remitted
-        row.update(excess=max(-gap, 0), outstanding=max(gap, 0))
-        if gap < 0 and "remittanceReview" not in report["warnings"]:
-            report["warnings"].append("remittanceReview")
+    source = {
+        k: report[k]
+        for k in ("cash", "recognized", "journal", "warnings", "remittedByDate")
+    }
+    source["items"] = report.get("funds", {}).get("items", [])
+    report.update(rule("ipnReconcile", source))

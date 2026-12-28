@@ -35,7 +35,7 @@ from recognition import (
     projection,
     reconcile_remittances,
 )
-from funds import fund_report, sync_ipn
+from funds import fund_report
 from replay import decode, invoke
 from lean_bridge import rule
 from zup import MONEY, identifier
@@ -213,13 +213,9 @@ def revised(reg, corrections, leaves):
                 and event["amount"] != 0,
                 "invalidCorrection",
             )
-            month = next((m for m in emp["ledger"]["months"] if m["month"] == event["month"]), None)
-            require(
-                month is not None and "gross" in month and "segments" not in month,
-                "replaceLedgerRequired",
+            emp["ledger"]["months"] = rule(
+                "correctGross", dict(event, months=emp["ledger"]["months"])
             )
-            require(event["month"] <= event["date"] // 100, "futureCorrection")
-            month["gross"] += event["amount"]
         changed = payroll(dict(organization=reg["organization"], employees=[emp]))
         if leave_delta:
             leave_net_limits(reg["organization"], emp, changed, leave_delta, contracts)
@@ -367,7 +363,6 @@ def settle(data):
         dated = [dict(e, **evidence.get(e["id"], {})) for e in events]
         f = fund_report(data["funds"], reg, rows, dated, data["asOf"], seen, versions)
         r["funds"] = f
-        sync_ipn(r)
         if f["restatements"]:
             r["warnings"].append("fundRevisionReview")
         if any(i["fund"] == "ep" and i["penalty"] for i in f["items"]):

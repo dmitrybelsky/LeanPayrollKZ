@@ -1,8 +1,9 @@
-"""Strict read-only control file. No amounts are rounded or sent to the engine."""
+"""Strict read-only control file. Compare after calculation, in integer units."""
 
 import csv
 import io
 import re
+from lean_bridge import rule
 
 KEYS = ("organization", "department", "person", "contract", "period")
 HEADER = ["Организация", "Подразделение", "Физлицо", "Договор", "Месяц"]
@@ -110,59 +111,30 @@ def reconcile(rows, text, layout=None):
 
 
 def compare_rows(rows, external, fields, layout=None):
-    if not rows:
-        raise ValueError("emptyReconciliation")
-    if layout is not None and (
-        len(external) != layout["expectedRows"]
-        or sum(r["gross"] for r in external.values()) != number(layout["expectedGross"], False)
-    ):
-        raise ValueError("controlTotalMismatch")
-    lean = {tuple(r[k] for k in KEYS): r for r in rows}
-    if len(lean) != len(rows):
-        raise ValueError("duplicateLean")
-    differences = []
-    for key in sorted(lean.keys() | external.keys()):
-        identity = dict(zip(KEYS, key))
-        if key not in lean or key not in external:
-            differences.append(
-                dict(identity, field="missingLean" if key not in lean else "missingZup")
-            )
-            continue
-        for field in LABELS:
-            if field not in fields:
-                continue
-            actual, control = lean[key].get(field), external[key].get(field)
-            if field == "totalSO":
-                actual = total_so(lean[key])
-            if actual is not None and type(actual) is not int:
-                raise ValueError("invalidLeanAmount")
-            if actual != control:
-                differences.append(
-                    dict(
-                        identity,
-                        field=field,
-                        lean=actual,
-                        zup=control,
-                        delta=None if actual is None or control is None else control - actual,
-                    )
-                )
-    mixed = any("services" in r for r in rows)
-    trips = any("tripMinutes" in r for r in rows)
-    unchecked = [f for f in LABELS if f not in fields and (f != "totalSO" or mixed)
-                 and (f not in TRIP or trips)]
+    data = dict(
+        actual=[
+            {
+                k: v
+                for k, v in row.items()
+                if k in KEYS or k in LABELS or k == "services"
+            }
+            for row in rows
+        ],
+        external=[dict(zip(KEYS, k), **r) for k, r in external.items()],
+        labels=list(LABELS),
+        fields=fields,
+        core=CORE,
+        trip=list(TRIP),
+    )
+    if layout is not None:
+        data.update(
+            expectedRows=layout["expectedRows"],
+            expectedGross=number(layout["expectedGross"], False),
+        )
     return dict(
-        differences=differences,
-        checked=fields,
-        unchecked=unchecked,
+        rule("zupMatch", data),
         snapshot=layout["snapshot"] if layout else None,
         release=layout["release"] if layout else None,
-        compared=len(lean.keys() & external.keys()),
-        controlRows=len(external),
-        status="different"
-        if differences
-        else "partial"
-        if set(CORE).intersection(unchecked) or "totalSO" in unchecked
-        else "matched",
     )
 
 

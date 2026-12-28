@@ -315,12 +315,17 @@ def decide(db, args, request, load):
     )
     if action == "exception":
         task = next((t for t in report["tasks"] if t["id"] == request["task"]), None)
-        if not task or task["priority"] != "P2":
-            return error("nonWaivable")
-        if signs:
-            return error("locked")
-        if date.fromisoformat(request["until"]) < today:
-            return error("expired")
+        reason = rule(
+            "waiverCheck",
+            dict(
+                priority=task["priority"] if task else "",
+                locked=bool(signs),
+                until=date.fromisoformat(request["until"]).toordinal(),
+                today=today.toordinal(),
+            ),
+        )
+        if reason:
+            return error(reason)
         decision = dict(
             task=task["id"],
             reason=identifier(request["reason"]),

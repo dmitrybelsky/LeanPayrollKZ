@@ -107,49 +107,22 @@ def earnings(row, ym, lines, period, lean, flag):
 
 
 def averages(data, rows, issues):
-    bases = {}
-    combined = []
+    inputs = []
     for row, source in zip(rows, data["rows"], strict=True):
-        person, contract = row["person"], row["contract"]
-        amount, minutes = row["averageBase"], row["minutes"]
-        override = source.get("manualAverage")
-        order = None
-        if override:
-            if not override.get("order"):
-                issues.append(
-                    dict(
-                        rule="F100",
-                        code="manualBasis",
-                        person=person,
-                        contract=contract,
-                    )
-                )
-            else:
-                order = identifier(override["order"])
-                amount, minutes = num(override["amount"]), num(override["minutes"])
-                require(minutes)
-        bases[person, contract] = dict(
-            person=person,
-            contract=contract,
-            manualOrder=order,
-            **evaluate("averagePool", [dict(amount=amount, minutes=minutes)]),
-        )
-    for group in index(data.get("pools", [])).values():
-        person = identifier(group["person"])
-        keys = {(person, c) for c in group["contracts"]}
-        require(len(keys) == len(group["contracts"]) and len(keys) > 1)
-        if (
-            not group.get("basis")
-            or group["mode"] != "parallel"
-            or not keys <= bases.keys()
-        ):
-            issues.append(dict(rule="F101", code="poolReview", person=person))
-            continue
-        combined.append(
-            dict(
-                id=group["id"],
-                basis=identifier(group["basis"]),
-                **evaluate("averagePool", [bases[k] for k in keys]),
-            )
-        )
-    return dict(averageSources=list(bases.values()), pooled=combined)
+        item = {
+            k: row[k]
+            for k in ("person", "contract", "minutes", "norm", "gross", "averageBase")
+        }
+        if manual := source.get("manualAverage"):
+            if manual.get("order"):
+                identifier(manual["order"])
+            item["manualAverage"] = manual
+        inputs.append(item)
+    pools = list(index(data.get("pools", [])).values())
+    for group in pools:
+        identifier(group["person"])
+        if group.get("basis"):
+            identifier(group["basis"])
+    result = evaluate("payBases", dict(rows=inputs, pools=pools))
+    issues.extend(result.pop("issues"))
+    return result

@@ -23,6 +23,7 @@ from replay import decode
 from report import unique
 from settlement import revised, settle
 from sono_chain import legacy_report
+from lean_bridge import rule
 from zup import CORE, identifier
 from zup200 import MissingGphStatus, reconcile_data
 from zup_adapter import convert, validate
@@ -452,48 +453,38 @@ def audit(path, pin, prior=None, *, show_bins=False, observe=None):
     if not prior and pay["opening"]:
         warnings.append("unverifiedOpening")
     warnings = sorted(set(warnings + result["warnings"]))
-    different = any(
-        v["status"] == "different" for v in (payroll, summary, declaration, carry)
-    )
-    comparable = bool(
-        not different
-        and payroll["compared"]
-        and summary["compared"]
-        and not set(CORE + config.get("requiredMetrics", [])).intersection(
-            payroll["unchecked"]
-        )
-        and "movements" in parts["balances"]
-        and "coverage" in declaration
-        and not any(declaration[k] for k in ("sourceIssues", "unsupported", "missing"))
-    )
-    matched = comparable and not declaration["sectionsWithoutEvidence"]
-    applicable = (
-        comparable
-        and not scope_report["conflicts"]
-        and not scope_report["unconfirmed"]
-        and all(
-            declaration["coverage"][code]["status"] == "matchedCells"
-            for code in scope_report["required"]
-        )
-    )
-    complete = (
-        matched
-        and not warnings
-        and payroll["status"] == "matched"
-        and summary["status"] == "matched"
-        and declaration["status"] == "matchedCells"
+    decision = rule(
+        "chainMatch",
+        dict(
+            payroll=payroll["status"],
+            summary=summary["status"],
+            declaration=declaration["status"],
+            carry=carry["status"],
+            payrollCount=payroll["compared"],
+            summaryCount=summary["compared"],
+            requiredMetrics=CORE + config.get("requiredMetrics", []),
+            unchecked=payroll["unchecked"],
+            movements="movements" in parts["balances"],
+            coverage={k: v["status"] for k, v in declaration["coverage"].items()}
+            if "coverage" in declaration
+            else None,
+            sourceIssues=bool(declaration.get("sourceIssues")),
+            unsupported=bool(declaration.get("unsupported")),
+            missing=bool(declaration.get("missing")),
+            missingSections=bool(declaration.get("sectionsWithoutEvidence")),
+            required=scope_report["required"],
+            conflicts=bool(scope_report["conflicts"]),
+            unconfirmed=bool(scope_report["unconfirmed"]),
+            warnings=warnings,
+        ),
     )
     return (
         dict(
-            status="different" if different else "matched" if complete else "review",
+            **decision,
             evidence=evidence,
             manifestSHA256=digest,
             artifacts=digests,
             quarter=scope["quarter"],
-            computedCellsMatch=matched,
-            applicableSectionsMatch=applicable,
-            endToEnd=complete,
-            filingVerified=False,
             payroll={
                 k: payroll[k]
                 for k in (

@@ -4,11 +4,10 @@ No Python evaluation or dynamic function lookup. A diagnostic keeps the target
 and message ID so that it can be looked up in the corresponding localisation.
 """
 
-import operator
 import re
 from collections import Counter
 from datetime import date, datetime
-from lean_bridge import decimal_round
+from lean_bridge import rule as evaluate
 from decimal import Decimal as D
 from functools import lru_cache
 
@@ -20,18 +19,7 @@ from sono_wire import SCHEMA
 TOKEN = re.compile(
     r"\s*(@?[a-zA-Z_]\w*(?:\.\w+)*\.?|'[^']*'|[0-9]+(?:\.[0-9]+)?|<=|>=|<>|[-+*/=(),<>;])"
 )
-OPS = {
-    "=": operator.eq,
-    "<>": operator.ne,
-    ">": operator.gt,
-    "<": operator.lt,
-    ">=": operator.ge,
-    "<=": operator.le,
-    "+": operator.add,
-    "-": operator.sub,
-    "*": operator.mul,
-    "/": operator.truediv,
-}
+OPS = ("=", "<>", ">", "<", ">=", "<=", "+", "-", "*", "/")
 PREC = {k: 3 if k in "*/" else 2 if k in "+-" else 1 for k in OPS}
 
 
@@ -126,12 +114,17 @@ class Scope:
         blocks = self.forms.get(code, [])
         if index is not None:
             blocks = blocks[index : index + 1]
-        return sum(
-            (numeric(row.get(field)) if field else D(1))
+        terms = [
+            (numeric(row.get(field)) if field else D(1)).as_integer_ratio()
             for b in blocks
             for row in b["rows"]
             if not flag or row.get(flag) in ("1", "true")
-        )
+        ]
+        answer = evaluate(
+            "sonoEval", dict(items=[dict(yes=dict(sum=terms), aggregate=True)])
+        )[0]
+        n, d = answer["ratio"]
+        return D(n) / D(d)
 
     def ref(self, path):
         if path == "formula.get_cur_date":
@@ -157,7 +150,7 @@ class Scope:
 
     def call(self, name, args):
         if name == "@formula.checkIin":
-            return int(valid_id(str(self.value(args[0]))))
+            return int(valid_id(str(self.ref(args[0][1]))))
         if name == "@formula.typenp":
             if self.typenp_u:
                 return "U"
@@ -169,31 +162,59 @@ class Scope:
         field = args[1][1].split(".")[1][13:] if name.endswith("pagesum") else None
         return self.aggregate(code, self.index if code == self.code else None, field, flag)
 
-    def value(self, node):
-        if node is None:
-            return None
+    def bind(self, node):
+        """Resolve names and preserve deferred lookup errors in inactive branches."""
         op = node[0]
-        if op == "literal":
-            return node[1]
-        if op == "ref":
-            return self.ref(node[1])
-        if op == "call":
-            return self.call(node[1], node[2])
-        a = self.value(node[1])
-        if op == "*" and a in (False, 0, "0", ""):
-            return D(0)
-        b = self.value(node[2])
-        if PREC[op] == 1 and (
-            ("literal", "") in node[1:]
-            or any(x[0] == "literal" and isinstance(x[1], str) for x in node[1:])
-        ):
-            return int(OPS[op](str(a), str(b)))
-        value = OPS[op](numeric(a), numeric(b))
-        return int(value) if isinstance(value, bool) else value
+        if op in PREC:
+            strings = PREC[op] == 1 and any(
+                x[0] == "literal" and isinstance(x[1], str) for x in node[1:]
+            )
+            return dict(
+                op=op, a=self.bind(node[1]), b=self.bind(node[2]), strings=strings
+            )
+        try:
+            if op == "call":
+                value = self.call(node[1], node[2])
+            elif op == "ref":
+                value = self.ref(node[1])
+            else:
+                value = node[1]
+        except LookupError as exc:
+            return dict(error=str(exc))
+        except ArithmeticError:
+            return dict(error="numericType")
+        atom = dict(text=str(value), decimal=isinstance(value, D))
+        try:
+            atom["ratio"] = numeric(value).as_integer_ratio()
+        except (ArithmeticError, ValueError):
+            pass  # Dates and text can also be compared verbatim.
+        return atom
 
-    def run(self, ast):
-        condition, yes, no = ast
-        return self.value(yes if condition is None or numeric(self.value(condition)) else no)
+
+def evaluate_batch(batch, inventory, errors):
+    if not batch:
+        return
+    replies = evaluate("sonoEval", dict(items=[b[0] for b in batch]))
+    for (item, typ, location, got), result in zip(batch, replies, strict=True):
+        if result and "error" in result:
+            inventory["unresolved"].append(dict(reason=result["error"], **location))
+            continue
+        inventory["evaluations"] += 1
+        if not result:
+            continue
+        if typ == "CHECK" and result.get("text"):
+            errors.append(dict(rule="SONO", message=result["text"], **location))
+        elif typ == "CALC" and got is not None:
+            try:
+                if "scaled" in result:
+                    equal = numeric(got) == D(result["scaled"]).scaleb(-item["scale"])
+                else:
+                    equal = not result["text"] or got == result["text"]
+                if not equal:
+                    errors.append(dict(rule="SONO_CALC", **location))
+            except ArithmeticError:
+                inventory["unresolved"].append(dict(reason="numericType", **location))
+    batch.clear()
 
 
 def execute(doc, path, errors, typenp_u):
@@ -213,6 +234,7 @@ def execute(doc, path, errors, typenp_u):
         unresolved=[],
     )
     scope = Scope(doc, typenp_u)
+    batch = []
     inventory["typeNpUConfirmed"] = typenp_u
     for i, rule in enumerate(rules, 1):
         target = rule.get("field")
@@ -238,26 +260,16 @@ def execute(doc, path, errors, typenp_u):
             for row in b["rows"] if key in SCHEMA[page]["row"] else [{}]:
                 scope.row = row
                 location = dict(id=i, target=target, block=index + 1, row=row.get("A"))
-                try:
-                    result = scope.run(ast)
-                    inventory["evaluations"] += 1
-                    if typ == "CHECK" and result:
-                        errors.append(dict(rule="SONO", message=str(result), **location))
-                    elif typ == "CALC" and key in b["fields"] and result not in ("", None):
-                        got = b["fields"][key]
-                        if isinstance(result, D):
-                            scale = SCHEMA[page]["fields"][key][2]
-                            equal = numeric(got) == decimal_round(result, scale)
-                        else:
-                            equal = got == str(result)
-                        if not equal:
-                            errors.append(dict(rule="SONO_CALC", **location))
-                except (LookupError, ArithmeticError) as exc:
-                    inventory["unresolved"].append(
-                        dict(
-                            reason=str(exc) if isinstance(exc, LookupError) else "numericType",
-                            **location,
-                        )
-                    )
+                item = {
+                    k: scope.bind(node)
+                    for k, node in zip(("condition", "yes", "no"), ast)
+                    if node is not None
+                }
+                if typ == "CALC" and key in b["fields"]:
+                    item["scale"] = SCHEMA[page]["fields"][key][2]
+                batch.append((item, typ, location, b["fields"].get(key)))
+                if len(batch) == 128:
+                    evaluate_batch(batch, inventory, errors)
+    evaluate_batch(batch, inventory, errors)
     scope.aggregate.cache_clear()
     return inventory

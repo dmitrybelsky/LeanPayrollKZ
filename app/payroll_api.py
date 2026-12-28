@@ -63,16 +63,14 @@ def slips(db, actor, q):
         append(db, key, dict(data=b, reason=q["reason"], approvedBy=actor), actor)
         append(db, root, ref, actor)
         return ref
-    if op == "audit" and target != current:
+    access = dict(op=op, target=target, archive=current)
+    if rule("bookAccess", access) == "auditMismatch":
         return rule("slipAudit", dict(target=target, archive=current))
-    if op != "history" and target != current:
-        raise ValueError("staleVersion")
     snapshot = latest(db, key)
     if not snapshot:
         raise ValueError("missingArchive")
     b = snapshot["data"]
-    if scope(dict(b, checksum=fingerprint(b))) != target:
-        raise ValueError("wrongBook")
+    rule("bookAccess", dict(access, snapshot=scope(dict(b, checksum=fingerprint(b)))))
     people = {r["person"]: r for r in b["slips"]}
     if op in ("audit", "history"):
         issued = []
@@ -220,12 +218,10 @@ def exchange(db, actor, q, grant, evidence, today):
     op = q["op"]
     root = ["exchange", q["organization"], q["route"], q["month"]]
     if op == "inbox":
-        messages = []
-        for key in q["ids"]:
-            packet = latest(db, root + [key])
-            if packet and packet["state"]["status"] == "pending":
-                messages.append(packet)
-        return dict(messages=messages)
+        packets = [latest(db, root + [key]) for key in q["ids"]]
+        statuses = [packet["state"]["status"] if packet else None for packet in packets]
+        pending = rule("pendingIndexes", dict(statuses=statuses))
+        return dict(messages=[packets[i] for i in pending])
     outgoing = op == "send"
     if outgoing:
         checks = rule(

@@ -108,18 +108,23 @@ def audit(plan, actual, conflicts, pending, access):
         distinct=len(facts),
     )
     # One inaccessible assignment makes that person's coverage incomplete.
-    coverage = defaultdict(dict)
+    permissions = defaultdict(list)
     for org, ym, person, contract, dept, group in roster:
         owner = groups[org, group]["owner"]
         account = access.get(owner, {})
         depts = account.get("scope", {}).get(org, [])
-        visible = (
-            account.get("role") == "payroll"
-            and isinstance(depts, list)
-            and ("*" in depts or dept in depts)
+        permissions[org, ym, group].append(
+            dict(
+                role=account.get("role"),
+                scope=depts if isinstance(depts, list) else [],
+                department=dept,
+                person=person,
+            )
         )
-        seen = coverage[org, ym, group]
-        seen[person] = seen.get(person, True) and visible
+    coverage = {
+        key: evaluate("ownerVisibility", dict(assignments=items))
+        for key, items in permissions.items()
+    }
     leave_dates = set()
     shift_ends = {}  # roster keys are visited in organization/month order
     claimants = defaultdict(set)

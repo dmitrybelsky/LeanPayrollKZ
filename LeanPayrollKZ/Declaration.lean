@@ -1,4 +1,4 @@
-import LeanPayrollKZ.RuleInput
+import LeanPayrollKZ.FilingWindow
 
 namespace Payroll.Domain
 open Lean
@@ -165,9 +165,9 @@ def formLedger (j : Json) : R Json := do
   ensure (months.length == 3 && 1 ≤ q && q ≤ 4) "invalidQuarter"
   let initial := months.head!
   let start := if annual then toString year ++ "-01" else initial
+  let detailDates := detailStarts year annual initial
   let includes := fun (form p : String) =>
-    if form == "200.02" || (form == "200.06" && year == 2025) then decide (p ≥ initial)
-    else (annual || year < 2025) && p ≥ start
+    has detailDates form && p ≥ ((str detailDates form).toOption.getD "")
   let sources := (← rows j "obligations").toArray
   let mut opening : Array (Option (Int × Int)) := #[]
   let mut closing : Array (Int × Int) := #[]

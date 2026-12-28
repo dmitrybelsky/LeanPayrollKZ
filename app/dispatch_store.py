@@ -6,6 +6,7 @@ import sqlite3
 
 from control_journal import canonical, fingerprint
 from zup import identifier
+from lean_bridge import rule
 
 
 def store(path, kind, data, result, payload=None, claims=()):
@@ -15,8 +16,10 @@ def store(path, kind, data, result, payload=None, claims=()):
         a = data["approval"]
         identifier(a["actor"])
         identifier(a["document"])
-        if a["checksum"] != result["checksum"]:
-            raise ValueError("staleApproval")
+        rule(
+            "dispatchPolicy",
+            dict(kind="approval", approved=a["checksum"], checksum=result["checksum"]),
+        )
     key = fingerprint([kind, result["checksum"], payload is not None])
     body = canonical(dict(source=data, report=result, export=payload))
     with closing(sqlite3.connect(path)) as db, db:
@@ -39,8 +42,14 @@ def store(path, kind, data, result, payload=None, claims=()):
                     "SELECT packet FROM claims WHERE name=?",
                     (canonical([opposite, *claim[1:]]),),
                 ).fetchone()
-                if prev and (opposite == "pay" or prev[0] != data.get("priorAdvance")):
-                    raise ValueError("existingSalaryOrAdvance")
+                rule(
+                    "dispatchPolicy",
+                    dict(
+                        kind=claim[0],
+                        previous=prev[0] if prev else None,
+                        priorAdvance=data.get("priorAdvance"),
+                    ),
+                )
             if not db.execute(
                 "INSERT OR IGNORE INTO claims VALUES(?,?)", (canonical(claim), key)
             ).rowcount:
