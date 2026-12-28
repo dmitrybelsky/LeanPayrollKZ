@@ -509,6 +509,51 @@ def audit(path, pin, prior=None, *, show_bins=False, observe=None):
     )
 
 
+def checked_chain(args, trust):
+    require(bool(args.previous) == bool(args.previous_pin), "missingPreviousPin")
+    prior = audit(args.previous, args.previous_pin) if args.previous else None
+    report, scope, _ = audit(args.manifest, args.pin, prior, show_bins=args.unit_bins)
+    if args.receipt or args.receipt_pin or args.signature or args.public_key:
+        from assurance import verify_response
+
+        require(args.receipt and args.pin, "receiptPinRequired")
+        raw = args.receipt.read_bytes()
+        if args.receipt_pin:
+            require(sha256(raw).hexdigest() == args.receipt_pin, "changedReceipt")
+        authenticated = bool(args.signature or args.public_key)
+        if authenticated:
+            try:
+                receipt = verify_response(raw, args.public_key, args.signature, trust)
+            except ValueError as exc:
+                raise BundleError("invalidSignature") from exc
+        else:
+            require(args.receipt_pin, "receiptPinRequired")
+            receipt = decode(raw)
+        report["receipt"] = rule(
+            "filingReceipt",
+            dict(
+                manifest=args.pin,
+                scope=scope,
+                receipt=receipt,
+                authenticated=authenticated,
+                trust=trust,
+                evidence=report["evidence"],
+                artifacts={
+                    k: v
+                    for k, v in report["artifacts"].items()
+                    if k == "declaration" or k.startswith("additional")
+                },
+            ),
+        )
+        report["filingVerified"] = report["receipt"]["filingVerified"]
+        if not report["receipt"]["accepted"]:
+            report["warnings"].append("receiptReview")
+            report["endToEnd"] = False
+            if report["status"] == "matched":
+                report["status"] = "review"
+    return report
+
+
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("manifest", type=Path)
@@ -520,50 +565,16 @@ def main():
     p.add_argument("--receipt-pin")
     p.add_argument("--signature", type=Path)
     p.add_argument("--public-key", type=Path)
+    from assurance import registry, trust_options
+
+    trust_options(p)
     args = p.parse_args()
     try:
-        require(bool(args.previous) == bool(args.previous_pin), "missingPreviousPin")
-        prior = audit(args.previous, args.previous_pin) if args.previous else None
-        report, scope, _ = audit(
-            args.manifest, args.pin, prior, show_bins=args.unit_bins
-        )
-        if args.receipt or args.receipt_pin or args.signature or args.public_key:
-            from assurance import verify_response
-
-            require(args.receipt and args.pin, "receiptPinRequired")
-            raw = args.receipt.read_bytes()
-            if args.receipt_pin:
-                require(sha256(raw).hexdigest() == args.receipt_pin, "changedReceipt")
-            authenticated = bool(args.signature or args.public_key)
-            if authenticated:
-                try:
-                    receipt = verify_response(raw, args.public_key, args.signature)
-                except ValueError as exc:
-                    raise BundleError("invalidSignature") from exc
-            else:
-                require(args.receipt_pin, "receiptPinRequired")
-                receipt = decode(raw)
-            report["receipt"] = rule(
-                "filingReceipt",
-                dict(
-                    manifest=args.pin,
-                    scope=scope,
-                    receipt=receipt,
-                    authenticated=authenticated,
-                    evidence=report["evidence"],
-                    artifacts={
-                        k: v
-                        for k, v in report["artifacts"].items()
-                        if k == "declaration" or k.startswith("additional")
-                    },
-                ),
-            )
-            report["filingVerified"] = report["receipt"]["filingVerified"]
-            if not report["receipt"]["accepted"]:
-                report["warnings"].append("receiptReview")
-                report["endToEnd"] = False
-                if report["status"] == "matched":
-                    report["status"] = "review"
+        trust = registry(args)
+        report = checked_chain(args, trust)
+        if "registry" in trust and not report["filingVerified"]:
+            # The authenticated-use path returns only the decision for untrusted input.
+            report = dict(status="review", endToEnd=False, filingVerified=False)
     except (
         BundleError,
         ImportFault,

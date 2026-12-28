@@ -746,7 +746,9 @@ class Acceptance(unittest.TestCase):
                 replay=replay,
             )
 
-        self.assertTrue(run()["matched"])
+        # P58 requires the calculation, not just a collection of flags.
+        self.assertFalse(run()["matched"])
+        self.assertIn("P48", run()["blocked"])
         self.assertFalse(run()["productionApproved"])
         replay["scope"]["revision"] = 2
         self.assertIn("P45", run()["blocked"])

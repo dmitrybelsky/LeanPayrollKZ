@@ -1,3 +1,4 @@
+import LeanPayrollKZ.Authority
 import LeanPayrollKZ.ExchangeRows
 import LeanPayrollKZ.PayPlan
 
@@ -93,7 +94,7 @@ def hrIntegrity (j : Json) : R Json := do
         [("person",a.getObjValD "person"),("contract",a.getObjValD "contract"),("document",exit)])
   return toJson issues
 
-private def scopeMonth (s : Json) : R Nat := do
+def scopeMonth (s : Json) : R Nat := do
   let m ← nat s "month"
   ensure (validDate (m*100+1) && (← nat s "revision") > 0) "invalidPeriod"
   for k in ["organization","snapshot","release"] do
@@ -112,7 +113,7 @@ private def indexLines (items : List Json) (keys : List String) :
 private def resultOf (issues : Array Json) : Json :=
   obj [("matched",toJson issues.isEmpty),("issues",toJson issues)]
 
-private def sameScope (a b : Json) : Bool :=
+def sameScope (a b : Json) : Bool :=
   ["organization","month","release","snapshot","revision"].all fun k =>
     a.getObjValD k == b.getObjValD k
 
@@ -139,6 +140,8 @@ def snapshotCheck (j : Json) : R Json := do
     if fault != "" then issues := issues.push (flagRow "V004" fault (keys.zip (k.map toJson)))
   let docs ← indexLines (← rows src "documents") ["id"]
   for (id,r) in docs do
+    for k in ["organization","snapshot","release","revision"] do
+      ensure (!has r k || r.getObjValD k == src.getObjValD k) "documentScope"
     let m ← nat r "month"
     ensure (validDate (m*100+1)) "invalidDocumentMonth"
     if m == month && !(← field r "posted" (α := Bool)) && !(← field r "deleted" (α := Bool)) then
@@ -200,9 +203,13 @@ def filingReceipt (j : Json) : R Json := do
   let linked := has hashes "declaration" &&
     ["scope","manifest","artifacts"].all (fun k => has j k && j.getObjValD k == receipt.getObjValD k)
   let authenticated ← opt j "authenticated" false
+  let scope := j.getObjValD "scope"
+  let trusted := authenticated && signedGrant (j.getObjValD "trust") receipt scope
+      "filing" "filingService" ((str j "manifest").toOption.getD "") &&
+    ((nat scope "asOf").toOption.getD 0) ≤ ((nat receipt "signedOn").toOption.getD 0)
   let exportScope := (← opt j "evidence" "") == "export"
-  return obj [("id",toJson id),("linked",toJson linked),
-    ("filingVerified",toJson (linked && authenticated && exportScope && status == "accepted")),("status",toJson status),
+  return obj [("id",toJson id),("linked",toJson linked),("revision",receipt.getObjValD "revision"),
+    ("trusted",toJson trusted),("filingVerified",toJson (linked && authenticated && trusted && exportScope && status == "accepted")),("status",toJson status),
     ("accepted",toJson (linked && status == "accepted")),("authenticated",toJson authenticated)]
 
 def statementCheck (j : Json) : R Json := do
@@ -387,7 +394,7 @@ def deliveryCheck (j : Json) : R Json := do
       let auth := mandates.getD [← payText item "authority"] Json.null
       let fields ← field item "fields" (α := List String)
       let required ← opt layout "required" ([] : List String)
-      if required.isEmpty || !(← paymentActive layout sent) ||
+      if required.isEmpty || !(← opt layout "active" true) || !(← paymentActive layout sent) ||
           fields.eraseDups != fields || !required.all fields.contains then
         issues := issues.push (flagRow "F033" "invalidLayout" attrs)
       if !["recipient","channel"].all (fun k => item.getObjValD k == auth.getObjValD k) ||
@@ -405,7 +412,9 @@ def deliveryCheck (j : Json) : R Json := do
     if attempt != (← opt ack "attempt" (1 : Nat)) then
       issues := issues.push (flagRow "V004" "staleAttempt" attrs)
       continue
-    if !["recipient","digest","channel","template"].all (fun k => item.getObjValD k == ack.getObjValD k) then
+    let requiredFields := ["recipient","digest","channel","template"] ++
+      if controlled then ["authority","sent","fields"] else []
+    if !requiredFields.all (fun k => item.getObjValD k == ack.getObjValD k) then
       issues := issues.push (flagRow "V019" "wrongDelivery" attrs)
       continue
     let status ← payText ack "status"
@@ -446,65 +455,5 @@ def signalReview (j : Json) : R Json := do
     pending := pending.push (obj info)
     if ["P0","P1"].contains priority then issues := issues.push (flagRow "PCC07" "openSignal" info)
   return (resultOf issues).setObjVal! "open" (toJson pending)
-
-private def acceptedReport (stage : String) (m r : Json) : R Bool := do
-  if stage == "P49" then
-    let ym ← nat m "month"
-    let q := toString (ym / 100) ++ "-Q" ++ toString ((ym % 100 - 1) / 3 + 1)
-    let receipt := r.getObjValD "receipt"
-    let scope := r.getObjValD "scope"
-    return (← opt r "quarter" "") == q &&
-      ["organization","snapshot","release"].all (fun k => scope.getObjValD k == m.getObjValD k) &&
-      ["linked","accepted","authenticated"].all (fun k => receipt.getObjValD k == toJson true) &&
-      (← opt r "endToEnd" false) && (← opt r "evidence" "") == "export" &&
-      (← opt r "filingVerified" false) && (← opt r "warnings" ([] : List Json)).isEmpty
-  if !(← rows r "issues").isEmpty then return false
-  if ["P53","P54"].contains stage && !(← opt r "controlled" false) then return false
-  if stage == "P47" && !(← opt r "separateRoster" false) then return false
-  let key := match stage with
-    | "P46" => "ready"
-    | "P52" => "reconciled"
-    | "P55" => "costMatched"
-    | _ => "matched"
-  return (← opt r key false)
-
--- Host verifies the signature and file digests and replays the actual pilot archive.
--- This decision only concerns the submitted evidence; never issue a live authorization.
-def acceptanceGate (j : Json) : R Json := do
-  let m := j.getObjValD "manifest"
-  let ym ← scopeMonth m
-  let a := j.getObjValD "approval"
-  let profile ← payText m "profile"
-  ensure (["company","institution"].contains profile && sameScope m a &&
-    (← payText a "manifest") == (← payText j "pin") &&
-    (← payText a "author") != (← payText a "reviewer")) "approvalScope"
-  let replay := j.getObjValD "replay"
-  let restored ← field replay "reproduced" (α := Bool)
-  let mut blocked := #[]
-  let mut missing := #[]
-  let stages := ["P46","P47","P48","P49","P50","P51","P52","P53","P54","P57"] ++
-    if profile == "institution" then ["P55"] else []
-  let scope := replay.getObjValD "scope"
-  let refs ← field replay "references" (α := List String)
-  let proofs := m.getObjValD "proofs"
-  let hashes := refs.eraseDups.filterMap fun ref => (str proofs ref).toOption
-  let complete := !refs.isEmpty && hashes.all Transport.lowerHex &&
-    hashes.eraseDups.length == refs.eraseDups.length
-  if !complete || !sameScope scope m || scope.getObjValD "evidence" != toJson "export" ||
-      !restored || !(← field replay "eligible" (α := Bool)) ||
-      (← nat replay "lastMonth") != ym || (← field replay "organizations" (α := List String)).eraseDups !=
-        [← payText m "organization"] then
-    blocked := blocked.push "P45"
-  let reports := j.getObjValD "reports"
-  for k in stages do
-    if !has reports k then
-      missing := missing.push k
-      continue
-    let entry := reports.getObjValD k
-    ensure (sameScope m entry && (← payText entry "stage") == k) "reportScope"
-    if !(← acceptedReport k m (entry.getObjValD "result")) then blocked := blocked.push k
-  return obj [("matched",toJson (missing.isEmpty && blocked.isEmpty)),("restored",toJson restored),
-    ("notApplicable",toJson (if profile == "company" && has reports "P55" then ["P55"] else [])),
-    ("blocked",toJson blocked),("missing",toJson missing),("productionApproved",toJson false)]
 
 end Payroll.Domain

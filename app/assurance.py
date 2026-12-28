@@ -12,6 +12,8 @@ from subprocess import SubprocessError
 from lean_bridge import rule
 from register import payroll, contract_rows
 from report import unique
+from decimal import InvalidOperation
+from xml.etree.ElementTree import ParseError
 
 
 def pinned(path, pin):
@@ -21,24 +23,69 @@ def pinned(path, pin):
     return json.loads(data, object_pairs_hook=unique)
 
 
-def signed(args):
+def signed(args, context=None):
     if not args.response:
         raise ValueError("missingResponse")
-    return verify_response(args.response.read_bytes(), args.public_key, args.signature)
+    return verify_response(
+        args.response.read_bytes(), args.public_key, args.signature, context
+    )
 
 
-def verify_response(raw, public_key, signature):
+def trust_options(parser):
+    parser.add_argument("--trust", type=Path)
+    parser.add_argument("--trust-pin")
+    parser.add_argument("--as-of", type=int)
+
+
+def registry(args):
+    if args.trust is None and args.trust_pin is None and args.as_of is None:
+        return {}
+    if not (args.trust and args.trust_pin and args.as_of):
+        raise ValueError("missingTrustAnchor")
+    return dict(registry=pinned(args.trust, args.trust_pin), asOf=args.as_of)
+
+
+def verify_response(raw, public_key, signature, context=None):
     from cryptography.exceptions import InvalidSignature
     from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
     if not (public_key and signature):
         raise ValueError("missingSignature")
-    key = Ed25519PublicKey.from_public_bytes(public_key.read_bytes())
+    material = public_key.read_bytes()
+    key = Ed25519PublicKey.from_public_bytes(material)
     try:
         key.verify(signature.read_bytes(), raw)
     except InvalidSignature as exc:
         raise ValueError("invalidSignature") from exc
+    if context is not None:
+        context.update(
+            key=sha256(material).hexdigest(), payload=sha256(raw).hexdigest()
+        )
     return json.loads(raw, object_pairs_hook=unique)
+
+
+def replay_chain(base, data, trust):
+    from chain200 import checked_chain, encode
+
+    root = base / "chain200"
+    receipt = data.get("receipt")
+    prior = data.get("previous")
+    args = argparse.Namespace(
+        manifest=root / "manifest.json",
+        pin=data["manifest"],
+        unit_bins=False,
+        previous=root / "previous" / "manifest.json" if prior else None,
+        previous_pin=prior,
+        receipt_pin=receipt,
+        receipt=root / "receipt.json" if receipt else None,
+        public_key=root / "key" if receipt else None,
+        signature=root / "signature" if receipt else None,
+    )
+    if not args.pin:
+        raise ValueError("missingChainPin")
+    return json.loads(
+        encode(checked_chain(args, trust.copy())), object_pairs_hook=unique
+    )
 
 
 def audit(args, data):
@@ -46,9 +93,11 @@ def audit(args, data):
     if args.operation == "gate":
         from rollout import restore
 
-        approval = signed(args)
+        trust = registry(args)
+        approval = signed(args, trust)
+        acts = {}
         base = args.source.parent
-        for digest in source.get("proofs", {}).values():
+        for ref, digest in source.get("proofs", {}).items():
             if (
                 not isinstance(digest, str)
                 or len(digest) != 64
@@ -61,12 +110,47 @@ def audit(args, data):
             body = proof.read_bytes()
             if not body or sha256(body).hexdigest() != digest:
                 raise ValueError("evidenceMismatch")
+            try:
+                acts[ref] = json.loads(body, object_pairs_hook=unique)
+            except (ValueError, UnicodeError):
+                acts[ref] = None  # legacy opaque files remain diagnostic only
         reports = {}
         stages = {f"P{i}" for i in range(46, 56)} | {"P57"}
         for stage, digest in source["reports"].items():
             if stage not in stages:
                 raise ValueError("unknownStage")
             reports[stage] = pinned(base / (stage + ".json"), digest)
+        sources = {}
+        for stage, digest in source.get("inputs", {}).items():
+            if stage not in reports:
+                raise ValueError("orphanInput")
+            request = pinned(base / "inputs" / (stage + ".json"), digest)
+            material = dict(request=request)
+            if stage in ("P53", "P54"):
+                root = base / "inputs"
+                context = trust.copy()
+                response = verify_response(
+                    (root / (stage + ".response")).read_bytes(),
+                    root / (stage + ".key"),
+                    root / (stage + ".sig"),
+                    context,
+                )
+                material["derived"] = dict(response=response, trust=context)
+            if stage == "P49" and "manifest" in request["data"]:
+                material["derived"] = replay_chain(base, request["data"], trust)
+            if stage == "P52":
+                from postings import checked_postings
+
+                material["derived"] = checked_postings(request["data"])
+            if stage == "P46":
+                from personnel import report
+
+                material["derived"] = report(request["data"])
+            if stage == "P48":
+                material["derived"] = list(
+                    contract_rows(payroll(request["data"]["register"]))
+                )
+            sources[stage] = material
         with TemporaryDirectory() as dest:
             replay = restore(
                 base / "pilot.db",
@@ -80,8 +164,11 @@ def audit(args, data):
                 manifest=source,
                 pin=args.pin,
                 reports=reports,
+                sources=sources,
                 replay=replay,
                 approval=approval,
+                trust=trust,
+                acts=acts,
             ),
         )
     if args.operation == "delivery":
@@ -105,6 +192,7 @@ def main():
     parser.add_argument("--response", type=Path)
     parser.add_argument("--signature", type=Path)
     parser.add_argument("--public-key", type=Path)
+    trust_options(parser)
     args = parser.parse_args()
     try:
         result = audit(
@@ -116,6 +204,9 @@ def main():
         print(json.dumps(result, ensure_ascii=False))
         return int(not result["matched"])
     except (
+        InvalidOperation,
+        ParseError,
+        OverflowError,
         sqlite3.Error,
         ValueError,
         KeyError,
@@ -125,9 +216,27 @@ def main():
         IndexError,
         SubprocessError,
     ) as e:
-        print(
-            json.dumps({"error": str(e) if type(e) is ValueError else "invalidPackage"})
-        )
+        code = str(e) if type(e) is ValueError else "invalidPackage"
+        if args.operation == "gate" and code not in {
+            "approvalScope",
+            "archiveMismatch",
+            "archiveVersion",
+            "badArchive",
+            "evidenceMismatch",
+            "invalidDigest",
+            "invalidSignature",
+            "missingEvidence",
+            "missingResponse",
+            "missingSignature",
+            "missingTrustAnchor",
+            "orphanInput",
+            "pinMismatch",
+            "replayMismatch",
+            "reportScope",
+            "unknownStage",
+        }:
+            code = "invalidPackage"
+        print(json.dumps({"error": code}))
         return 2
 
 

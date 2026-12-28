@@ -79,11 +79,13 @@ def canonical(data):
     )
 
 
-def assess(payload):
+def assess(payload, *, recovered_rows=None):
     data = deepcopy(payload)
     for area in data["areas"]:
         register = area.pop("register")
         records = list(contract_rows(payroll(register)))
+        if recovered_rows is not None:
+            recovered_rows.extend(records)
         for period in area["periods"]:
             require(not {"trial", "target", "targetDoc"} & period.keys(), "derivedOnly")
             label = str(period["month"])
@@ -154,7 +156,8 @@ def restore(path, output, pin, *, include_refs=False):
         [(version, raw, report)] = restored.execute("SELECT * FROM pilot").fetchall()
         require(version == 1, "archiveVersion")
         request = json.loads(raw, object_pairs_hook=unique)
-        replay = assess(request)
+        recovered = []
+        replay = assess(request, recovered_rows=recovered if include_refs else None)
         require(canonical(replay) == report, "replayMismatch")
     refs = []
     if include_refs:
@@ -165,7 +168,15 @@ def restore(path, output, pin, *, include_refs=False):
             refs.extend(p["sourceDoc"] for p in area["periods"])
         refs.extend(c["document"] for c in request["policy"].get("cycleResults", []))
     return dict(
-        **({"references": refs} if include_refs else {}),
+        **(
+            {
+                "references": refs,
+                "remote": request["policy"]["remote"],
+                "ledger": recovered,
+            }
+            if include_refs
+            else {}
+        ),
         reproduced=True,
         scope=request.get("scope", {}),
         lastMonth=request["areas"][0]["periods"][-1]["month"],

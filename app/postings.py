@@ -94,6 +94,14 @@ def postings(data, db=None):
     return out
 
 
+def checked_postings(data, db=None):
+    result = postings(data, db)
+    result["checksum"] = fingerprint(
+        [{k: v for k, v in data.items() if k != "approval"}, result]
+    )
+    return result
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--db")
@@ -106,10 +114,7 @@ def main():
             print(json.dumps(read_packet(args.db, args.read), ensure_ascii=False))
             return 0
         data = json.load(sys.stdin, object_pairs_hook=unique)
-        result = postings(data, args.db)
-        result["checksum"] = fingerprint(
-            [{k: v for k, v in data.items() if k != "approval"}, result]
-        )
+        result = checked_postings(data, args.db)
         if args.export:
             pending = result["pending"]
             if not pending:
