@@ -169,7 +169,8 @@ class Acceptance(unittest.TestCase):
                 basic_deduction=0,
             )
             source = dict(
-                scope, roster=[key], documents=[], payroll=[row], rules=f"kz-{y}-v2"
+                scope, roster=[key], payroll=[row], rules=f"kz-{y}-v2",
+                documents=[dict(id="M", month=scope["month"], posted=True, deleted=False)],
             )
             with TemporaryDirectory() as folder:
                 f = Path(folder) / "source.json"

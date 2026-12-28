@@ -1,0 +1,416 @@
+{
+  "mode": "rules",
+  "op": "inventoryCheck",
+  "data": {
+    "control": {
+      "organization": "KZ",
+      "snapshot": "S1",
+      "release": "3.1",
+      "revision": 1,
+      "month": 202302,
+      "base": "B",
+      "staff": [
+        {
+          "person": "P",
+          "contract": "C",
+          "department": "D",
+          "id": "1",
+          "status": "active"
+        },
+        {
+          "person": "P",
+          "contract": "C2",
+          "department": "D",
+          "id": "2",
+          "status": "zero",
+          "reason": "unpaid leave"
+        },
+        {
+          "person": "P",
+          "contract": "C",
+          "department": "D2",
+          "id": "3",
+          "status": "exit",
+          "reason": "transfer order"
+        }
+      ],
+      "documents": [
+        {
+          "id": "M",
+          "month": 202302,
+          "posted": true,
+          "deleted": false
+        }
+      ],
+      "t13": [
+        {
+          "person": "P",
+          "contract": "C",
+          "department": "D",
+          "shift": "N",
+          "date": 20230210,
+          "start": 60,
+          "stop": 120
+        }
+      ],
+      "registers": [
+        {
+          "person": "P",
+          "contract": "C",
+          "department": "D",
+          "id": "R",
+          "document": "M",
+          "value": 10
+        }
+      ],
+      "movements": [
+        {
+          "person": "P",
+          "contract": "C",
+          "department": "D",
+          "id": "L",
+          "document": "M",
+          "balance": "B",
+          "value": -1
+        }
+      ],
+      "balances": [
+        {
+          "person": "P",
+          "contract": "C",
+          "department": "D",
+          "id": "B",
+          "account": "3350",
+          "value": -12,
+          "closing": -13
+        }
+      ],
+      "payroll": [
+        {
+          "person": "P",
+          "contract": "C",
+          "department": "D",
+          "gross": 10
+        },
+        {
+          "person": "P",
+          "contract": "C2",
+          "department": "D",
+          "gross": 0
+        }
+      ],
+      "previous": {
+        "organization": "KZ",
+        "snapshot": "prior",
+        "release": "3.1",
+        "revision": 1,
+        "month": 202301,
+        "base": "B",
+        "balances": [
+          {
+            "person": "P",
+            "contract": "C",
+            "department": "D",
+            "id": "B",
+            "account": "3350",
+            "value": -12
+          }
+        ]
+      }
+    },
+    "source": {
+      "organization": "KZ",
+      "snapshot": "S1",
+      "release": "3.1",
+      "revision": 1,
+      "month": 202302,
+      "base": "B",
+      "staff": [
+        {
+          "person": "P",
+          "contract": "C",
+          "department": "D",
+          "id": "1",
+          "status": "active"
+        },
+        {
+          "person": "P",
+          "contract": "C2",
+          "department": "D",
+          "id": "2",
+          "status": "zero",
+          "reason": "unpaid leave"
+        },
+        {
+          "person": "P",
+          "contract": "C",
+          "department": "D2",
+          "id": "3",
+          "status": "exit",
+          "reason": "transfer order"
+        }
+      ],
+      "documents": [
+        {
+          "id": "M",
+          "month": 202302,
+          "posted": true,
+          "deleted": false
+        }
+      ],
+      "t13": [
+        {
+          "person": "P",
+          "contract": "C",
+          "department": "D",
+          "shift": "N",
+          "date": 20230210,
+          "start": 60,
+          "stop": 120
+        }
+      ],
+      "registers": [
+        {
+          "person": "P",
+          "contract": "C",
+          "department": "D",
+          "id": "R",
+          "document": "M",
+          "value": 10
+        }
+      ],
+      "movements": [
+        {
+          "person": "P",
+          "contract": "C",
+          "department": "D",
+          "id": "L",
+          "document": "M",
+          "balance": "B",
+          "value": -1
+        }
+      ],
+      "balances": [
+        {
+          "person": "P",
+          "contract": "C",
+          "department": "D",
+          "id": "B",
+          "account": "3350",
+          "value": -12,
+          "closing": -13
+        }
+      ],
+      "payroll": [
+        {
+          "person": "P",
+          "contract": "C",
+          "department": "D",
+          "gross": 10
+        },
+        {
+          "person": "P",
+          "contract": "C2",
+          "department": "D",
+          "gross": 0
+        }
+      ]
+    },
+    "target": {
+      "organization": "KZ",
+      "snapshot": "S1",
+      "release": "3.1",
+      "revision": 1,
+      "month": 202302,
+      "base": "B",
+      "staff": [
+        {
+          "person": "P",
+          "contract": "C",
+          "department": "D",
+          "id": "1",
+          "status": "active"
+        },
+        {
+          "person": "P",
+          "contract": "C2",
+          "department": "D",
+          "id": "2",
+          "status": "zero",
+          "reason": "unpaid leave"
+        },
+        {
+          "person": "P",
+          "contract": "C",
+          "department": "D2",
+          "id": "3",
+          "status": "exit",
+          "reason": "transfer order"
+        }
+      ],
+      "documents": [
+        {
+          "id": "M",
+          "month": 202302,
+          "posted": true,
+          "deleted": false
+        }
+      ],
+      "t13": [
+        {
+          "person": "P",
+          "contract": "C",
+          "department": "D",
+          "shift": "N",
+          "date": 20230210,
+          "start": 60,
+          "stop": 120
+        }
+      ],
+      "registers": [
+        {
+          "person": "P",
+          "contract": "C",
+          "department": "D",
+          "id": "R",
+          "document": "M",
+          "value": 10
+        }
+      ],
+      "movements": [
+        {
+          "person": "P",
+          "contract": "C",
+          "department": "D",
+          "id": "L",
+          "document": "M",
+          "balance": "B",
+          "value": -1
+        }
+      ],
+      "balances": [
+        {
+          "person": "P",
+          "contract": "C",
+          "department": "D",
+          "id": "B",
+          "account": "3350",
+          "value": -12,
+          "closing": -13
+        }
+      ],
+      "payroll": [
+        {
+          "person": "P",
+          "contract": "C",
+          "department": "D",
+          "gross": 10
+        },
+        {
+          "person": "P",
+          "contract": "C2",
+          "department": "D",
+          "gross": 0
+        }
+      ]
+    },
+    "repeat": {
+      "organization": "KZ",
+      "snapshot": "S1",
+      "release": "3.1",
+      "revision": 1,
+      "month": 202302,
+      "base": "B",
+      "staff": [
+        {
+          "person": "P",
+          "contract": "C",
+          "department": "D",
+          "id": "1",
+          "status": "active"
+        },
+        {
+          "person": "P",
+          "contract": "C2",
+          "department": "D",
+          "id": "2",
+          "status": "zero",
+          "reason": "unpaid leave"
+        },
+        {
+          "person": "P",
+          "contract": "C",
+          "department": "D2",
+          "id": "3",
+          "status": "exit",
+          "reason": "transfer order"
+        }
+      ],
+      "documents": [
+        {
+          "id": "M",
+          "month": 202302,
+          "posted": true,
+          "deleted": false
+        }
+      ],
+      "t13": [
+        {
+          "person": "P",
+          "contract": "C",
+          "department": "D",
+          "shift": "N",
+          "date": 20230210,
+          "start": 60,
+          "stop": 120
+        }
+      ],
+      "registers": [
+        {
+          "person": "P",
+          "contract": "C",
+          "department": "D",
+          "id": "R",
+          "document": "M",
+          "value": 10
+        }
+      ],
+      "movements": [
+        {
+          "person": "P",
+          "contract": "C",
+          "department": "D",
+          "id": "L",
+          "document": "M",
+          "balance": "B",
+          "value": -1
+        }
+      ],
+      "balances": [
+        {
+          "person": "P",
+          "contract": "C",
+          "department": "D",
+          "id": "B",
+          "account": "3350",
+          "value": -12,
+          "closing": -13
+        }
+      ],
+      "payroll": [
+        {
+          "person": "P",
+          "contract": "C",
+          "department": "D",
+          "gross": 10
+        },
+        {
+          "person": "P",
+          "contract": "C2",
+          "department": "D",
+          "gross": 0
+        }
+      ]
+    }
+  }
+}

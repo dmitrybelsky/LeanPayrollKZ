@@ -9,12 +9,7 @@ from tempfile import TemporaryDirectory
 
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from test_p45_p57 import ROOT, cli, example, rule
-
-
-def scope(y):
-    return dict(
-        organization="KZ", snapshot="S1", release="3.1", revision=1, month=y * 100 + 2
-    )
+from test_p59_p66 import attach_controls, scope
 
 
 def package(y):
@@ -370,6 +365,7 @@ class SignedGate(unittest.TestCase):
                         person="A",
                         contract="CA",
                         shift="N",
+                        department="D",
                         date=y * 10000 + 210,
                         start=60,
                         stop=120,
@@ -390,11 +386,22 @@ class SignedGate(unittest.TestCase):
                 self.m["controls"] = controls
                 out = self.check(True)
                 self.assertEqual(out["reproduced"], ["P47", "P48", "P51"], out)
-                self.assertFalse(out["blocked"], out)
+                self.assertIn("P59", out["blocked"], out)
                 self.assertTrue(out["replayMatched"])
                 self.assertFalse(out["matched"])
                 self.assertFalse(out["packageComplete"])
                 self.assertFalse(out["productionApproved"])
+                attach_controls(self, y, shift, snap)
+                self.stage("P47", snap, rule("snapshotCheck", **snap))
+                out = self.check(True)
+                self.assertFalse(out["blocked"], out)
+                self.assertIn("P57", out["reproduced"])
+                self.assertFalse(out["productionApproved"])
+                snap["inventory"]["repeat"]["documents"] = []
+                self.stage("P47", snap, rule("snapshotCheck", **snap))
+                self.assertIn("P59", self.check(True)["blocked"])
+                self.policy["reviewPlan"]["checks"] = []
+                self.assertIn("P66", self.check(True)["blocked"])
                 self.policy["roster"].append(
                     dict(person="Z", contract="CZ", department="D")
                 )

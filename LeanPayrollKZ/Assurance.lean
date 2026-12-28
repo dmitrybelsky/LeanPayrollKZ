@@ -139,6 +139,13 @@ def snapshotCheck (j : Json) : R Json := do
       else if !external.contains k then "missingSource" else ""
     if fault != "" then issues := issues.push (flagRow "V004" fault (keys.zip (k.map toJson)))
   let docs ← indexLines (← rows src "documents") ["id"]
+  if docs.isEmpty && !(has j "control" && has control "documents" && nonblank control "emptyReason") then
+    issues := issues.push (flagRow "V004" "unconfirmedJournal" [])
+  if has j "control" && has control "documents" then
+    let expected ← indexLines (← rows control "documents") ["id"]
+    for key in Std.TreeSet.ofList (expected.keys ++ docs.keys) do
+      if expected[key]? != docs[key]? then
+        issues := issues.push (flagRow "V004" "journalMismatch" [("document",toJson (key.headD ""))])
   for (id,r) in docs do
     for k in ["organization","snapshot","release","revision"] do
       ensure (!has r k || r.getObjValD k == src.getObjValD k) "documentScope"
@@ -179,11 +186,14 @@ def ledgerCheck (j : Json) : R Json := do
   let external ← rows source "payroll"
   for line in external do
     ensure (!has line "period" || line.getObjValD "period" == toJson label) "lineScope"
-  let actual := (← rows j "actual").filter fun r => r.getObjValD "period" == toJson label
+  let register ← rows j "actual"
+  for r in register do
+    ensure (r.getObjValD "organization" == source.getObjValD "organization") "registerOrganization"
+    discard (payText r "period")
+  let actual := register.filter fun r => r.getObjValD "period" == toJson label
   let scope ← snapshotCheck (j.setObjVal! "external" (toJson external) |>.setObjVal! "actual" (toJson actual))
   let mut issues := (← rows scope "issues").toArray
   for r in actual do
-    ensure (r.getObjValD "organization" == source.getObjValD "organization") "registerOrganization"
     if !(← rows r "warnings").isEmpty then
       issues := issues.push (flagRow "KZ01" "reviewPayroll" [("person",r.getObjValD "person")])
   let metrics := ["gross","opv","vosms","basic_deduction","taxable","ipn","net",
@@ -423,12 +433,15 @@ def deliveryCheck (j : Json) : R Json := do
       if status == "retry" then retry := retry.push (key.headD "")
   return ((resultOf issues).setObjVal! "retry" (toJson retry)).setObjVal! "controlled" (toJson controlled)
 
+private def decisionDates := (allDates ++ yearDates 2028).toArray
+
 def signalReview (j : Json) : R Json := do
   let today ← nat j "asOf"
-  ensure (validDate today)
+  ensure (civilStamp today)
   let groups ← indexLines (← rows j "groups") ["id"]
   let signals ← indexLines (← rows j "signals") ["id"]
   let decisions ← indexLines (← rows j "decisions") ["id"]
+  for key in decisions.keys do ensure (signals.contains key) "orphanDecision"
   let mut pending := #[]
   let mut issues := #[]
   for (key,s) in signals do
@@ -440,13 +453,14 @@ def signalReview (j : Json) : R Json := do
     let some g := groups[[← payText s "group"]]? | throw "unknownGroup"
     let close ← nat g "close"
     let lead ← nat s "lead"
-    ensure (validDate close && lead ≤ ordinal close) "signalDeadline"
-    let due := allDates.getD (ordinal close-lead) close
+    ensure (civilStamp close && lead ≤ ordinal close) "signalDeadline"
+    let some due := decisionDates[ordinal close-lead]? | throw "signalDeadline"
     if let some d := decisions[key]? then
       let expiry ← opt d "until" 20271231
-      ensure (validDate expiry) "invalidExpiry"
+      ensure (civilStamp expiry) "invalidExpiry"
       let same := ["revision","threshold","actual","priority","owner","group","lead",
-        "document","snapshot","organization","month","rule"].all
+        "document","snapshot","organization","month","rule","release","base","date",
+        "person","contract","department","line","version","expected","finding","paymentDate"].all
         (fun k => s.getObjValD k == d.getObjValD k)
       if same && d.getObjValD "close" == toJson close && today ≤ expiry && (← payText d "author") != owner && nonblank d "reason" &&
         (← str d "action") == "waive" && priority != "P0" then continue

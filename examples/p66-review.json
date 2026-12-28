@@ -1,0 +1,167 @@
+{
+  "mode": "rules",
+  "op": "controlReview",
+  "data": {
+    "organization": "KZ",
+    "snapshot": "S1",
+    "release": "3.1",
+    "revision": 1,
+    "month": 202402,
+    "plan": {
+      "organization": "KZ",
+      "snapshot": "S1",
+      "release": "3.1",
+      "revision": 1,
+      "month": 202402,
+      "checks": [
+        {
+          "id": "I",
+          "person": "P",
+          "contract": "C",
+          "department": "D",
+          "line": "L",
+          "owner": "A",
+          "priority": "P1",
+          "group": "G",
+          "document": "M",
+          "rule": "C026",
+          "version": "v1",
+          "date": 20240227,
+          "start": 20240101,
+          "end": 20241231,
+          "lead": 2,
+          "threshold": 10,
+          "fact": {
+            "money": {
+              "gross": 11
+            }
+          }
+        }
+      ],
+      "groups": [
+        {
+          "id": "G",
+          "close": 20240228
+        }
+      ],
+      "previous": [],
+      "approvals": [
+        {
+          "id": "I",
+          "author": "B",
+          "action": "waive",
+          "reason": "Act 1",
+          "date": 20240227,
+          "until": 20240227,
+          "signal": {
+            "version": "v1",
+            "threshold": 10,
+            "start": 20240101,
+            "snapshot": "S1",
+            "rule": "C026",
+            "revision": 1,
+            "release": "3.1",
+            "priority": "P1",
+            "person": "P",
+            "owner": "A",
+            "organization": "KZ",
+            "month": 202402,
+            "line": "L",
+            "lead": 2,
+            "id": "I",
+            "group": "G",
+            "finding": {
+              "unit": "absolute",
+              "rule": "C026",
+              "limit": 10,
+              "kind": "threshold",
+              "field": "gross",
+              "delta": 1,
+              "base": 0,
+              "actual": 11
+            },
+            "fact": {
+              "money": {
+                "gross": 11
+              }
+            },
+            "end": 20241231,
+            "document": "M",
+            "department": "D",
+            "date": 20240227,
+            "contract": "C",
+            "close": 20240228
+          }
+        }
+      ],
+      "access": [
+        {
+          "subject": "B",
+          "role": "controller",
+          "group": "G",
+          "department": "D",
+          "start": 20240227,
+          "end": 20240227
+        }
+      ]
+    },
+    "runs": [
+      {
+        "id": "I",
+        "revision": 1,
+        "status": "executed",
+        "result": "signal"
+      }
+    ],
+    "asOf": 20240227,
+    "decisions": [
+      {
+        "id": "I",
+        "author": "B",
+        "action": "waive",
+        "reason": "Act 1",
+        "date": 20240227,
+        "until": 20240227,
+        "signal": {
+          "version": "v1",
+          "threshold": 10,
+          "start": 20240101,
+          "snapshot": "S1",
+          "rule": "C026",
+          "revision": 1,
+          "release": "3.1",
+          "priority": "P1",
+          "person": "P",
+          "owner": "A",
+          "organization": "KZ",
+          "month": 202402,
+          "line": "L",
+          "lead": 2,
+          "id": "I",
+          "group": "G",
+          "finding": {
+            "unit": "absolute",
+            "rule": "C026",
+            "limit": 10,
+            "kind": "threshold",
+            "field": "gross",
+            "delta": 1,
+            "base": 0,
+            "actual": 11
+          },
+          "fact": {
+            "money": {
+              "gross": 11
+            }
+          },
+          "end": 20241231,
+          "document": "M",
+          "department": "D",
+          "date": 20240227,
+          "contract": "C",
+          "close": 20240228
+        }
+      }
+    ]
+  }
+}

@@ -1,3 +1,4 @@
+import LeanPayrollKZ.ControlReview
 import LeanPayrollKZ.RunControls
 import LeanPayrollKZ.Institution
 
@@ -88,6 +89,7 @@ private def recompute (k : String) (m data derived : Json) : R Json := do
       data.getObjValD "parent" == m.getObjValD "organization")
     workforce data
   | "P57" =>
+    if has data "plan" then return ← controlReview data
     ensure ((← nat data "asOf") / 100 == ym && !(← rows data "groups").isEmpty)
     let signals ← rows data "signals"
     for choice in ← rows data "decisions" do
@@ -110,6 +112,49 @@ private def reproduce (k : String) (m entry material : Json) : R Unit := do
   let .ok actual := recompute k m (request.getObjValD "data") (material.getObjValD "derived")
     | throw "invalidSource"
   ensure (actual == entry.getObjValD "result") "replayMismatch"
+
+private def stageData (sources : Json) (stage : String) : Json :=
+  ((sources.getObjValD stage).getObjValD "request").getObjValD "data"
+
+private def inventoryEvidence (p sources : Json) : R Unit := do
+  let c := p.getObjValD "inventory"
+  ensure (sameScope c p)
+  let snapshot := stageData sources "P47"
+  let input := snapshot.getObjValD "inventory"
+  ensure (!has input "control" && (← inventoryCheck (input.setObjVal! "control" c)).getObjValD "matched" == toJson true)
+  let ledger := (stageData sources "P48").getObjValD "source"
+  let journal ← inventoryIndex "documents" (← rows c "documents")
+  for src in [snapshot.getObjValD "source",ledger] do
+    ensure ((← inventoryIndex "documents" (← rows src "documents")).toList == journal.toList &&
+      (!has src "base" || src.getObjValD "base" == c.getObjValD "base"))
+  for (bucket,src) in [("payroll",ledger),("t13",stageData sources "P51")] do
+    ensure ((← inventoryIndex bucket (← rows c bucket)).toList ==
+      (← inventoryIndex bucket (← rows src bucket)).toList)
+
+private def reviewEvidence (p sources registry : Json) : R Unit := do
+  let data := stageData sources "P57"
+  let plan := p.getObjValD "reviewPlan"
+  ensure (sameScope data p && data.getObjValD "plan" == plan &&
+    data.getObjValD "asOf" == registry.getObjValD "asOf")
+  let checks ← rows plan "checks"
+  let payroll ← inventoryIndex "payroll" (← rows (p.getObjValD "inventory") "payroll")
+  let required := (← rows p "required").filter (fun x => x.getObjValD "stage" == toJson "P57")
+  ensure (!required.isEmpty)
+  let mut covered : Std.HashSet (String × List String) := {}
+  for x in checks do
+    let key ← assignmentKeys.mapM (payText x)
+    let some row := payroll[key]? | throw "reviewRoster"
+    let code ← payText x "rule"
+    let some r := required.find? (fun r => r.getObjValD "code" == toJson code) | throw "unknownRule"
+    ensure (x.getObjValD "owner" == r.getObjValD "owner")
+    let money := (x.getObjValD "fact").getObjValD "money"
+    for k in ["gross","net"] do
+      ensure (!has money k || money.getObjValD k == row.getObjValD k)
+    if ["C026","C027","C030","C039","C041","C042","V012","V032"].contains code then
+      ensure ((← nat x "threshold") == (← nat r "thresholdKZT") * 100)
+    covered := covered.insert (code,key)
+  for r in required do
+    for key in payroll.keys do ensure (covered.contains (← payText r "code",key))
 
 private def authorisedRun (j m a : Json) (refs : List String) : R Unit := do
   let scope := runScope m
@@ -151,6 +196,13 @@ def acceptanceGate (j : Json) : R Json := do
   if readiness.getObjValD "ready" != toJson true then
     blocked := blocked.push "P58"
     reasons := reasons.setObjVal! "P58" (readiness.getObjValD "issues")
+  let sources := j.getObjValD "sources"
+  if has sources "P47" && !(inventoryEvidence policy sources).isOk then
+    blocked := blocked.push "P59"
+    reasons := reasons.setObjVal! "P59" (toJson "inventoryUnconfirmed")
+  if has sources "P57" && !(reviewEvidence policy sources registry).isOk then
+    blocked := blocked.push "P66"
+    reasons := reasons.setObjVal! "P66" (toJson "reviewUnconfirmed")
   let coverage := (coverageMatches policy (j.getObjValD "sources")).isOk
   if !coverage then
     blocked := blocked.push "V002"
