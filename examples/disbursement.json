@@ -1,0 +1,70 @@
+{
+  "register": {
+    "organization": "ORG",
+    "employees": [
+      {
+        "person": "P",
+        "department": "D",
+        "contract": "CP",
+        "ledger": {
+          "mode": "taxes",
+          "birthYear": 1990,
+          "opening": {
+            "tax": 0,
+            "taxable": 0,
+            "basic": 0,
+            "unused": 0
+          },
+          "months": [
+            {
+              "month": 202605,
+              "gross": 30000000,
+              "regime": "company",
+              "status": "ordinary",
+              "basic": false,
+              "employmentChange": false
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "month": 202605,
+  "date": 20260605,
+  "asOf": 20260604,
+  "day": 7,
+  "week": 5,
+  "organization": "ORG",
+  "run": "MAY26",
+  "version": "v1",
+  "stage": "prepare",
+  "payer": {
+    "organization": "ORG",
+    "account": "KZ661230000000000003",
+    "approved": "KZ661230000000000003",
+    "enabled": true
+  },
+  "limit": 100000000,
+  "people": [
+    {
+      "person": "P",
+      "parts": [
+        {
+          "id": "P1",
+          "channel": "bank",
+          "account": "KZ231230000000000001",
+          "approved": "KZ231230000000000001",
+          "fixed": 5000000
+        },
+        {
+          "id": "P2",
+          "channel": "cash",
+          "rest": true
+        }
+      ],
+      "events": []
+    }
+  ],
+  "owner": "treasury",
+  "policy": "actual"
+}

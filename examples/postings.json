@@ -1,0 +1,163 @@
+{
+  "accounting": {
+    "register": {
+      "organization": "ORG",
+      "employees": [
+        {
+          "person": "P",
+          "department": "D",
+          "contract": "CP",
+          "ledger": {
+            "mode": "taxes",
+            "birthYear": 1990,
+            "opening": {
+              "tax": 0,
+              "taxable": 0,
+              "basic": 0,
+              "unused": 0
+            },
+            "months": [
+              {
+                "month": 202606,
+                "gross": 30000000,
+                "regime": "company",
+                "status": "ordinary",
+                "basic": false,
+                "employmentChange": false
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "month": 202606,
+    "document": "JUN26",
+    "rules": [
+      {
+        "person": "P",
+        "contract": "CP",
+        "department": "D",
+        "targets": [
+          {
+            "project": "East",
+            "cost": "admin",
+            "bp": 6000
+          },
+          {
+            "project": "West",
+            "cost": "sales",
+            "bp": 4000
+          }
+        ]
+      }
+    ]
+  },
+  "disbursements": [
+    {
+      "register": {
+        "organization": "ORG",
+        "employees": [
+          {
+            "person": "P",
+            "department": "D",
+            "contract": "CP",
+            "ledger": {
+              "mode": "taxes",
+              "birthYear": 1990,
+              "opening": {
+                "tax": 0,
+                "taxable": 0,
+                "basic": 0,
+                "unused": 0
+              },
+              "months": [
+                {
+                  "month": 202605,
+                  "gross": 30000000,
+                  "regime": "company",
+                  "status": "ordinary",
+                  "basic": false,
+                  "employmentChange": false
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "month": 202605,
+      "date": 20260605,
+      "asOf": 20260605,
+      "day": 7,
+      "week": 5,
+      "organization": "ORG",
+      "run": "MAY26",
+      "version": "v1",
+      "stage": "reconcile",
+      "payer": {
+        "organization": "ORG",
+        "account": "KZ661230000000000003",
+        "approved": "KZ661230000000000003",
+        "enabled": true
+      },
+      "limit": 100000000,
+      "people": [
+        {
+          "person": "P",
+          "parts": [
+            {
+              "id": "P1",
+              "channel": "bank",
+              "account": "KZ231230000000000001",
+              "approved": "KZ231230000000000001",
+              "fixed": 5000000,
+              "issued": "REG-1",
+              "sent": 20260605
+            },
+            {
+              "id": "P2",
+              "channel": "cash",
+              "rest": true
+            }
+          ],
+          "events": [
+            {
+              "id": "B-1",
+              "part": "P1",
+              "kind": "credit",
+              "receipt": "BANK-1",
+              "order": "REG-1",
+              "date": 20260605,
+              "amount": 5000000,
+              "account": "KZ231230000000000001"
+            },
+            {
+              "id": "C-1",
+              "part": "P2",
+              "kind": "cash",
+              "receipt": "RKO-1-L1",
+              "signed": true,
+              "date": 20260605,
+              "amount": 18760000
+            }
+          ]
+        }
+      ],
+      "owner": "treasury",
+      "policy": "actual"
+    }
+  ],
+  "funding": true,
+  "mappings": [
+    {
+      "center": "main",
+      "program": "01",
+      "source": "own"
+    },
+    {
+      "project": "East",
+      "center": "east",
+      "program": "02",
+      "source": "own"
+    }
+  ]
+}

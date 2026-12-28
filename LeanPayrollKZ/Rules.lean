@@ -1,3 +1,9 @@
+import LeanPayrollKZ.PostingDraft
+import LeanPayrollKZ.PostingCheck
+import LeanPayrollKZ.PayRun
+import LeanPayrollKZ.PayPlan
+import LeanPayrollKZ.Execution
+import LeanPayrollKZ.PayDates
 import LeanPayrollKZ.Registers
 import LeanPayrollKZ.EvidenceRules
 import LeanPayrollKZ.Reconciliation
@@ -96,6 +102,17 @@ def evaluate (op : String) (j : Json) : Except String Json := do
   | "staffing" => Domain.staffing j
   | "leaveNet" => Domain.leaveNet j
   | "leaveSchedule" => Domain.leaveSchedule j
+  | "payDeadline" => Domain.payDeadline j
+  | "wageDelay" => Domain.wageDelay j
+  | "payExecution" => Domain.payExecution j
+  | "payPlan" => Domain.payPlan j
+  | "payRun" => Domain.payRun j
+  | "postingCheck" => Domain.postingCheck j
+  | "costHistory" => Domain.costHistory j
+  | "postingDraft" => Domain.postingDraft j
+  | "costScope" => Domain.costScope j
+  | "fundPostings" => Domain.fundPostings j
+  | "payRetry" => Domain.payRetry j
   | _ => throw "unknownRule"
 
 end Payroll.Rules
