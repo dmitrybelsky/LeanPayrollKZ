@@ -59,11 +59,19 @@ structure FamilyClaim where
 
 private def fundMonth (ym : Nat) := ym / 100 * 12 + ym % 100
 
-private def fundMaximum (ym : Nat) : Nat :=
+def fundMaximum (ym : Nat) : Nat :=
   7 * match ym/100 with
   | 2021 => 4250000
   | 2022 => 6000000
   | _ => (rulesFor ym true).mzp
+
+def benefitMrp (ym : Nat) : Nat :=
+  if ym ≥ 202701 then 432500 else (rulesFor ym true).mrp
+
+def careMinimum (ym child : Nat) : Nat × Nat :=
+  let rate := if child == 1 then 576 else if child == 2 then 681 else if child == 3 then 785 else 890
+  let minimum := 100 * ((benefitMrp ym * rate + 9999)/10000)
+  (minimum, 100 * ((minimum*10+899)/900))
 
 def runFamily (q : FamilyClaim) : Except String Json := do
   if q.mode != "family" || !validDate q.date || q.evidence.trim.isEmpty then
@@ -133,11 +141,9 @@ def runFamily (q : FamilyClaim) : Except String Json := do
     -- Monthly floor follows the allowance in force (Art. 82, rule 62).
     -- The ceiling stays tied to the date of entitlement (Art. 85).
     let assessment := (q.continuation?.map (·.asOf)).getD applied
-    let mrp := if assessment ≥ 20270101 then 432500 else (rulesFor (assessment/100) true).mrp
     let ceiling := fundMaximum ym*4/10
-    let rate := if child == 1 then 576 else if child == 2 then 681 else if child == 3 then 785 else 890
-    minimum := 100 * ((mrp*rate+9999)/10000)
-    let floor := 100 * ((minimum*10+899)/900)
+    let (amount, floor) := careMinimum (assessment/100) child
+    minimum := amount
     if let some award := q.continuation? then
       if award.gross > ceiling then throw "invalidContinuation"
       if award.gross < floor then warnings := "awardDifference" :: warnings

@@ -1,0 +1,26 @@
+{
+  "mode": "familyReview",
+  "birth": 20261231,
+  "child": 1,
+  "grants": [
+    {
+      "id": "birth",
+      "date": 20261231,
+      "amount": 16435000
+    }
+  ],
+  "care": [
+    {
+      "month": 202701,
+      "paidOn": 20270205,
+      "document": "A",
+      "gross": 2600000,
+      "opv": 260000,
+      "revision": {
+        "date": 20270301,
+        "document": "B",
+        "gross": 2768000
+      }
+    }
+  ]
+}

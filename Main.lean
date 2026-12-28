@@ -1,3 +1,5 @@
+import LeanPayrollKZ.BenefitRevisions
+import LeanPayrollKZ.Profiles
 import LeanPayrollKZ.Replay
 import LeanPayrollKZ
 import LeanPayrollKZ.Rules
@@ -148,6 +150,18 @@ def runSingle (json : Json) : Json := Id.run do
 
 def run (input : String) : Json := Id.run do
   let .ok json := Json.parse input | return failure "invalidInput"
+  if json.getObjValD "mode" == toJson "taxProfiles" then
+    match Domain.taxProfiles runSingle json with
+    | .ok result => return result
+    | .error e => return failure e
+  if json.getObjValD "mode" == toJson "benefitRevisions" then
+    match Domain.benefitRevisions runSingle json with
+    | .ok result => return result
+    | .error e => return failure e
+  if json.getObjValD "mode" == toJson "familyReview" then
+    match Domain.familyReview json with
+    | .ok result => return result
+    | .error e => return failure e
   if json.getObjValD "mode" == toJson "replay" then
     match Domain.replayLedger runSingle json with
     | .ok result => return result

@@ -108,6 +108,7 @@ def assessLeaveRecovery (ledger : TaxLedger) (paid : List Nat) (raw : Json) : Ex
     let next := if updated.balance == 0 then none else
       some {updated with prior? := some (updated.closing r.employer last.month)}
     debts := debts.push (Json.mkObj [("claim",toJson c),("principal",toJson c.balance),
+      ("additionalDue",toJson (c.revisedNet - c.paidNet)),
       ("taken",toJson taken),("outstanding",toJson updated.balance),("nextClaim",toJson next)])
   return result.setObjVal! "leaveDebts" (toJson debts)
 

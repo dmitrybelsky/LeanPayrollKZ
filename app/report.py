@@ -814,6 +814,10 @@ def main():
     slip = json.loads(result.stdout)
     if "error" in slip:
         sys.exit(json.dumps(slip, ensure_ascii=False))
+    if data.get("mode") in ("taxProfiles", "benefitRevisions", "familyReview"):
+        from review_report import review_page
+        print(review_page(slip, data["mode"], amount))
+        return
     if data.get("mode") == "deductions":
         from deduction_evidence import deduction_page
         print(deduction_page(slip, data))

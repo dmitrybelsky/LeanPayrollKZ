@@ -357,7 +357,7 @@ private def priceJobs (worker : LeaveJob) (b : EventResult) (sideDays start days
     for step in steps do
       let some parent := parts.find? (·.event.id == step.parent) | throw "invalidLeaveChain"
       let refsHere := [step.order] ++ [step.recall?.map (·.order),step.transfer?.map (·.order)].filterMap id
-      if job.chain?.isSome && !distinctKeys ((refs ++ refsHere).map String.trim) then
+      if !distinctKeys ((refs ++ refsHere).map String.trim) then
         throw "duplicateChainOrder"
       if !step.benefits.used.isEmpty && step.benefits.used != terms.used then throw "chainSickHistory"
       let n := {step.benefits with used := terms.used}

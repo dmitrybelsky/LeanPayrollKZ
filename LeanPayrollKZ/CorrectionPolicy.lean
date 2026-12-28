@@ -87,12 +87,22 @@ def ipnReconcile (j : Json) : R Json := do
   let mut dates ← j.getObjVal? "remittedByDate"
   let mut recognizedRows ← j.getObjVal? "recognized"
   let mut warnings : List String ← field j "warnings"
+  let mut posted := Std.HashMap.emptyWithCapacity (α := String × Bool) (β := Json × Json × String × Json)
   for item in ← rows j "items" do
     if (← str item "fund") != "ipn" then continue
     let k := monthKey (← nat item "month")
     for e in ← rows item "events" do
       let kind ← str e "kind"
-      if (← str e "id").startsWith "remit/" || kind.startsWith "penalty" then continue
+      let id ← str e "id"
+      if id.startsWith "remit/" || kind.startsWith "penalty" then continue
+      ensure (!id.trim.isEmpty && id.trim == id && ["pay","refund","offsetIn","offsetOut"].contains kind)
+      -- A transfer has two legitimate sides under the same identifier.
+      let key := (id,kind == "offsetOut")
+      let signature := (item.getObjValD "person",item.getObjValD "period",k,e)
+      if let some previous := posted[key]? then
+        ensure (previous == signature) "duplicateRemittance"
+        continue
+      posted := posted.insert key signature
       let n ← nat e "amount"
       if kind == "pay" then
         let m := monthKey ((← nat e "date")/100)
@@ -127,7 +137,9 @@ def correctGross (j : Json) : R Json := do
       ensure (!found && has row "gross" && !has row "segments") "replaceLedgerRequired"
       ensure (m ≤ d/100) "futureCorrection"
       found := true
-      result := result.push (row.setObjVal! "gross" (toJson ((← field row "gross" : Int) + amount)))
+      let newGross := Int.ofNat (← nat row "gross") + amount
+      ensure (newGross ≥ 0) "negativeGross"
+      result := result.push (row.setObjVal! "gross" (toJson newGross))
   ensure found "replaceLedgerRequired"
   return toJson result
 
