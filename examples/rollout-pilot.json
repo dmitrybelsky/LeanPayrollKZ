@@ -1,0 +1,270 @@
+{
+  "asOf": 20260301,
+  "policy": {
+    "projects": [
+      "K"
+    ],
+    "survey": "site",
+    "migration": "site",
+    "remote": false,
+    "warrantyDays": 90,
+    "sourceVersion": "2.0",
+    "targetVersion": "3.1.2",
+    "tickets": []
+  },
+  "window": {
+    "start": 20260101,
+    "week": 5,
+    "incidents": [],
+    "report": "demo-report",
+    "exchange": "demo-interface",
+    "act": "demo-act"
+  },
+  "evidence": {
+    "survey": "demo-survey",
+    "siteProtocol": "demo-siteProtocol",
+    "instructions": "demo-instructions",
+    "training": "demo-training",
+    "server": "demo-server",
+    "client": "demo-client",
+    "policy": "demo-policy",
+    "settings": "demo-settings",
+    "earnings": "demo-earnings",
+    "deductions": "demo-deductions",
+    "printTemplates": "demo-printTemplates",
+    "extensions": "demo-extensions",
+    "updateTest": "demo-updateTest",
+    "tariffImport": "demo-tariffImport",
+    "webinar": "demo-webinar",
+    "environment": "demo-environment",
+    "copyDisposition": "demo-copyDisposition",
+    "backup": "demo-backup",
+    "rollback": "demo-rollback",
+    "newOperations": "demo-newOperations",
+    "warranty": "demo-warranty",
+    "firstCalculation": "demo-firstCalculation",
+    "firstClose": "demo-firstClose",
+    "formulas": "demo-formulas",
+    "average": "demo-average",
+    "balances": "demo-balances",
+    "accounts": "demo-accounts",
+    "claims": "demo-claims",
+    "indexation": "demo-indexation",
+    "form200": "demo-form200",
+    "continuity": "demo-continuity",
+    "settlementClose": "demo-settlementClose",
+    "history": "demo-history",
+    "rotation": "demo-rotation",
+    "payrollRegression": "demo-payrollRegression",
+    "structure": "demo-structure",
+    "time": "demo-time",
+    "payroll": "demo-payroll",
+    "pcc": "demo-pcc",
+    "keyUsers": "demo-keyUsers",
+    "stabilization": "demo-stabilization",
+    "handover": "demo-handover"
+  },
+  "expectedAreas": [
+    "salary"
+  ],
+  "areas": [
+    {
+      "id": "salary",
+      "owner": "payroll",
+      "training": "demo",
+      "decision": "demo-act",
+      "register": {
+        "organization": "KZ",
+        "employees": [
+          {
+            "person": "A",
+            "department": "D",
+            "contract": "CA",
+            "ledger": {
+              "mode": "taxes",
+              "birthYear": 1990,
+              "opening": {
+                "tax": 0,
+                "taxable": 0,
+                "basic": 0,
+                "unused": 0
+              },
+              "months": [
+                {
+                  "month": 202601,
+                  "gross": 30000000,
+                  "regime": "company",
+                  "status": "ordinary",
+                  "basic": false,
+                  "employmentChange": false
+                },
+                {
+                  "month": 202602,
+                  "gross": 30000000,
+                  "regime": "company",
+                  "status": "ordinary",
+                  "basic": false,
+                  "employmentChange": false
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "periods": [
+        {
+          "month": 202601,
+          "legacy": [
+            {
+              "person": "A",
+              "contract": "CA",
+              "kind": "gross",
+              "amount": 30000000
+            },
+            {
+              "person": "A",
+              "contract": "CA",
+              "kind": "opv",
+              "amount": 3000000
+            },
+            {
+              "person": "A",
+              "contract": "CA",
+              "kind": "vosms",
+              "amount": 600000
+            },
+            {
+              "person": "A",
+              "contract": "CA",
+              "kind": "ipn",
+              "amount": 2640000
+            },
+            {
+              "person": "A",
+              "contract": "CA",
+              "kind": "net",
+              "amount": 23760000
+            },
+            {
+              "person": "A",
+              "contract": "CA",
+              "kind": "sn",
+              "amount": 1584000
+            },
+            {
+              "person": "A",
+              "contract": "CA",
+              "kind": "oosms",
+              "amount": 900000
+            },
+            {
+              "person": "A",
+              "contract": "CA",
+              "kind": "oppv",
+              "amount": 0
+            },
+            {
+              "person": "A",
+              "contract": "CA",
+              "kind": "opvr",
+              "amount": 1050000
+            },
+            {
+              "person": "A",
+              "contract": "CA",
+              "kind": "so",
+              "amount": 1350000
+            },
+            {
+              "person": "A",
+              "contract": "CA",
+              "kind": "gross_plus_employer",
+              "amount": 34884000
+            }
+          ],
+          "source": "training",
+          "sourceDoc": "sample-202601",
+          "law": "KZ-2026",
+          "targetLaw": "KZ-2026",
+          "critical": 0
+        },
+        {
+          "month": 202602,
+          "legacy": [
+            {
+              "person": "A",
+              "contract": "CA",
+              "kind": "gross",
+              "amount": 30000000
+            },
+            {
+              "person": "A",
+              "contract": "CA",
+              "kind": "opv",
+              "amount": 3000000
+            },
+            {
+              "person": "A",
+              "contract": "CA",
+              "kind": "vosms",
+              "amount": 600000
+            },
+            {
+              "person": "A",
+              "contract": "CA",
+              "kind": "ipn",
+              "amount": 2640000
+            },
+            {
+              "person": "A",
+              "contract": "CA",
+              "kind": "net",
+              "amount": 23760000
+            },
+            {
+              "person": "A",
+              "contract": "CA",
+              "kind": "sn",
+              "amount": 1584000
+            },
+            {
+              "person": "A",
+              "contract": "CA",
+              "kind": "oosms",
+              "amount": 900000
+            },
+            {
+              "person": "A",
+              "contract": "CA",
+              "kind": "oppv",
+              "amount": 0
+            },
+            {
+              "person": "A",
+              "contract": "CA",
+              "kind": "opvr",
+              "amount": 1050000
+            },
+            {
+              "person": "A",
+              "contract": "CA",
+              "kind": "so",
+              "amount": 1350000
+            },
+            {
+              "person": "A",
+              "contract": "CA",
+              "kind": "gross_plus_employer",
+              "amount": 34884000
+            }
+          ],
+          "source": "training",
+          "sourceDoc": "sample-202602",
+          "law": "KZ-2026",
+          "targetLaw": "KZ-2026",
+          "critical": 0
+        }
+      ]
+    }
+  ]
+}

@@ -1,3 +1,5 @@
+import LeanPayrollKZ.Institution
+import LeanPayrollKZ.Cutover
 import LeanPayrollKZ.SonoFormula
 import LeanPayrollKZ.Comparison
 import LeanPayrollKZ.WorkflowPolicy
@@ -158,6 +160,14 @@ def evaluate (op : String) (j : Json) : Except String Json := do
   | "pendingIndexes" => Domain.pendingIndexes j
   | "bookAccess" => Domain.bookAccess j
   | "substituteSN" => Domain.substituteSN j
+  | "anomalyPilot" => Domain.anomalyPilot j
+  | "sectorRate" => Domain.sectorRate j
+  | "tariffSheet" => Domain.tariffSheet j
+  | "workforce" => Domain.workforce j
+  | "parallelRun" => Domain.parallelRun j
+  | "trialWindow" => Domain.trialWindow j
+  | "pilotPolicy" => Domain.pilotPolicy j
+  | "pilotAudit" => Domain.pilotAudit j
   | _ => throw "unknownRule"
 
 end Payroll.Rules

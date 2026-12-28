@@ -1,0 +1,249 @@
+{
+  "month": 202302,
+  "parent": "HQ",
+  "expected": [
+    "School1",
+    "School2",
+    "Hospital"
+  ],
+  "units": [
+    {
+      "org": "School1",
+      "source": "ZUP",
+      "program": "edu",
+      "revision": 1,
+      "plan": [
+        {
+          "position": "teacher",
+          "grade": "B2-1",
+          "slotsBP": 10000,
+          "order": "plan-1",
+          "gross": 16528998,
+          "employer": 2000000
+        }
+      ],
+      "actual": [
+        {
+          "id": "L0",
+          "person": "T",
+          "org": "School1",
+          "contract": "School1-C0",
+          "position": "teacher",
+          "grade": "B2-1",
+          "order": "School1-O0",
+          "profile": "teacher",
+          "norm": 4800,
+          "days": [
+            {"date": 20230201, "plan": 240, "actual": 240},
+            {"date": 20230202, "plan": 240, "actual": 240},
+            {"date": 20230203, "plan": 240, "actual": 240},
+            {"date": 20230206, "plan": 240, "actual": 240},
+            {"date": 20230207, "plan": 240, "actual": 240},
+            {"date": 20230208, "plan": 240, "actual": 240},
+            {"date": 20230209, "plan": 240, "actual": 240},
+            {"date": 20230210, "plan": 240, "actual": 240},
+            {"date": 20230213, "plan": 240, "actual": 240},
+            {"date": 20230214, "plan": 240, "actual": 240},
+            {"date": 20230215, "plan": 240, "actual": 240},
+            {"date": 20230216, "plan": 240, "actual": 240},
+            {"date": 20230217, "plan": 240, "actual": 240},
+            {"date": 20230220, "plan": 240, "actual": 240},
+            {"date": 20230221, "plan": 240, "actual": 240},
+            {"date": 20230222, "plan": 240, "actual": 240},
+            {"date": 20230223, "plan": 240, "actual": 240},
+            {"date": 20230224, "plan": 240, "actual": 240},
+            {"date": 20230227, "plan": 240, "actual": 240},
+            {"date": 20230228, "plan": 240, "actual": 240}
+          ],
+          "serviceFrom": 20230101,
+          "loadType": "math",
+          "weekly": 480,
+          "council": "education-1"
+        }
+      ],
+      "control": [
+        {
+          "id": "L0",
+          "person": "T",
+          "contract": "School1-C0",
+          "gross": 8264499,
+          "employer": 1000000
+        }
+      ]
+    },
+    {
+      "org": "School2",
+      "source": "Fusion",
+      "program": "edu",
+      "revision": 1,
+      "plan": [
+        {
+          "position": "teacher",
+          "grade": "B2-1",
+          "slotsBP": 10000,
+          "order": "plan-1",
+          "gross": 16528998,
+          "employer": 2000000
+        }
+      ],
+      "actual": [
+        {
+          "id": "L0",
+          "person": "T",
+          "org": "School2",
+          "contract": "School2-C0",
+          "position": "teacher",
+          "grade": "B2-1",
+          "order": "School2-O0",
+          "profile": "teacher",
+          "norm": 4800,
+          "days": [
+            {"date": 20230201, "plan": 240, "actual": 240},
+            {"date": 20230202, "plan": 240, "actual": 240},
+            {"date": 20230203, "plan": 240, "actual": 240},
+            {"date": 20230206, "plan": 240, "actual": 240},
+            {"date": 20230207, "plan": 240, "actual": 240},
+            {"date": 20230208, "plan": 240, "actual": 240},
+            {"date": 20230209, "plan": 240, "actual": 240},
+            {"date": 20230210, "plan": 240, "actual": 240},
+            {"date": 20230213, "plan": 240, "actual": 240},
+            {"date": 20230214, "plan": 240, "actual": 240},
+            {"date": 20230215, "plan": 240, "actual": 240},
+            {"date": 20230216, "plan": 240, "actual": 240},
+            {"date": 20230217, "plan": 240, "actual": 240},
+            {"date": 20230220, "plan": 240, "actual": 240},
+            {"date": 20230221, "plan": 240, "actual": 240},
+            {"date": 20230222, "plan": 240, "actual": 240},
+            {"date": 20230223, "plan": 240, "actual": 240},
+            {"date": 20230224, "plan": 240, "actual": 240},
+            {"date": 20230227, "plan": 240, "actual": 240},
+            {"date": 20230228, "plan": 240, "actual": 240}
+          ],
+          "serviceFrom": 20230101,
+          "loadType": "math",
+          "weekly": 480,
+          "council": "education-1"
+        }
+      ],
+      "control": [
+        {
+          "id": "L0",
+          "person": "T",
+          "contract": "School2-C0",
+          "gross": 8264499,
+          "employer": 1000000
+        }
+      ]
+    },
+    {
+      "org": "Hospital",
+      "source": "local",
+      "program": "med",
+      "revision": 1,
+      "plan": [
+        {
+          "position": "medical",
+          "grade": "B2-1",
+          "slotsBP": 10000,
+          "order": "plan-1",
+          "gross": 25412538,
+          "employer": 2000000
+        },
+        {
+          "position": "worker",
+          "grade": "W1",
+          "slotsBP": 10000,
+          "order": "plan-1",
+          "gross": 7108000,
+          "employer": 2000000
+        }
+      ],
+      "actual": [
+        {
+          "id": "L0",
+          "person": "D",
+          "org": "Hospital",
+          "contract": "Hospital-C0",
+          "position": "medical",
+          "grade": "B2-1",
+          "order": "Hospital-O0",
+          "profile": "medical",
+          "norm": 9600,
+          "days": [
+            {"date": 20230201, "plan": 480, "actual": 480},
+            {"date": 20230202, "plan": 480, "actual": 480},
+            {"date": 20230203, "plan": 480, "actual": 480},
+            {"date": 20230206, "plan": 480, "actual": 480},
+            {"date": 20230207, "plan": 480, "actual": 480},
+            {"date": 20230208, "plan": 480, "actual": 480},
+            {"date": 20230209, "plan": 480, "actual": 480},
+            {"date": 20230210, "plan": 480, "actual": 480},
+            {"date": 20230213, "plan": 480, "actual": 480},
+            {"date": 20230214, "plan": 480, "actual": 480},
+            {"date": 20230215, "plan": 480, "actual": 480},
+            {"date": 20230216, "plan": 480, "actual": 480},
+            {"date": 20230217, "plan": 480, "actual": 480},
+            {"date": 20230220, "plan": 480, "actual": 480},
+            {"date": 20230221, "plan": 480, "actual": 480},
+            {"date": 20230222, "plan": 480, "actual": 480},
+            {"date": 20230223, "plan": 480, "actual": 480},
+            {"date": 20230224, "plan": 480, "actual": 480},
+            {"date": 20230227, "plan": 480, "actual": 480},
+            {"date": 20230228, "plan": 480, "actual": 480}
+          ],
+          "serviceFrom": 20230101
+        },
+        {
+          "id": "L1",
+          "person": "W",
+          "org": "Hospital",
+          "contract": "Hospital-C1",
+          "position": "worker",
+          "grade": "W1",
+          "order": "Hospital-O1",
+          "profile": "worker",
+          "norm": 9600,
+          "days": [
+            {"date": 20230201, "plan": 480, "actual": 480},
+            {"date": 20230202, "plan": 480, "actual": 480},
+            {"date": 20230203, "plan": 480, "actual": 480},
+            {"date": 20230206, "plan": 480, "actual": 480},
+            {"date": 20230207, "plan": 480, "actual": 480},
+            {"date": 20230208, "plan": 480, "actual": 480},
+            {"date": 20230209, "plan": 480, "actual": 480},
+            {"date": 20230210, "plan": 480, "actual": 480},
+            {"date": 20230213, "plan": 480, "actual": 480},
+            {"date": 20230214, "plan": 480, "actual": 480},
+            {"date": 20230215, "plan": 480, "actual": 480},
+            {"date": 20230216, "plan": 480, "actual": 480},
+            {"date": 20230217, "plan": 480, "actual": 480},
+            {"date": 20230220, "plan": 480, "actual": 480},
+            {"date": 20230221, "plan": 480, "actual": 480},
+            {"date": 20230222, "plan": 480, "actual": 480},
+            {"date": 20230223, "plan": 480, "actual": 480},
+            {"date": 20230224, "plan": 480, "actual": 480},
+            {"date": 20230227, "plan": 480, "actual": 480},
+            {"date": 20230228, "plan": 480, "actual": 480}
+          ],
+          "serviceFrom": 20230101
+        }
+      ],
+      "control": [
+        {
+          "id": "L0",
+          "person": "D",
+          "contract": "Hospital-C0",
+          "gross": 25412538,
+          "employer": 1000000
+        },
+        {
+          "id": "L1",
+          "person": "W",
+          "contract": "Hospital-C1",
+          "gross": 7108000,
+          "employer": 1000000
+        }
+      ]
+    }
+  ]
+}
