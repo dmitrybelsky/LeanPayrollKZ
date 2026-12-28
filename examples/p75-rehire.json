@@ -1,0 +1,156 @@
+{
+  "organization": "KZ",
+  "asOf": 20260331,
+  "people": [
+    {
+      "id": "P",
+      "number": "007"
+    },
+    {
+      "id": "Q",
+      "number": "007"
+    }
+  ],
+  "positions": [
+    {
+      "id": "X",
+      "department": "D",
+      "start": 20230101,
+      "capacity": 10000,
+      "salary": 30000000
+    },
+    {
+      "id": "Y",
+      "department": "B",
+      "start": 20230101,
+      "capacity": 10000,
+      "salary": 30000000
+    }
+  ],
+  "orders": [
+    {
+      "id": "H",
+      "kind": "hire",
+      "date": 20260101,
+      "person": "P",
+      "contract": "C",
+      "position": "X",
+      "fte": 10000,
+      "payFte": 10000,
+      "salary": 30000000,
+      "group": "A",
+      "grade": "1",
+      "cost": "K"
+    },
+    {
+      "id": "E",
+      "kind": "exit",
+      "date": 20260120,
+      "person": "P",
+      "contract": "C"
+    },
+    {
+      "id": "R",
+      "kind": "hire",
+      "date": 20260123,
+      "person": "P",
+      "contract": "D",
+      "position": "X",
+      "fte": 10000,
+      "payFte": 10000,
+      "salary": 30000000,
+      "group": "A",
+      "grade": "1",
+      "cost": "K"
+    },
+    {
+      "id": "F",
+      "kind": "exit",
+      "date": 20260310,
+      "person": "P",
+      "contract": "D"
+    }
+  ],
+  "personnelPolicy": {
+    "decision": "HR",
+    "files": [
+      {
+        "person": "P",
+        "contract": "C",
+        "id": "hire",
+        "sha256": "bb033d4ab5b400d6a3fbcf2e46f43aac81845b3ff0d8d954ced3e889005c53f3"
+      },
+      {
+        "person": "P",
+        "contract": "C",
+        "id": "identity",
+        "sha256": "3e5307e3ce52fdf4cb556416bad957f81b0ebbe8f6c8f2638629a3f30ab77096"
+      },
+      {
+        "person": "P",
+        "contract": "D",
+        "id": "hire",
+        "sha256": "885372d4a18305ff78f29870d302474bac11848aa12cd49e59f2a366e333f3a9"
+      }
+    ]
+  },
+  "fileChecks": [
+    {
+      "person": "P",
+      "contract": "C",
+      "order": "E",
+      "files": [
+        {
+          "person": "P",
+          "contract": "C",
+          "id": "hire",
+          "sha256": "bb033d4ab5b400d6a3fbcf2e46f43aac81845b3ff0d8d954ced3e889005c53f3"
+        },
+        {
+          "person": "P",
+          "contract": "C",
+          "id": "identity",
+          "sha256": "3e5307e3ce52fdf4cb556416bad957f81b0ebbe8f6c8f2638629a3f30ab77096"
+        }
+      ]
+    },
+    {
+      "person": "P",
+      "contract": "D",
+      "order": "R",
+      "files": [
+        {
+          "person": "P",
+          "contract": "C",
+          "id": "hire",
+          "sha256": "bb033d4ab5b400d6a3fbcf2e46f43aac81845b3ff0d8d954ced3e889005c53f3"
+        },
+        {
+          "person": "P",
+          "contract": "C",
+          "id": "identity",
+          "sha256": "3e5307e3ce52fdf4cb556416bad957f81b0ebbe8f6c8f2638629a3f30ab77096"
+        },
+        {
+          "person": "P",
+          "contract": "D",
+          "id": "hire",
+          "sha256": "885372d4a18305ff78f29870d302474bac11848aa12cd49e59f2a366e333f3a9"
+        }
+      ]
+    },
+    {
+      "person": "P",
+      "contract": "D",
+      "order": "F",
+      "files": [
+        {
+          "person": "P",
+          "contract": "D",
+          "id": "hire",
+          "sha256": "885372d4a18305ff78f29870d302474bac11848aa12cd49e59f2a366e333f3a9"
+        }
+      ]
+    }
+  ]
+}

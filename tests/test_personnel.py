@@ -449,6 +449,9 @@ class Personnel(unittest.TestCase):
             access = Path(d) / "access"
             rules = dict(
                 role="employee",
+                start=20230101,
+                end=20271231,
+                decisionDate=self.data["asOf"],
                 organization="KZ",
                 person="P",
                 digest=hashlib.sha256(credential.read_bytes()).hexdigest(),

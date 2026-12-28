@@ -213,8 +213,10 @@ def audit(args, data):
             request = pinned(base / "inputs" / (stage + ".json"), digest)
             material = dict(request=request)
             custodian = stage == "P47" and (base / "inputs/P47.response").exists()
-            if custodian or stage in ("P53", "P54") or (
-                stage == "P55" and "staffing" in request["data"]
+            if (
+                custodian
+                or stage in ("P53", "P54")
+                or (stage == "P55" and "staffing" in request["data"])
             ):
                 root = base / "inputs"
                 context = trust.copy()
@@ -241,6 +243,10 @@ def audit(args, data):
                     archive=pinned(root / "P50.archive", data50["archive"]),
                     execution=pinned(root / "P50.execution", data50["execution"]),
                 )
+            if stage == "P51" and "correction" in request["data"]:
+                pin = trust.get("registry", {}).get("policy", {}).get("shiftArchive")
+                if pin:
+                    material["derived"] = pinned(base / "inputs/P51.archive", pin)
             if stage == "P52":
                 from postings import checked_postings
 
@@ -253,7 +259,10 @@ def audit(args, data):
             if stage == "P46":
                 from personnel import report
 
-                material["derived"] = report(request["data"])
+                folder = base / "inputs/P46.files"
+                material["derived"] = report(
+                    request["data"], folder if folder.exists() else None
+                )
             if stage == "P48":
                 material["derived"] = list(
                     contract_rows(payroll(request["data"]["register"]))

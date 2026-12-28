@@ -1,0 +1,376 @@
+{
+  "version": "V",
+  "approvedVersion": "V",
+  "approved": [
+    {
+      "person": "P",
+      "contract": "C",
+      "department": "D",
+      "shift": "N",
+      "date": 20260607,
+      "start": 1320,
+      "stop": 1800
+    }
+  ],
+  "t13": [
+    {
+      "person": "P",
+      "contract": "C",
+      "department": "D",
+      "shift": "N",
+      "date": 20260607,
+      "start": 1320,
+      "stop": 1800
+    }
+  ],
+  "absences": [],
+  "periodEnds": [
+    20260607,
+    20260630
+  ],
+  "approvedPeriodEnds": [
+    20260607,
+    20260630
+  ],
+  "actual": [
+    {
+      "person": "P",
+      "contract": "C",
+      "department": "D",
+      "shift": "N",
+      "date": 20260607,
+      "start": 1320,
+      "stop": 1800
+    }
+  ],
+  "rotation": [
+    {
+      "person": "P",
+      "contract": "C",
+      "department": "D",
+      "shift": "N",
+      "date": 20260607,
+      "start": 1320,
+      "stop": 1800
+    }
+  ],
+  "versions": {
+    "breaks": "b1",
+    "premiums": "p1",
+    "sickness": "s1",
+    "terms": "t1"
+  },
+  "terms": [
+    {
+      "person": "P",
+      "contract": "C",
+      "department": "D",
+      "date": 20260101,
+      "through": 20260630,
+      "position": "X",
+      "group": "A",
+      "grade": "1",
+      "cost": "K",
+      "id": "H",
+      "fte": 10000,
+      "payFte": 10000,
+      "salary": 30000000
+    }
+  ],
+  "combinations": [],
+  "parallel": [],
+  "organization": "KZ",
+  "windows": [
+    {
+      "person": "P",
+      "contract": "C",
+      "first": 20260601,
+      "periodEnd": 20260607,
+      "norm": 120,
+      "hour": 6000,
+      "nightBP": 15000,
+      "specialBP": 15000,
+      "overtimeBP": 15000
+    },
+    {
+      "person": "P",
+      "contract": "C",
+      "first": 20260608,
+      "periodEnd": 20260630,
+      "norm": 360,
+      "hour": 6000,
+      "nightBP": 15000,
+      "specialBP": 15000,
+      "overtimeBP": 15000
+    }
+  ],
+  "confirmation": {
+    "channel": "manual",
+    "approvedOn": 20260630,
+    "deadline": 20260630,
+    "owner": "time",
+    "approvedBy": "QA",
+    "openRequests": [],
+    "attempts": [
+      {
+        "receipt": "ack-V",
+        "version": "V",
+        "status": "complete",
+        "errors": [],
+        "actual": [
+          {
+            "person": "P",
+            "contract": "C",
+            "department": "D",
+            "shift": "N",
+            "date": 20260607,
+            "start": 1320,
+            "stop": 1800
+          }
+        ],
+        "absences": []
+      }
+    ]
+  },
+  "calculation": {
+    "ids": [
+      "PAY",
+      "OT"
+    ],
+    "inputs": {
+      "version": "V",
+      "approvedVersion": "V",
+      "approved": [
+        {
+          "person": "P",
+          "contract": "C",
+          "department": "D",
+          "shift": "N",
+          "date": 20260607,
+          "start": 1320,
+          "stop": 1800
+        }
+      ],
+      "t13": [
+        {
+          "person": "P",
+          "contract": "C",
+          "department": "D",
+          "shift": "N",
+          "date": 20260607,
+          "start": 1320,
+          "stop": 1800
+        }
+      ],
+      "absences": [],
+      "periodEnds": [
+        20260607,
+        20260630
+      ],
+      "approvedPeriodEnds": [
+        20260607,
+        20260630
+      ],
+      "actual": [
+        {
+          "person": "P",
+          "contract": "C",
+          "department": "D",
+          "shift": "N",
+          "date": 20260607,
+          "start": 1320,
+          "stop": 1800
+        }
+      ],
+      "rotation": [
+        {
+          "person": "P",
+          "contract": "C",
+          "department": "D",
+          "shift": "N",
+          "date": 20260607,
+          "start": 1320,
+          "stop": 1800
+        }
+      ],
+      "versions": {
+        "breaks": "b1",
+        "premiums": "p1",
+        "sickness": "s1",
+        "terms": "t1"
+      },
+      "terms": [
+        {
+          "person": "P",
+          "contract": "C",
+          "department": "D",
+          "date": 20260101,
+          "through": 20260630,
+          "position": "X",
+          "group": "A",
+          "grade": "1",
+          "cost": "K",
+          "id": "H",
+          "fte": 10000,
+          "payFte": 10000,
+          "salary": 30000000
+        }
+      ],
+      "combinations": [],
+      "parallel": [],
+      "organization": "KZ",
+      "windows": [
+        {
+          "person": "P",
+          "contract": "C",
+          "first": 20260601,
+          "periodEnd": 20260607,
+          "norm": 120,
+          "hour": 6000,
+          "nightBP": 15000,
+          "specialBP": 15000,
+          "overtimeBP": 15000
+        },
+        {
+          "person": "P",
+          "contract": "C",
+          "first": 20260608,
+          "periodEnd": 20260630,
+          "norm": 360,
+          "hour": 6000,
+          "nightBP": 15000,
+          "specialBP": 15000,
+          "overtimeBP": 15000
+        }
+      ],
+      "confirmation": {
+        "channel": "manual",
+        "approvedOn": 20260630,
+        "deadline": 20260630,
+        "owner": "time",
+        "approvedBy": "QA",
+        "openRequests": [],
+        "attempts": [
+          {
+            "receipt": "ack-V",
+            "version": "V",
+            "status": "complete",
+            "errors": [],
+            "actual": [
+              {
+                "person": "P",
+                "contract": "C",
+                "department": "D",
+                "shift": "N",
+                "date": 20260607,
+                "start": 1320,
+                "stop": 1800
+              }
+            ],
+            "absences": []
+          }
+        ]
+      }
+    },
+    "lines": [
+      {
+        "window": {
+          "specialBP": 15000,
+          "person": "P",
+          "periodEnd": 20260607,
+          "overtimeBP": 15000,
+          "norm": 120,
+          "nightBP": 15000,
+          "hour": 6000,
+          "first": 20260601,
+          "contract": "C"
+        },
+        "specialPremium": 0,
+        "special": 0,
+        "rollbackPremium": 0,
+        "pieces": [
+          {
+            "stop": 1440,
+            "start": 1320,
+            "special": false,
+            "shift": "N",
+            "rollbackMinutes": 0,
+            "person": "P",
+            "periodEnd": 20260607,
+            "order": "H",
+            "night": 120,
+            "minutes": 120,
+            "holidayNight": 0,
+            "holidayMinutes": 0,
+            "group": "A",
+            "grade": "1",
+            "edition": "preJune",
+            "department": "D",
+            "date": 20260607,
+            "contract": "C",
+            "amount": 18000,
+            "afterJuneChange": false
+          }
+        ],
+        "overtimePremium": 0,
+        "overtime": 0,
+        "overlap": 0,
+        "nightPremium": 6000,
+        "night": 120,
+        "minutes": 120,
+        "excluded": 0,
+        "base": 12000,
+        "amount": 18000
+      },
+      {
+        "window": {
+          "specialBP": 15000,
+          "person": "P",
+          "periodEnd": 20260630,
+          "overtimeBP": 15000,
+          "norm": 360,
+          "nightBP": 15000,
+          "hour": 6000,
+          "first": 20260608,
+          "contract": "C"
+        },
+        "specialPremium": 0,
+        "special": 0,
+        "rollbackPremium": 0,
+        "pieces": [
+          {
+            "stop": 360,
+            "start": 0,
+            "special": false,
+            "shift": "N",
+            "rollbackMinutes": 0,
+            "person": "P",
+            "periodEnd": 20260630,
+            "order": "H",
+            "night": 360,
+            "minutes": 360,
+            "holidayNight": 0,
+            "holidayMinutes": 0,
+            "group": "A",
+            "grade": "1",
+            "edition": "postJune",
+            "department": "D",
+            "date": 20260608,
+            "contract": "C",
+            "amount": 54000,
+            "afterJuneChange": true
+          }
+        ],
+        "overtimePremium": 0,
+        "overtime": 0,
+        "overlap": 0,
+        "nightPremium": 18000,
+        "night": 360,
+        "minutes": 360,
+        "excluded": 0,
+        "base": 36000,
+        "amount": 54000
+      }
+    ]
+  }
+}

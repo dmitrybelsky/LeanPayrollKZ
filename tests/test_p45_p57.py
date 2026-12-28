@@ -87,7 +87,15 @@ class Acceptance(unittest.TestCase):
                 return {v["rule"] for v in cli(["app/personnel.py"], h)["issues"]}
 
             self.assertEqual(issues(), {"ZU01", "ZU04", "ZU06", "ZU07", "ZU12"})
-            h["people"][0].update(iin="900101300017", citizenship="KZ", identity="DOC")
+            h["people"][0].update(
+                iin="900101300017",
+                citizenship="KZ",
+                identity="DOC",
+                identityIssued=20200101,
+                identityIssuer="issuer",
+                identityKind="id",
+                identityUntil=20271231,
+            )
             h["people"][1]["number"] = "008"
             h["orders"][0].update(main=True, material=True)
             self.assertFalse(issues())

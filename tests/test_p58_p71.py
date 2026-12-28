@@ -401,6 +401,45 @@ class SignedGate(unittest.TestCase):
                 set_mapping(self.policy["inventory"])
                 self.stage("P47", snap, rule("snapshotCheck", **snap))
                 self.others = []
+                self.assertIn("P76", self.check(True)["blocked"])
+                from test_p75_p76 import window, calculate
+
+                rate = dict(
+                    window(y * 10000 + 201, y * 10000 + 228, 60),
+                    person="A",
+                    contract="CA",
+                    hour=19999999,
+                )
+                time.update(organization="KZ", windows=[rate])
+                time_access = [
+                    dict(
+                        subject="time",
+                        role="timekeeper",
+                        organization="KZ",
+                        departments=["D"],
+                        start=rate["first"],
+                        end=rate["periodEnd"],
+                    ),
+                    dict(
+                        subject="QA",
+                        role="timeApprover",
+                        organization="KZ",
+                        departments=["D"],
+                        start=rate["first"],
+                        end=rate["periodEnd"],
+                    ),
+                ]
+                self.policy["timeAccess"] = time_access
+
+                def stage_time():
+                    calculate(time)
+                    self.stage("P51", time, rule("shiftAudit", **time))
+                    self.policy["approvedInputs"]["P51"] = self.m["inputs"]["P51"]
+
+                stage_time()
+                self.assertIn("P76", self.check(True)["blocked"])
+                rate["hour"] += 1
+                stage_time()
                 self.assertIn("P74", self.check(True)["blocked"])
                 certify(self)
                 self.policy["inventory"]["previous"]["mapping"]["decision"] = "other"
@@ -423,6 +462,48 @@ class SignedGate(unittest.TestCase):
                 self.assertFalse(out["blocked"], out)
                 self.assertIn("P57", out["reproduced"])
                 self.assertFalse(out["productionApproved"])
+                time_access[1]["revokedOn"] = rate["periodEnd"]
+                self.assertIn("P76", self.check(True)["blocked"])
+                del time_access[1]["revokedOn"]
+                credentials = self.policy["access"][-1]
+                credentials["revokedOn"] = credentials["start"]
+                self.assertIn("P75", self.check(True)["blocked"])
+                del credentials["revokedOn"]
+                archive = self.r / "inputs/P46.files/original-0"
+                raw = archive.read_bytes()
+                archive.unlink()
+                self.assertIn("P75", self.check(True)["blocked"])
+                archive.write_bytes(raw)
+                # Replay a real previous run, then remove its external pin.
+                from copy import deepcopy
+
+                prior = deepcopy(time)
+                prior["version"] = prior["approvedVersion"] = "t0"
+                for bucket in ("t13", "actual", "rotation", "approved"):
+                    prior[bucket][0]["stop"] = 119
+                prior.pop("confirmation")
+                calculate(prior, ["PAY0", "OT0"])
+                change = deepcopy(time)
+                change["correction"] = dict(
+                    previous=prior["calculation"],
+                    document="RC",
+                    author="time",
+                    approvedBy="QA",
+                    version="t1",
+                    date=rate["periodEnd"],
+                )
+                calculate(change)
+                history = dict(history=[prior])
+                result = rule("shiftJournal", **history, request=change)
+                self.assertEqual(result["revoked"], ["PAY0", "OT0"])
+                self.stage("P51", change, result)
+                self.policy["approvedInputs"]["P51"] = self.m["inputs"]["P51"]
+                certify(self)
+                self.assertIn("P76", self.check(True)["blocked"])
+                self.policy["shiftArchive"] = put(
+                    self.r / "inputs/P51.archive", history
+                )
+                self.assertFalse(self.check(True)["blocked"])
                 saved = self.policy["approvedInputs"]["P46"]
                 self.policy["approvedInputs"]["P46"] = "0" * 64
                 self.assertIn("P60", self.check(True)["blocked"])

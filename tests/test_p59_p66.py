@@ -391,7 +391,16 @@ def attach_controls(gate, y, shift, snap):
         t13=shift,
         documents=source["documents"],
         payroll=source["payroll"],
-        registers=[dict(who, id="R", document="ACCRUE", value=30000000)],
+        registers=[
+            dict(
+                who,
+                id="R",
+                document="ACCRUE",
+                value=30000000,
+                kind="shift",
+                periodEnd=y * 10000 + 228,
+            )
+        ],
         movements=[dict(who, id="L", document="ACCRUE", balance="Z", value=0)],
         balances=[dict(who, id="Z", account="3350", value=0, closing=0)],
     )

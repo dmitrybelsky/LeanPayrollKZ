@@ -148,6 +148,9 @@ class Classifiers(unittest.TestCase):
                 iin="900101300017",
                 citizenship="KZ",
                 identity="ID",
+                identityIssued=20200101,
+                identityIssuer="issuer",
+                identityKind="id",
                 identityUntil=y * 10000 + 331,
             )
             policy = h["personnelPolicy"] = dict(
@@ -372,15 +375,26 @@ class Boundaries(unittest.TestCase):
 
 
 def attach_staff_time(gate, y, time):
+    from hashlib import sha256
+
+    folder = gate.r / "inputs/P46.files"
+    folder.mkdir()
+    raw = b"synthetic hire"
+    (folder / "original-0").write_bytes(raw)
     who = gate.policy["roster"][0]
     first = y * 10000 + 201
     end = y * 10000 + (229 if y == 2024 else 228)
     policy = dict(
         decision="HR",
         signers=["QA"],
+        eventControl=True,
+        decisionDate=first,
+        authorizedBy="staff",
         numberHoldDays=90,
         requiredFields=["birth", "iin", "sex", "identity", "citizenship"],
-        files=[dict(person="A", contract="CA", id="hire", sha256="a" * 64)],
+        files=[
+            dict(person="A", contract="CA", id="hire", sha256=sha256(raw).hexdigest())
+        ],
         classifiers=[
             dict(field=k, value=v, start=first, end=end)
             for k, v in dict(
@@ -405,7 +419,11 @@ def attach_staff_time(gate, y, time):
                 number="01",
                 iin="900101300017",
                 identity="DOC",
+                identityIssued=20200101,
+                identityIssuer="issuer",
+                identityKind="id",
                 identityUntil=end,
+                addresses=[dict(kind="primary", address="addr", start=first, end=end)],
                 citizenship="KZ",
             )
         ],
@@ -415,7 +433,17 @@ def attach_staff_time(gate, y, time):
         fileChecks=[],
         handovers=[],
     )
-    report = hr(data)
+    gate.policy["access"].append(
+        dict(
+            subject="staff",
+            role="hr",
+            start=first,
+            end=first,
+            departments=["D"],
+            organization="KZ",
+        )
+    )
+    report = cli(["app/personnel.py", "--case-files", str(folder)], data)
     gate.assertTrue(report["ready"], report)
     gate.stage("P46", data, report)
     time.update(
@@ -490,7 +518,10 @@ class Revisions(unittest.TestCase):
             self.assertEqual(r["affectedMonths"], [y * 100 + 6, y * 100 + 7])
 
     def test_post_close_requires_approved_correction_and_replaced_dependencies(self):
-        q = closed(2026)
+        from test_p75_p76 import priced, calculate
+
+        q = priced(2026)
+        calculate(q)
         previous = q.pop("calculation")
         q["version"] = q["approvedVersion"] = "V2"
         for k in ["approved", "rotation", "t13", "actual"]:
@@ -508,7 +539,9 @@ class Revisions(unittest.TestCase):
         q["correction"]["approvedBy"] = "QA"
         freeze(q)
         self.assertFalse(rule("shiftAudit", **q)["matched"])
-        q["calculation"]["ids"] = ["PAY2", "OT2"]
+        q.pop("confirmation")
+        calculate(q, ["PAY2", "OT2"])
+        q["archive"] = dict(active=previous, used=previous["ids"])
         r = rule("shiftAudit", **q)
         self.assertTrue(r["matched"])
         self.assertEqual(r["revoked"], ["PAY", "OT"])
@@ -554,7 +587,13 @@ class Revisions(unittest.TestCase):
     def test_archive_expiry_is_measured_on_last_worked_day(self):
         h = hiring(2024)
         h["personnelPolicy"] = dict(requiredFields=["identity"])
-        h["people"][0].update(identity="ID", identityUntil=20240310)
+        h["people"][0].update(
+            identity="ID",
+            identityIssued=20200101,
+            identityIssuer="issuer",
+            identityKind="id",
+            identityUntil=20240310,
+        )
         self.assertTrue(hr(h)["ready"])
         h["people"][0]["identityUntil"] = 20240309
         self.assertIn("expiredIdentity", codes(hr(h)))

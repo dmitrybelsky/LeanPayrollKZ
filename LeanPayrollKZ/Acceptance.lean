@@ -75,7 +75,10 @@ private def recompute (k : String) (m data derived : Json) : R Json := do
       ensure (["person","contract"].all (fun key => e.getObjValD key == st.getObjValD key))
     statementCheck data
   | "P51" =>
-    let report ← shiftAudit data
+    ensure (!has data "archive")
+    let report ← if has data "correction" then
+      shiftJournal (obj [("history",derived.getObjValD "history"),("request",data)])
+      else shiftAudit data
     let pieces ← rows report "pieces"
     ensure (pieces.any (fun p => ((nat p "date").toOption.getD 0) / 100 == ym) &&
       (← field report "periodsPinned" (α := Bool)))
@@ -178,6 +181,61 @@ private def personnelEvidence (p m sources : Json) : R Unit := do
   for (key,r) in staff do
     if r.getObjValD "status" != toJson "excluded" then ensure (current.contains key)
 
+private def roleDepartments (register : List Json) (m : Json) (approver role : String)
+    (day : Nat) : R (List String) := do
+  let grants := register.filter fun g =>
+    g.getObjValD "subject" == toJson approver && g.getObjValD "organization" == m.getObjValD "organization" &&
+    (nat g "start").toOption.getD 99999999 ≤ day && day ≤ (nat g "end").toOption.getD 0
+  ensure (grants.length == 1)
+  let g := grants.headD Json.null
+  ensure ((← payText g "role") == role && civilStamp (← nat g "start") && civilStamp (← nat g "end"))
+  if has g "revokedOn" then
+    let revoked ← nat g "revokedOn"
+    ensure (civilStamp revoked && day < revoked)
+  let depts ← field g "departments" (α := List String)
+  return depts
+
+def absenceDelivery (j : Json) : R Json := do
+  let expected ← indexLines (← rows j "export") ["request"]
+  let mut seen : Std.HashSet String := {}
+  let mut issues := #[]
+  let mut remaining := expected
+  for r in ← rows j "receipts" do
+    let id ← payText r "request"
+    let receipt ← payText r "receipt"
+    let dates ← field r "dates" (α := List Nat)
+    for f in ["order","person","contract","kind","department"] do discard (payText r f)
+    if dates.isEmpty || !dates.all validDate || dates.eraseDups != dates ||
+        seen.contains receipt || remaining[[id]]? != some (Json.obj ((← r.getObj?).erase compare "receipt")) then
+      issues := issues.push (flagRow "F154" "absenceReceiptMismatch" [("request",toJson id)])
+    remaining := remaining.erase [id]
+    seen := seen.insert receipt
+  if !remaining.isEmpty then issues := issues.push (flagRow "F154" "missingAbsenceReceipt")
+  return resultOf issues
+
+private def personnelAuthority (p m sources : Json) : R Unit := do
+  let data := stageData sources "P46"
+  let policy := data.getObjValD "personnelPolicy"
+  let report := (sources.getObjValD "P46").getObjValD "derived"
+  ensure ((← field report "caseFilesVerified" : Bool) && (← field policy "eventControl" : Bool) &&
+    (← field report "ready" : Bool) && (← payText data "organization") == (← payText m "organization"))
+  let delivered ← absenceDelivery (obj [("export",report.getObjValD "export"),
+    ("receipts",toJson (← opt p "absenceReceipts" ([] : List Json)))])
+  ensure (delivered.getObjValD "matched" == toJson true)
+  let requests ← indexLines (← opt data "requests" ([] : List Json)) ["id"]
+  for sent in ← rows report "export" do
+    let some req := requests[[← payText sent "request"]]? | throw "absenceOrder"
+    let approved ← nat req "approvedOn"
+    let departments ← roleDepartments (← rows p "absenceAccess") m
+      (← payText req "actor") "leaveApprover" approved
+    ensure (validDate approved && approved ≤ (← nat report "asOf") &&
+      departments.contains (← payText sent "department"))
+  let day ← nat policy "decisionDate"
+  let approver ← payText policy "authorizedBy"
+  ensure (validDate day && day ≤ (← nat report "asOf"))
+  let depts ← roleDepartments (← rows p "access") m approver "hr" day
+  for r in ← rows report "history" do ensure (depts.contains (← payText r "department"))
+
 private def timeEvidence (p m sources : Json) : R Unit := do
   ensure (["P46","P48","P51"].all (approvedStage p m))
   let data := stageData sources "P51"
@@ -232,6 +290,40 @@ private def inventoryEvidence (p sources : Json) : R Unit := do
   for (bucket,src) in [("payroll",ledger),("t13",stageData sources "P51")] do
     ensure ((← inventoryIndex bucket (← rows c bucket)).toList ==
       (← inventoryIndex bucket (← rows src bucket)).toList)
+
+-- Reconcile posted shift amounts separately from non-time accruals. Carry
+-- the repeated hour in February, and other overtime at the period close.
+private def timePayEvidence (p m sources report : Json) : R Unit := do
+  let data := stageData sources "P51"
+  ensure ((← payText data "organization") == (← payText m "organization") &&
+    (← field report "matched" : Bool) && has data "windows")
+  let ym ← nat m "month"
+  let c := data.getObjValD "confirmation"
+  let day ← nat c "approvedOn"
+  for (k,role) in [("owner","timekeeper"),("approvedBy","timeApprover")] do
+    let departments ← roleDepartments (← rows p "timeAccess") m (← payText c k) role day
+    for part in ← rows report "pieces" do ensure (departments.contains (← payText part "department"))
+  let charges ← rows report "charges"
+  let mut expected : Std.TreeMap (List String) Int := {}
+  let mut actual : Std.TreeMap (List String) Int := {}
+  for charge in charges do
+    let last ← nat (charge.getObjValD "window") "periodEnd"
+    let parts ← rows charge "pieces"
+    let rollback ← nat charge "rollbackPremium"
+    for part in parts, i in [:parts.length] do
+      let key := (← assignmentKeys.mapM (payText part)) ++ [toString last]
+      let minuteMonth := (← nat part "date") / 100
+      if minuteMonth == ym then
+        let extra := if (← nat part "rollbackMinutes") > 0 then rollback else 0
+        expected := expected.insert key (expected.getD key 0 + (← nat part "amount") + extra)
+      if i + 1 == parts.length && last/100 == ym then
+        let extra := (← nat charge "overtimePremium") - rollback
+        expected := expected.insert key (expected.getD key 0 + extra)
+  for line in ← rows (p.getObjValD "inventory") "registers" do
+    if line.getObjValD "kind" != toJson "shift" then continue
+    let key := (← assignmentKeys.mapM (payText line)) ++ [toString (← nat line "periodEnd")]
+    actual := actual.insert key (actual.getD key 0 + (← field line "value" : Int))
+  ensure (!expected.isEmpty && expected.toList == actual.toList)
 
 private def paymentEvidence (p m sources : Json) : R Unit := do
   ensure (approvedStage p m "P50")
@@ -338,6 +430,9 @@ def acceptanceGate (j : Json) : R Json := do
     blocked := blocked.push "P58"
     reasons := reasons.setObjVal! "P58" (readiness.getObjValD "issues")
   let sources := j.getObjValD "sources"
+  if has sources "P46" && !(personnelAuthority policy m sources).isOk then
+    blocked := blocked.push "P75"
+    reasons := reasons.setObjVal! "P75" (toJson "caseOrAuthorityUnconfirmed")
   if has sources "P46" && !(personnelEvidence policy m sources).isOk then
     blocked := blocked.push "P60"
     reasons := reasons.setObjVal! "P60" (toJson "personnelUnconfirmed")
@@ -400,6 +495,9 @@ def acceptanceGate (j : Json) : R Json := do
     ensure (sameScope m entry && (← payText entry "stage") == k) "reportScope"
     let r := entry.getObjValD "result"
     let repeated := reproduce k m entry (sources.getObjValD k)
+    if k == "P51" && (!repeated.isOk || !(timePayEvidence policy m sources r).isOk) then
+      blocked := blocked.push "P76"
+      reasons := reasons.setObjVal! "P76" (toJson "timePayUnconfirmed")
     if k == "P54" && (!approvedStage policy m k || !repeated.isOk ||
         !has ((stageData sources k).getObjValD "dispatch") "interfaces" ||
         r.getObjValD "routes" != policy.getObjValD "routes" ||

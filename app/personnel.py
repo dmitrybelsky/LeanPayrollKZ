@@ -2,6 +2,7 @@
 
 from collections import defaultdict
 import argparse
+import hashlib
 from pathlib import Path
 import json
 import sys
@@ -24,7 +25,19 @@ from hr_leave import leave_report
 from lean_bridge import rule
 
 
-def report(data):
+def file_digests(folder):
+    if folder.is_symlink() or not folder.is_dir():
+        return None
+    result = {}
+    for path in folder.iterdir():
+        if path.is_symlink() or not path.is_file() or not path.stat().st_size:
+            return None
+        with path.open("rb") as stream:
+            result[path.name] = hashlib.file_digest(stream, "sha256").hexdigest()
+    return result
+
+
+def report(data, case_files=None):
     identifier(data["organization"])
     cutoff = day(data["asOf"])
     require(2023 <= cutoff.year <= 2027)
@@ -213,6 +226,12 @@ def report(data):
                 asOf=data["asOf"],
                 people=data["people"],
                 history=history,
+                positions=posts,
+                **(
+                    {"observedFiles": file_digests(case_files)}
+                    if case_files is not None
+                    else {}
+                ),
                 organization=data["organization"],
                 personnelPolicy=data.get("personnelPolicy", {}),
                 **{k: data[k] for k in ("handovers", "fileChecks") if k in data},
@@ -226,6 +245,14 @@ def report(data):
     leave = leave_report(data, spans, people, docs, flag)
     return dict(
         **leave,
+        **(
+            {
+                "caseFilesVerified": bool(data.get("personnelPolicy", {}).get("files"))
+                and not any(i["rule"] == "F081" for i in issues)
+            }
+            if case_files is not None
+            else {}
+        ),
         ready=not issues,
         organization=data["organization"],
         asOf=data["asOf"],
@@ -248,43 +275,28 @@ def statement(data, args):
     require(args.access and args.credential)
     acl = read(args.access)
     user = principal(acl, args.credential)
-    require(
-        user
-        and acl[user]["role"] == "employee"
-        and acl[user]["organization"] == data["organization"]
+    require(user and not args.case_files)
+    return rule(
+        "personnelView",
+        dict(
+            report=report(data),
+            grant={k: v for k, v in acl[user].items() if k != "digest"},
+        ),
     )
-    person = identifier(acl[user]["person"])
-    require(person in index(data["people"]))
-    result = report(data)
-    out = dict(organization=data["organization"], person=person, asOf=data["asOf"])
-    for name, fields in {
-        "balances": "contract kind year opening accrued remaining used",
-        "notices": "schedule ack start",
-        "documents": "kind contract document text draft",
-        "certificates": "kind contract document text draft",
-    }.items():
-        out[name] = [
-            {k: row[k] for k in fields.split()}
-            for row in result[name]
-            if row["person"] == person
-        ]
-    out["issues"] = [
-        dict(rule=i["rule"], code=i["code"], contract=i["contract"])
-        for i in result["issues"]
-        if i["person"] == person
-    ]
-    return out
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
+    parser.add_argument("--case-files", type=Path)
     parser.add_argument("--access", type=Path)
     parser.add_argument("--credential", type=Path)
     args = parser.parse_args()
     try:
         data = json.load(sys.stdin, object_pairs_hook=unique)
         result = (
-            statement(data, args) if args.access or args.credential else report(data)
+            statement(data, args)
+            if args.access or args.credential
+            else report(data, args.case_files)
         )
     except (
         ValueError,
