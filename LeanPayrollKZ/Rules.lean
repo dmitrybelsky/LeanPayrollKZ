@@ -1,3 +1,6 @@
+import LeanPayrollKZ.Integration
+import LeanPayrollKZ.ExchangeRows
+import LeanPayrollKZ.ReportBook
 import LeanPayrollKZ.PostingDraft
 import LeanPayrollKZ.PostingCheck
 import LeanPayrollKZ.PayRun
@@ -113,6 +116,14 @@ def evaluate (op : String) (j : Json) : Except String Json := do
   | "costScope" => Domain.costScope j
   | "fundPostings" => Domain.fundPostings j
   | "payRetry" => Domain.payRetry j
+  | "reportBook" => Domain.reportBook j
+  | "exchangeRows" => Domain.exchangeRows j
+  | "slipAudit" => Domain.slipAudit j
+  | "gatewayAccess" => Domain.gatewayAccess j
+  | "slipStep" => Domain.slipStep j
+  | "routeCheck" => Domain.routeCheck j
+  | "enbekCompare" => Domain.enbekCompare j
+  | "signatureCheck" => Domain.signatureCheck j
   | _ => throw "unknownRule"
 
 end Payroll.Rules
