@@ -1,0 +1,14 @@
+{
+  "organization": "KZ",
+  "month": 202601,
+  "release": "3.1",
+  "snapshot": "S",
+  "revision": 1,
+  "roster": [
+    {
+      "person": "A",
+      "contract": "CA",
+      "department": "D"
+    }
+  ]
+}

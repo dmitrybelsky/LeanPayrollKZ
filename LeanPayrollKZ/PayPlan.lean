@@ -24,6 +24,14 @@ def paymentActive (p : Json) (d : Nat) : R Bool := do
   ensure (Staff.dateJson (toJson b)).isOk "instructionDate"
   return a ≤ d && d ≤ b
 
+def projectActive (projects : List Json) (id : String) (date : Nat) : R Bool := do
+  let mut found : Option Bool := none
+  for r in projects do
+    if (← payText r "id") == id && (← paymentActive r date) then
+      ensure found.isNone "ambiguousProject"
+      found := some (← opt r "active" true)
+  return found.getD false
+
 def payPlan (j : Json) : R Json := do
   let date ← nat j "date"
   let amount ← nat j "amount"
@@ -41,6 +49,9 @@ def payPlan (j : Json) : R Json := do
     let k ← str p "channel"
     ensure (["cash","bank"].contains k)
     if k == "bank" then
+      if has p "project" && (← opt j "newDocument" true) then
+        if !(← projectActive (← opt j "projects" []) (← payText p "project") date) then
+          issues := issues.push (flagRow "ZU25" "inactiveProject" [("part",toJson id)])
       let acct := normalizedIBAN (← opt p "account" "")
       let key := [("part",toJson id)]
       if acct.isEmpty then issues := issues.push (flagRow "C009" "missingAccount" key)

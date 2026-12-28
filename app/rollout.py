@@ -91,6 +91,7 @@ def assess(payload):
             require(
                 current and not any(r["warnings"] for r in current), "reviewPayroll"
             )
+            period["targetOrganization"] = register["organization"]
             period["target"] = "Lean"
             period["trial"] = [
                 dict(person=r["person"], contract=r["contract"], kind=k, amount=r[k])
@@ -137,7 +138,7 @@ def archive(path, request, report):
         return save_copy(db, path)
 
 
-def restore(path, output, pin):
+def restore(path, output, pin, *, include_refs=False):
     require(sha256(path.read_bytes()).hexdigest() == pin, "archiveMismatch")
     with closing(
         sqlite3.connect(path.resolve().as_uri() + "?immutable=1&mode=ro", uri=True)
@@ -152,10 +153,23 @@ def restore(path, output, pin):
     ) as restored:
         [(version, raw, report)] = restored.execute("SELECT * FROM pilot").fetchall()
         require(version == 1, "archiveVersion")
-        replay = assess(json.loads(raw, object_pairs_hook=unique))
+        request = json.loads(raw, object_pairs_hook=unique)
+        replay = assess(request)
         require(canonical(replay) == report, "replayMismatch")
+    refs = []
+    if include_refs:
+        refs.extend(request["evidence"].values())
+        refs.extend(request["window"][k] for k in ("act", "exchange", "report"))
+        for area in request["areas"]:
+            refs.extend([area["training"], area["decision"]])
+            refs.extend(p["sourceDoc"] for p in area["periods"])
+        refs.extend(c["document"] for c in request["policy"].get("cycleResults", []))
     return dict(
+        **({"references": refs} if include_refs else {}),
         reproduced=True,
+        scope=request.get("scope", {}),
+        lastMonth=request["areas"][0]["periods"][-1]["month"],
+        organizations=[area["register"]["organization"] for area in request["areas"]],
         pin=new_pin,
         eligible=replay["eligible"],
         productionApproved=False,

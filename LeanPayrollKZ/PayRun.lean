@@ -204,7 +204,8 @@ private def payPerson (j r : Json) : R (Json × Array Json × Array Json) := do
     for part in ← rows r "parts" do
       if (← opt part "recurring" false) && (← opt part "end" 20271231) > (← nat r "exit") then
         issues := issues.push (flagRow "V059" "activeAfterExit" [("part",part.getObjValD "id")])
-  let plan ← payPlan (obj [("date",toJson date),("parts",r.getObjValD "parts"),("amount",toJson amount.toNat)])
+  let plan ← payPlan (obj [("date",toJson date),("newDocument",toJson (stage == "prepare")),
+    ("projects",toJson (← opt j "projects" ([] : List Json))),("parts",r.getObjValD "parts"),("amount",toJson amount.toNat)])
   let runNet := if partialRun then amount+advance else net
   let cash ← payExecution (obj [("due",toJson due),("net",toJson runNet),("paid",toJson advance),
     ("month",j.getObjValD "month"),("events",r.getObjValD "events"),("asOf",toJson asOf),

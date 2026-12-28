@@ -182,6 +182,7 @@
               "amount": 34884000
             }
           ],
+          "sourceOrganization": "KZ",
           "source": "training",
           "sourceDoc": "sample-202601",
           "law": "KZ-2026",
@@ -258,6 +259,7 @@
               "amount": 34884000
             }
           ],
+          "sourceOrganization": "KZ",
           "source": "training",
           "sourceDoc": "sample-202602",
           "law": "KZ-2026",

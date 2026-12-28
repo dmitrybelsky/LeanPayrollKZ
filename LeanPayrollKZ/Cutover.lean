@@ -49,7 +49,12 @@ def anomalyPilot (j : Json) : R Json := do
   let openCount := (top.filter fun (_, _, _, outcome, _) => outcome == "open").length
   let quality := obj [("confirmed", toJson confirmed), ("closed", toJson (confirmed + explained)),
     ("open", toJson openCount)]
-  pure (obj [("ranking", toJson rankingJson), ("insufficient", toJson insufficient),
+  let allClosed := (ranked.filter (fun r => r.2.2.2.1 != "open")).length
+  let allConfirmed := (ranked.filter (fun r => r.2.2.2.1 == "confirmed")).length
+  let population := obj [("closed",toJson allClosed),("confirmed",toJson allConfirmed),
+    ("open",toJson (ranked.length-allClosed)),("confirmedBP",if allClosed == 0 then Json.null
+      else toJson (roundRatio (10000*allConfirmed) allClosed))]
+  pure (obj [("population",population),("ranking", toJson rankingJson), ("insufficient", toJson insufficient),
     ("quality", quality), ("automaticDecision", toJson false), ("regularChecks", toJson true)])
 
 
@@ -162,12 +167,15 @@ def pilotPolicy (j : Json) : R Json := do
     let sources := j.getObjValD "sources"
     let ops : List Json ← opt j "operations" []
     let mut ids : Std.HashSet (String × String) := {}
+    let mut kinds : Std.HashSet String := {}
     let mut bad := ops.isEmpty
     for op in ops do
       let k := (← payText op "kind",← payText op "id")
       let origin ← payText op "origin"
       if ids.contains k || (← str op "channel") != "bus" || sources.getObjValD k.1 != toJson origin then bad := true
       ids := ids.insert k
+      kinds := kinds.insert k.1
+    if kinds.size != (← sources.getObj?).size then bad := true
     if bad then issues := issues.push "F058"
   let mut late : Bool := (← opt j "warrantyDays" 0) < 90
   for t in ← rows j "tickets" do
@@ -204,9 +212,30 @@ def pilotAudit (j : Json) : R Json := do
   let ids ← areas.mapM (fun a => payText a "id")
   let scope ← field j "expectedAreas" (α := List String)
   ensure (scope.length == ids.length && ids.all scope.contains) "areaScope"
+  let mut violations ← rows checks "violations"
+  for area in areas do
+    let mut org := ""
+    for p in ← rows area "periods" do
+      let src ← opt p "sourceOrganization" ""
+      if org.isEmpty then org := src
+      if src.trim.isEmpty || src != org || src != (← opt p "targetOrganization" "") then
+        violations := toJson "organizationMismatch" :: violations
+      let year := (← nat p "month") / 100
+      if !supportedYear year || (← str p "law") != "KZ-" ++ toString year then
+        violations := toJson "F183" :: violations
   let parallel ← parallelRun j
   let window ← trialWindow ((← j.getObjVal? "window").setObjVal! "asOf" (j.getObjValD "asOf"))
   let projects ← rows policy "projects"
+  if projects.contains (toJson "SAP") then
+    let cycles ← field policy "cycles" (α := List String)
+    let results ← opt policy "cycleResults" ([] : List Json)
+    let mut docs : Std.HashSet String := {}
+    for name in cycles, proof in results do
+      let doc ← payText proof "document"
+      if (← str proof "cycle") == name && (← str proof "result") == "passed" then
+        docs := docs.insert doc
+    if results.length != cycles.length || docs.size != cycles.length then
+      violations := toJson "F185" :: violations
   let evidence := j.getObjValD "evidence"
   let mut missing := obj []
   let mut required := pilotDocs
@@ -217,9 +246,11 @@ def pilotAudit (j : Json) : R Json := do
   for (code,fields) in required do
     let pending := fields.filter fun k => !evidenced evidence k
     if !pending.isEmpty then missing := missing.setObjVal! code (toJson pending)
-  let ok := (← rows checks "violations").isEmpty && (← missing.getObj?).size == 0 &&
+  let refs := (required.flatMap Prod.snd).filterMap fun k => (str evidence k).toOption
+  if refs.eraseDups.length != refs.length then violations := toJson "duplicateEvidence" :: violations
+  let ok := violations.isEmpty && (← missing.getObj?).size == 0 &&
     (← field parallel "eligible" : Bool) && (← field window "eligible" : Bool)
   return obj [("eligible",toJson ok),("missing",missing),("window",window),("parallel",parallel),
-    ("violations",checks.getObjValD "violations"),("productionApproved",toJson false)]
+    ("violations",toJson violations),("productionApproved",toJson false)]
 
 end Payroll.Domain

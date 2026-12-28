@@ -87,6 +87,10 @@ def report(data):
             through=key(cutoff),
             department=identifier(post["department"]),
         )
+        if kind == "transfer":
+            for field in ("main", "material"):
+                if field in prev:
+                    item.setdefault(field, prev[field])
         active[k] = item
         spans[k].append(item)
         docs.append(render(data, "agreement" if kind == "hire" else "amendment", item))
@@ -201,6 +205,19 @@ def report(data):
         issues.extend(history.pop("issues"))
         upcoming.extend(history.pop("upcoming"))
         service[person] = history
+    issues.extend(
+        rule(
+            "hrIntegrity",
+            dict(
+                asOf=data["asOf"],
+                people=data["people"],
+                countries=data.get("countries", []),
+                orders=orders,
+                active=list(active.values()),
+                archive=archive,
+            ),
+        )
+    )
     leave = leave_report(data, spans, people, docs, flag)
     return dict(
         **leave,

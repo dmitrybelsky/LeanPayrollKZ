@@ -1,3 +1,4 @@
+import LeanPayrollKZ.Assurance
 import LeanPayrollKZ.Institution
 import LeanPayrollKZ.Cutover
 import LeanPayrollKZ.SonoFormula
@@ -163,6 +164,15 @@ def evaluate (op : String) (j : Json) : Except String Json := do
   | "anomalyPilot" => Domain.anomalyPilot j
   | "sectorRate" => Domain.sectorRate j
   | "tariffSheet" => Domain.tariffSheet j
+  | "hrIntegrity" => Domain.hrIntegrity j
+  | "snapshotCheck" => Domain.snapshotCheck j
+  | "ledgerCheck" => Domain.ledgerCheck j
+  | "filingReceipt" => Domain.filingReceipt j
+  | "statementCheck" => Domain.statementCheck j
+  | "shiftAudit" => Domain.shiftAudit j
+  | "deliveryCheck" => Domain.deliveryCheck j
+  | "signalReview" => Domain.signalReview j
+  | "acceptanceGate" => Domain.acceptanceGate j
   | "workforce" => Domain.workforce j
   | "parallelRun" => Domain.parallelRun j
   | "trialWindow" => Domain.trialWindow j

@@ -69,6 +69,14 @@
           "gross": 8264499,
           "employer": 1000000
         }
+      ],
+      "costLedger": [
+        {
+          "person": "T",
+          "contract": "School1-C0",
+          "id": "L0",
+          "employer": 1000000
+        }
       ]
     },
     {
@@ -131,6 +139,14 @@
           "person": "T",
           "contract": "School2-C0",
           "gross": 8264499,
+          "employer": 1000000
+        }
+      ],
+      "costLedger": [
+        {
+          "person": "T",
+          "contract": "School2-C0",
+          "id": "L0",
           "employer": 1000000
         }
       ]
@@ -241,6 +257,20 @@
           "person": "W",
           "contract": "Hospital-C1",
           "gross": 7108000,
+          "employer": 1000000
+        }
+      ],
+      "costLedger": [
+        {
+          "person": "D",
+          "contract": "Hospital-C0",
+          "id": "L0",
+          "employer": 1000000
+        },
+        {
+          "person": "W",
+          "contract": "Hospital-C1",
+          "id": "L1",
           "employer": 1000000
         }
       ]

@@ -1,0 +1,36 @@
+{
+  "organization": "KZ",
+  "month": 202601,
+  "release": "3.1",
+  "snapshot": "S",
+  "revision": 1,
+  "documents": [
+    {
+      "id": "ACCRUE",
+      "month": 202601,
+      "posted": true,
+      "deleted": false
+    }
+  ],
+  "rules": "kz-2026-v2",
+  "payroll": [
+    {
+      "person": "A",
+      "contract": "CA",
+      "department": "D",
+      "gross": 30000000,
+      "opv": 3000000,
+      "vosms": 600000,
+      "basic_deduction": 0,
+      "taxable": 26400000,
+      "ipn": 2640000,
+      "net": 23760000,
+      "opvr": 1050000,
+      "oppv": 0,
+      "oosms": 900000,
+      "so": 1350000,
+      "sn": 1584000,
+      "gross_plus_employer": 34884000
+    }
+  ]
+}

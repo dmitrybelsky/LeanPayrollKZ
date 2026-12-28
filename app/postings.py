@@ -80,6 +80,7 @@ def postings(data, db=None):
                 expected=draft["entries"],
                 draft=data["draft"],
                 actual=data["actual"],
+                rollforward=data.get("rollforward", []),
                 temporaryAccounts=data.get("temporaryAccounts", []),
             ),
         )

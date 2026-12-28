@@ -292,6 +292,9 @@ def workforce (j : Json) : R Json := do
   let mut gross := 0
   let mut reports := #[]
   let mut issues := #[]
+  let mut coverage := true
+  let mut grossOk := true
+  let strict := units.any (has · "costLedger")
   for u in units do
     let org ← payText u "org"
     let program ← payText u "program"
@@ -318,6 +321,15 @@ def workforce (j : Json) : R Json := do
       let id ← payText c "id"
       ensure (!checks.contains id) "duplicateControl"
       checks := checks.insert id c
+    let mut ledger : Std.HashMap String Json := {}
+    for c in ← opt u "costLedger" ([] : List Json) do
+      let id ← payText c "id"
+      ensure (!ledger.contains id) "duplicateCost"
+      ledger := ledger.insert id c
+    if !has u "costLedger" || (actual.isEmpty && (← opt u "vacancy" "").trim.isEmpty) then
+      coverage := false
+      if strict || actual.isEmpty then
+        issues := issues.push (flagRow "F077" "missingCoverage" [("org",toJson org)])
     let mut costs := 0
     let mut people : Std.HashSet String := {}
     for line in ← rows sheet "lines" do
@@ -336,9 +348,25 @@ def workforce (j : Json) : R Json := do
       checks := checks.erase id
       ensure (["person","contract"].all (fun f => line.getObjValD f == c.getObjValD f)) "employeeScope"
       let diff := ((← nat c "gross"):Int) - (← nat line "gross")
+      if strict then
+        let attrs := [("org",toJson org),("id",toJson id)]
+        match ledger[id]? with
+        | none =>
+          coverage := false
+          issues := issues.push (flagRow "F166" "missingCost" attrs)
+        | some v =>
+          ledger := ledger.erase id
+          ensure (["person","contract"].all (fun f => v.getObjValD f == c.getObjValD f)) "costIdentity"
+          let delta := ((← nat c "employer") : Int) - (← nat v "employer")
+          if delta != 0 then
+            issues := issues.push (flagRow "F166" "employerMismatch" (("delta",toJson delta)::attrs))
+      if diff != 0 then grossOk := false
       if diff != 0 then issues := issues.push (flagRow "F166" "grossMismatch"
         [("org",toJson org),("id",toJson id),("delta",toJson diff)])
       costs := costs + (← nat c "employer")
+    if !ledger.isEmpty then
+      coverage := false
+      issues := issues.push (flagRow "F166" "missingActual" [("org",toJson org)])
     ensure (checks.isEmpty) "extraControl"
     let salary ← nat sheet "gross"
     let prior := programs.getObjValD program
@@ -353,6 +381,8 @@ def workforce (j : Json) : R Json := do
        ("lines",sheet.getObjValD "lines"),("control",u.getObjValD "control")]))
   return (costTotals plan gross employer).mergeObj (obj [("parent",toJson parent),("month",toJson ym),
     ("people",toJson staff.size),("units",toJson reports),("programs",programs),
-    ("issues",toJson issues),("matched",toJson issues.isEmpty)])
+    ("coverageComplete",toJson coverage),("grossMatched",toJson grossOk),
+    ("costMatched",toJson (coverage && issues.isEmpty)),("issues",toJson issues),
+    ("matched",toJson issues.isEmpty)])
 
 end Payroll.Domain

@@ -66,9 +66,24 @@ def postingCheck (j : Json) : R Json := do
     for k in ["person","document","kind","debit","credit"] do discard (payText e k)
   let draft ← compareSide temporaryAccounts "draft" expected (← rows j "draft")
   let actual ← compareSide temporaryAccounts "actual" expected (← rows j "actual")
-  let issues := draft ++ actual
+  let mut issues := draft ++ actual
+  let mut balances : Std.HashSet String := {}
+  for row in ← opt j "rollforward" ([] : List Json) do
+    let account ← payText row "account"
+    let normal ← payText row "normal"
+    ensure (!balances.contains account && ["debit","credit"].contains normal) "balanceScope"
+    balances := balances.insert account
+    let mut closing ← field row "opening" (α := Int)
+    for entry in ← rows j "actual" do
+      let n ← nat entry "amount"
+      for side in ["debit","credit"] do
+        if (← str entry side) == account then
+          closing := closing + (if normal == side then (n:Int) else -(n:Int))
+    let delta := closing - (← field row "closing" (α := Int))
+    if delta != 0 then issues := issues.push (flagRow "KZ21" "closingBalance"
+      [("account",toJson account),("delta",toJson delta)])
   -- Dispatch only the absent lines, never resend an accepted line to fix another.
-  let allowed := draft.isEmpty && actual.all (fun f => f.getObjValD "code" == toJson "missing")
+  let allowed := draft.isEmpty && issues.all (fun f => f.getObjValD "code" == toJson "missing")
   let missing := actual.toList.map (·.getObjValD "id")
   let pending := if allowed then expected.filter (fun e => missing.contains (e.getObjValD "id")) else []
   return obj [("ready",toJson issues.isEmpty),("issues",toJson issues),("pending",toJson pending)]
