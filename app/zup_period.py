@@ -70,16 +70,83 @@ def components(text):
             raise ValueError(f"{exc} row {n}") from exc
 
 
+def register_rows(text):
+    stream = csv.reader(io.StringIO(text, newline=""), delimiter=";", strict=True)
+    header = [
+        "Физлицо",
+        "Договор",
+        "Месяц",
+        "Регистр",
+        "Регистратор",
+        "Строка",
+        "Дата записи",
+        "Начислено",
+        "Исключено",
+        "Отработано",
+        "Норма",
+        "Единица",
+        "Оклад",
+        "Премия JSON",
+    ]
+    if next(stream, []) != header:
+        raise ValueError("invalidHeader")
+    fields = (
+        "person",
+        "contract",
+        "month",
+        "source",
+        "document",
+        "line",
+        "postedOn",
+        "gross",
+        "excluded",
+        "worked",
+        "norm",
+        "unit",
+        "salary",
+        "bonus",
+    )
+    for n, row in enumerate(stream, 2):
+        try:
+            if len(row) != len(header):
+                raise ValueError("invalidWidth")
+            item = {}
+            for key, raw in zip(fields, row):
+                if raw == "":
+                    continue
+                if key in ("month", "line", "postedOn"):
+                    item[key] = number(raw, True)
+                elif key in ("norm", "worked"):
+                    if not re.fullmatch(r"[+-]?[0-9]{1,10}", raw):
+                        raise ValueError("invalidTime")
+                    item[key] = int(raw)
+                elif key in ("gross", "excluded", "salary"):
+                    item[key] = number(raw, False)
+                elif key == "bonus":
+                    item[key] = json.loads(raw, object_pairs_hook=unique)
+                else:
+                    item[key] = identifier(raw)
+            yield item
+        except ValueError as exc:
+            raise ValueError(f"{exc} row {n}") from exc
+
+
 def load(folder, first, last, pin, last_month=12):
     raw = {}
     roles = ["scope", "profiles", "events", "schedule", "t13", "control"]
-    unified = any(p.stem in {"flows", "components"} for p in folder.iterdir())
+    present = {p.stem for p in folder.iterdir()}
+    unified = bool(present & {"flows", "components"})
     if unified:
         roles.extend(["flows", "components"])
+    registers = bool(present & {"registers", "movements"})
+    if registers:
+        roles.append("registers")
+    if "movements" in present:
+        roles.append("movements")
     for role in roles:
         choices = (
             ("json",)
-            if role in {"scope", "profiles", "events", "flows"}
+            if role in {"scope", "profiles", "events", "flows", "registers"}
             else ("csv", "xlsx")
         )
         candidates = [folder / f"{role}.{ext}" for ext in choices]
@@ -89,7 +156,11 @@ def load(folder, first, last, pin, last_month=12):
         p = found[0]
         raw[role] = (p, p.read_bytes())
     inventory = dict(
-        format="ZUP-period-v2" if unified else "ZUP-period-v1",
+        format="ZUP-period-v3"
+        if registers
+        else "ZUP-period-v2"
+        if unified
+        else "ZUP-period-v1",
         first=first,
         last=last,
         lastMonth=last_month,
@@ -112,13 +183,26 @@ def load(folder, first, last, pin, last_month=12):
                 )
             else:
                 text = control_text(
-                    p, raw=body, extra_keys=("Документ", "Версия", "Вид", "Приказ")
+                    p,
+                    raw=body,
+                    extra_keys=(
+                        "Документ",
+                        "Версия",
+                        "Вид",
+                        "Приказ",
+                        "Регистр",
+                        "Регистратор",
+                    ),
                 )
                 if role == "control":
                     external, data["fields"] = read_control(text)
                     data["external"] = [
                         dict(zip(KEYS, k), **v) for k, v in external.items()
                     ]
+                elif role == "movements":
+                    if "movements" in data["registers"]:
+                        raise ValueError("ambiguousMovements")
+                    data["registers"]["movements"] = list(register_rows(text))
                 elif role == "components":
                     data[role] = list(components(text))
                 else:
@@ -159,7 +243,13 @@ def protocol(result):
             label = "Начисление " + " / ".join(
                 identifier(d[f]) for f in ("document", "version", "kind")
             )
-        display = str if k in MINUTES else amount
+        unit = "мин" if k in MINUTES else "тг"
+        if k.startswith("history."):
+            label = "Средний " + " / ".join(
+                (identifier(d["order"]), identifier(d["version"]), k)
+            )
+            unit = {"day": "дн", "minute": "мин", "money": "тг"}[d["unit"]]
+        display = amount if unit == "тг" else str
         writer.writerow(
             [identifier(d[name]) for name in KEYS]
             + [label]
@@ -167,8 +257,36 @@ def protocol(result):
                 display(d[name]) if d.get(name) is not None else ""
                 for name in ("lean", "zup", "delta")
             ]
-            + ["мин" if k in MINUTES else "тг"]
+            + [unit]
         )
+    if "averageCheck" in result:
+        info = result["averageCheck"]
+        writer.writerow(
+            [
+                "Движения регистров",
+                info["movements"],
+                "Месяцев по версиям",
+                info["months"],
+                "История совпала" if info["verified"] else "Проверить историю",
+            ]
+        )
+    if "componentsCompared" in result:
+        for w in result["warnings"]:
+            code = str(w["warning"])
+            comment = {
+                "transferEvidenceReview": "Проверить подтверждение перечисления взыскателю",
+                "unallocatedActPayment": "Уточнить распределение платежа по актам",
+                "beforeClarification": "Проверить предел СО по нескольким договорам до 08.02.2025",
+            }.get(code, "Проверить основание")
+            writer.writerow(
+                [
+                    "Проверка",
+                    identifier(w["person"]),
+                    identifier(w["period"]) if w.get("period") else w.get("month", ""),
+                    "Код " + code,
+                    comment,
+                ]
+            )
     for field in result["unchecked"]:
         writer.writerow(["Без проверки", LABELS.get(field, field)])
     for q in result.get("quarters", []):
@@ -187,6 +305,11 @@ def main():
     p.add_argument("--first", type=int, default=2025)
     p.add_argument("--last", type=int, default=2026)
     p.add_argument("--last-month", type=int, choices=range(1, 13), default=12)
+    p.add_argument(
+        "--require-registers",
+        action="store_true",
+        help="Require primary movements for average earnings",
+    )
     p.add_argument("--prior", type=Path)
     p.add_argument("--prior-pin")
     p.add_argument(
@@ -202,6 +325,8 @@ def main():
         if args.inventory:
             print(json.dumps(data, sort_keys=True))
             return 0
+        if args.require_registers and "registers" not in data:
+            raise ValueError("missingRegisters")
         if (args.prior is None) != (args.prior_pin is None):
             raise ValueError("priorPinRequired")
         if args.prior:

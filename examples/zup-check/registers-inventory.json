@@ -1,0 +1,19 @@
+{
+    "files": {
+        "components.csv": "93f296b92c5edd7f91a2a3c6579e5591d89db8dc07fa81dca44df0f1bdf36a94",
+        "control.csv": "8a36769e358808c7d21aa09f4cedb37143e9c3ea50a28dba0800459ade0c772c",
+        "events.json": "d8cb1e7e85f27dec93fc91508ca6dceb82dfed67a60dff563fbbf9d8af24f0fb",
+        "flows.json": "ae7cb25e7d044f664521a7663484431c488593d02846d1133ccf224ca087a3a8",
+        "movements.csv": "04129b8922746bac4c21fba3dbc4d646a7e839a83001703fc88d26440a2d687a",
+        "profiles.json": "67a6c840cddbc0eb3c079f72fdf28a78bb67e1ee38256a8f4569ea8dac875d6f",
+        "registers.json": "6a164d765ac461e669adb3e28b10998516cfdd8ab7a2c2255ba0b922ffc17a17",
+        "schedule.csv": "4518cd14db905dfbc5a7f5fe77f35d870809aabfdf86bf171a40f7998de6fde5",
+        "scope.json": "32e0b30671f8f5d8b0d5eca63d0bbc200a0ac522c299e1ec94f9d6798ca294d7",
+        "t13.csv": "a476928b538dcfdaf25bca9e878144882fc77fe3a5c3b41159e4f0c44b6470a1"
+    },
+    "first": 2025,
+    "format": "ZUP-period-v3",
+    "last": 2026,
+    "lastMonth": 12,
+    "sha256": "4f7ae950598a4352f7a3315b5277a9e8955345fc1358107d78af20c0e59d8890"
+}

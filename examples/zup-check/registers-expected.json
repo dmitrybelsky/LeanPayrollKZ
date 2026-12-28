@@ -1,0 +1,142 @@
+{
+    "averageCheck": {
+        "months": 34,
+        "movements": 68,
+        "verified": true,
+        "versions": [
+            {
+                "average": {
+                    "denominator": 1,
+                    "numerator": 1200000,
+                    "rate": 1200000,
+                    "source": "current"
+                },
+                "contract": "C",
+                "cutoff": 20250601,
+                "gross": 6000000,
+                "order": "L2025",
+                "organization": "KZ",
+                "person": "P",
+                "version": "v1"
+            },
+            {
+                "average": {
+                    "denominator": 1,
+                    "numerator": 1500000,
+                    "rate": 1500000,
+                    "source": "current"
+                },
+                "contract": "C",
+                "cutoff": 20250701,
+                "gross": 7500000,
+                "order": "L2025",
+                "organization": "KZ",
+                "person": "P",
+                "version": "v2"
+            },
+            {
+                "average": {
+                    "denominator": 1,
+                    "numerator": 1200000,
+                    "rate": 1200000,
+                    "source": "current"
+                },
+                "contract": "C",
+                "cutoff": 20260601,
+                "gross": 6000000,
+                "order": "L2026",
+                "organization": "KZ",
+                "person": "P",
+                "version": "v1"
+            },
+            {
+                "average": {
+                    "denominator": 1,
+                    "numerator": 1500000,
+                    "rate": 1500000,
+                    "source": "current"
+                },
+                "contract": "C",
+                "cutoff": 20260701,
+                "gross": 7500000,
+                "order": "L2026",
+                "organization": "KZ",
+                "person": "P",
+                "version": "v2"
+            }
+        ]
+    },
+    "checked": [
+        "gross",
+        "opv",
+        "vosms",
+        "ipn",
+        "net",
+        "opvr",
+        "oppv",
+        "oosms",
+        "so",
+        "sn",
+        "gross_plus_employer",
+        "basic_deduction",
+        "taxable",
+        "withheld",
+        "employer",
+        "paid",
+        "balance",
+        "scheduled_minutes",
+        "worked_minutes"
+    ],
+    "compared": 28,
+    "componentsCompared": 58,
+    "controlRows": 28,
+    "differences": [],
+    "endToEnd": false,
+    "months": 24,
+    "people": 1,
+    "priorSHA256": null,
+    "productionApproved": false,
+    "scope": {
+        "asOf": 20261231,
+        "base": "DEMO",
+        "organization": "KZ",
+        "release": "synthetic",
+        "revision": 1,
+        "snapshot": "S1"
+    },
+    "sha256": "4f7ae950598a4352f7a3315b5277a9e8955345fc1358107d78af20c0e59d8890",
+    "status": "review",
+    "totals": {
+        "basic_deduction": 0,
+        "closing": 0,
+        "employer": 114256000,
+        "gross": 760000000,
+        "gross_plus_employer": 874256000,
+        "ipn": 66700000,
+        "net": 594045000,
+        "oosms": 21600000,
+        "opening": 0,
+        "oppv": 1000000,
+        "opv": 76000000,
+        "opvr": 21600000,
+        "paid": 594045000,
+        "sn": 37656000,
+        "so": 34200000,
+        "taxable": 667000000,
+        "vosms": 15200000,
+        "withheld": 165955000
+    },
+    "unchecked": [],
+    "warnings": [
+        {
+            "period": "2025-06",
+            "person": "P",
+            "warning": "transferEvidenceReview"
+        },
+        {
+            "period": "2026-06",
+            "person": "P",
+            "warning": "transferEvidenceReview"
+        }
+    ]
+}

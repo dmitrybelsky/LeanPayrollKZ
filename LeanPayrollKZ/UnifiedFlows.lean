@@ -1,5 +1,4 @@
-import LeanPayrollKZ.PayrollEvidence
-import LeanPayrollKZ.Allocation
+import LeanPayrollKZ.ServiceActs
 
 namespace Payroll.Domain.Existing
 open Lean
@@ -255,6 +254,7 @@ def readFlows (calculate : Json → Json) (j scope : Json) (org : String) (asOf 
   let shifts ← readShifts inputs policy org asOf
   let mut result ← readLeaves calculate shifts inputs policy (j.getObjValD "events") org asOf
   let mut approved ← indexLines (← rows policy "services") ["document"]
+  let mut grouped : Std.TreeMap (String × Nat) (List Json) := {}
   for item in ← rows inputs "services" do
     let act ← item.getObjVal? "act"
     let terms ← item.getObjVal? "terms"
@@ -267,14 +267,20 @@ def readFlows (calculate : Json → Json) (j scope : Json) (org : String) (asOf 
     let fee ← nat terms "fee"
     ensure ((← job a) == owner && (← nat a "month") == ym && (← nat act "signedOn") ≤ asOf &&
       (← field terms "independent" : Bool) && fee > 0 && has terms "facts") "serviceScope"
-    ensure (!result.services.contains id) "duplicateServiceMonth"
     let k := (owner,periodLabel ym)
     ensure (!result.benefits.contains k && !result.shifts.contains k) "serviceContract"
     result := post result k doc "1" "service" fee (← nat act "signedOn")
     let data := obj [("department",toJson (← payText a "department")),("contract",toJson owner.2),
       ("person",toJson owner.1),("document",toJson doc),("act",act),("terms",terms)]
     let data := if has a "opening" then data.setObjVal! "opening" (a.getObjValD "opening") else data
-    result := {result with services := result.services.insert id data}
+    grouped := grouped.insert id (data :: grouped.getD id [])
+  for (id,entries) in grouped do
+    let month ← serviceMonth id.2 entries
+    if id.2 / 100 == 2025 && (← byContract entries).length > 1 &&
+        entries.any (fun r => ((nat (r.getObjValD "act") "signedOn").toOption.getD 0) < 20250208) then
+      result := {result with warnings := result.warnings.push (obj [
+        ("period",toJson (periodLabel id.2)),("person",toJson id.1),("warning",toJson "beforeClarification")])}
+    result := {result with services := result.services.insert id month}
   ensure approved.isEmpty "missingService"
   return result
 
@@ -284,7 +290,7 @@ def serviceInput (m service : Json) (parts : List Json) : R Json := do
   let terms ← service.getObjVal? "terms"
   let act ← service.getObjVal? "act"
   ensure (!["serviceAct","services","gross","contracts","contractFacts","targetNet","assignment",
-    "collection","earnings","expenses","segments","payMix","sector"].any (has m)) "serviceProfile"
+    "earnings","expenses","segments","payMix","sector"].any (has m)) "serviceProfile"
   let data := m.setObjVal! "serviceAct" act
   if parts.isEmpty then
     ensure ((← str m "regime") == "contract" && !has terms "treaty" &&
@@ -296,7 +302,7 @@ def serviceInput (m service : Json) (parts : List Json) : R Json := do
 
 -- The mixed assessment includes service deductions and fee, but its SO and
 -- employer cost belong to employment. Service SO is withheld from the fee.
-def serviceRows (item service : Json) (parts : List Json) : R (List Json) := do
+def serviceRows (item service input : Json) (parts : List Json) : R (List Json) := do
   let s ← field item "slip" (α := Slip)
   let mut wages := []
   let fee ← nat (service.getObjValD "terms") "fee"
@@ -309,7 +315,9 @@ def serviceRows (item service : Json) (parts : List Json) : R (List Json) := do
   let tax : Int ← field source "ipn"
   let held := (opv+health+social : Nat) + tax
   let net := (fee:Int)-held
-  ensure (net ≥ 0 && (← nat item "oppv") == 0) "serviceAllocation"
+  let oppv ← nat item "oppv"
+  let collected ← opt (item.getObjValD "collection") "total" (0 : Nat)
+  ensure (net ≥ 0 && tax ≥ 0) "serviceAllocation"
   if !parts.isEmpty then
     ensure (fee ≤ s.gross && fee ≤ s.gross_plus_employer && opv ≤ s.opv && health ≤ s.vosms &&
       taxable ≤ s.taxable && basic ≤ s.basic_deduction) "serviceSplit"
@@ -321,16 +329,16 @@ def serviceRows (item service : Json) (parts : List Json) : R (List Json) := do
       ipn := s.ipn-tax
       basic_deduction := s.basic_deduction-basic
       taxable := s.taxable-taxable
-      net := s.net-net}
+      net := s.net + collected - net}
     let shares ← parts.mapM (fromJson? (α := ContractShare))
-    wages ← fromJson? (← allocatePay shares wage (← nat item "month") 0 0 0 [])
-  let line := obj [("contract",service.getObjValD "contract"),("department",service.getObjValD "department"),
-    ("gross",toJson fee),("opv",toJson opv),("vosms",toJson health),("ipn",toJson tax),
-    ("so",toJson social),("net",toJson net),("withheld",toJson held),("taxable",toJson taxable),
-    ("basic_deduction",toJson basic),("gross_plus_employer",toJson fee),
-    ("opvr",toJson 0),("oppv",toJson 0),("sn",toJson 0),("oosms",toJson 0),("employer",toJson 0),
-    ("serviceTiming",item.getObjValD "serviceTiming"),("serviceCalculation",source)]
-  let all := wages ++ [line]
+    wages ← fromJson? (← allocatePay shares wage (← nat item "month") (← opt input "hazardous" (0 : Nat)) oppv 0 [])
+  let acts ← splitActs service source basic taxable tax.toNat
+  let allocated ← distributeWrits item input (wages ++ acts)
+  let mut contracts ← joinActs (allocated.drop wages.length)
+  if acts.length == 1 then
+    contracts := contracts.map fun line => line.mergeObj (obj [
+      ("serviceTiming",item.getObjValD "serviceTiming"),("serviceCalculation",source)])
+  let all := allocated.take wages.length ++ contracts
   for name in ["gross","opv","vosms","ipn","net","opvr","oppv","oosms","sn","employer",
       "gross_plus_employer","taxable","basic_deduction","withheld","so"] do
     let total := (← all.mapM (fun a => field a name (α := Int))).sum
@@ -339,12 +347,17 @@ def serviceRows (item service : Json) (parts : List Json) : R (List Json) := do
     ensure (total == (← field reference name (α := Int)) + extra) ("serviceConservation " ++ name)
   return all
 
-def componentCheck (result : Json) (actual : Array Json) (control : List Json) : R Json := do
+def componentCheck (actDetail : Bool) (result : Json) (actual : Array Json) (control : List Json) : R Json := do
   let keys := ["organization","department","person","contract","period","document","version","kind"]
   let mut expected := #[]
   for r in actual do
     let base := obj ((keys.take 5).map fun k => (k,r.getObjValD k))
     for c in ← rows r "components" do expected := expected.push (base.mergeObj c)
+    if actDetail then
+      for act in ← opt r "acts" ([] : List Json) do
+        for name in ["opv","vosms","so","ipn","collected","net"] do
+          expected := expected.push (base.mergeObj (obj [("document",act.getObjValD "document"),
+            ("version",toJson "1"),("kind",toJson ("act." ++ name)),("value",act.getObjValD name)]))
   let a ← indexLines expected.toList keys
   for r in control do discard (field r "value" (α := Int))
   let b ← indexLines control keys

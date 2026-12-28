@@ -24,3 +24,4 @@ runs/
 
 !examples/zup-period/*.csv
 !examples/zup-unified/*.csv
+!examples/zup-registers/*.csv

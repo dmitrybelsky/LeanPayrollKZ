@@ -1,3 +1,4 @@
+import LeanPayrollKZ.AverageRegisters
 import LeanPayrollKZ.UnifiedFlows
 import LeanPayrollKZ.StatementLedger
 import LeanPayrollKZ.Comparison
@@ -208,21 +209,25 @@ private def prepare (flows : Flows) (j scope : Json) (org : String) (months : Li
       changes := changes.erase k
   ensure (flows.benefits.keys.all state.traces.contains && flows.shifts.keys.all state.traces.contains) "orphanFlow"
   let employees := state.balances
-  for ((person,ym),svc) in flows.services do
-    let key ← job svc
-    let k := (key,periodLabel ym)
-    let doc ← payText svc "document"
-    discard (payText svc "department")
-    ensure (months.contains ym && !employees.contains key) "serviceContract"
-    if state.balances.contains key then
-      ensure (!has svc "opening") "duplicateOpening"
-    else
-      state := {state with balances := state.balances.insert key (← field svc "opening")}
-    let trace := obj [("source",toJson doc),("document",toJson doc),("kind",toJson "service"),
-      ("components",toJson (flows.postings.getD k #[])),("scheduled_minutes",toJson 0),("worked_minutes",toJson 0)]
-    let id := (person,ym)
-    state := {state with traces := state.traces.insert k trace, shares := state.shares.insert id (state.shares.getD id [])}
-    covered := covered.insert ym
+  for ((person,ym),month) in flows.services do
+    for (contract,acts) in ← byContract (← rows month "acts") do
+      let key := (person,contract)
+      let k := (key,periodLabel ym)
+      let svc := acts.headD Json.null
+      let doc ← payText svc "document"
+      ensure (acts.all (fun a => a.getObjValD "department" == svc.getObjValD "department")) "serviceDepartment"
+      ensure (months.contains ym && !employees.contains key) "serviceContract"
+      let openings := acts.filter (has · "opening")
+      if state.balances.contains key then
+        ensure openings.isEmpty "duplicateOpening"
+      else
+        ensure (openings.length == 1) "serviceOpening"
+        state := {state with balances := state.balances.insert key (← field (openings.headD Json.null) "opening")}
+      let trace := obj [("source",toJson doc),("document",toJson doc),("kind",toJson "service"),
+        ("components",toJson (flows.postings.getD k #[])),("scheduled_minutes",toJson 0),("worked_minutes",toJson 0)]
+      let id := (person,ym)
+      state := {state with traces := state.traces.insert k trace, shares := state.shares.insert id (state.shares.getD id [])}
+      covered := covered.insert ym
   ensure (covered.size == months.length && plan.isEmpty && tab.isEmpty && changes.isEmpty) "uncoveredPeriodOrExtraRow"
   return state
 
@@ -249,6 +254,12 @@ private def replay (calculate : Json → Json) (j : Json) : R Json := do
   let mut shares := sheet.shares
   let mut balances := sheet.balances
   let (receipts,returns) ← paidByKey (j.getObjValD "events") scope asOf
+  let mut actPayments : Std.TreeMap Key (List Json) := {}
+  for e in ← rows (j.getObjValD "events") "payments" do
+    let k := (← job e,periodLabel (← nat e "month"))
+    if (sheet.traces.getD k Json.null).getObjValD "kind" == toJson "service" then
+      actPayments := actPayments.insert k (e :: actPayments.getD k [])
+    else ensure (!has e "act") "unknownPaymentAct"
   let mut paid := receipts
   let mut actual := #[]
   let mut warnings := flows.warnings
@@ -265,17 +276,25 @@ private def replay (calculate : Json → Json) (j : Json) : R Json := do
       let ym ← nat m "month"
       let key := (person,ym)
       let some parts := shares[key]? | throw "missingAssignment"
+      let parts ← hazardShares m parts
       let input ← if let some service := flows.services[key]? then serviceInput m service parts else do
         ensure ((← str m "regime") == "company" && !["gross","contracts","services","serviceAct","assignment","targetNet"].any (has m))
           "unsupportedProfile"
         pure (m.setObjVal! "contracts" (toJson parts))
       inputs := inputs.push (input.setObjVal! "matrix" (toJson true))
       shares := shares.erase key
-    let result := calculate (ledger.setObjVal! "months" (toJson inputs))
+    -- These two keys describe allocations in the file adapter. Keep the
+    -- strict tax ledger schema and its independent input validation intact.
+    let taxInputs ← inputs.mapM fun m => do
+      let mut row := Json.obj ((← m.getObj?).erase compare "hazardBases")
+      if let .ok c := m.getObjVal? "collection" then
+        row := row.setObjVal! "collection" (Json.obj ((← c.getObj?).erase compare "protected"))
+      return row
+    let result := calculate (ledger.setObjVal! "months" (toJson taxInputs))
     if has result "error" then throw ("taxes " ++ (← str result "error"))
     let assessed ← rows result "months"
     ensure (assessed.length == inputs.size) "taxPeriods"
-    for item in assessed do
+    for item in assessed, input in inputs do
       let ym ← nat item "month"
       let slip ← item.getObjVal? "slip"
       let version ← payText slip "version"
@@ -284,8 +303,16 @@ private def replay (calculate : Json → Json) (j : Json) : R Json := do
       for warning in ← rows item "warnings" do
         warnings := warnings.push (obj [("period",toJson (periodLabel ym)),("person",toJson person),("warning",warning)])
       let allocations ← if let some svc := flows.services[(person,ym)]? then
-          serviceRows item svc (sheet.shares.getD (person,ym) [])
-        else rows item "allocations"
+          serviceRows item svc input (← hazardShares input (sheet.shares.getD (person,ym) []))
+        else do
+          let ordinary ← rows item "allocations"
+          if !has (input.getObjValD "collection") "protected" then pure ordinary
+          else
+            let before ← ordinary.mapM fun part => do
+              let n ← nat part "collected"
+              return part.mergeObj (obj [("net",toJson ((← nat part "net")+n)),("collected",toJson 0),
+                ("withheld",toJson ((← nat part "withheld")-n))])
+            distributeWrits item input before
       for part in allocations do
         let key := (person,← payText part "contract")
         let k := (key,periodLabel ym)
@@ -298,6 +325,14 @@ private def replay (calculate : Json → Json) (j : Json) : R Json := do
         let line := part.mergeObj trace |>.mergeObj (obj [("person",toJson person),("organization",toJson org),
           ("period",toJson (periodLabel ym)),("version",toJson version),("basis",edition.getObjValD "basis"),
           ("matrix",item.getObjValD "matrix"),("opening",toJson opening),("returned",toJson (returns.getD k 0)),("paid",toJson payment),("balance",toJson balance)])
+        let line ← if has scope "unified" then writComponents line item else pure line
+        let mut line := line
+        if has line "acts" then
+          let (settled,pending) ← actCash line (actPayments.getD k []).reverse
+          line := settled
+          if pending then
+            warnings := warnings.push (obj [("person",toJson person),("contract",toJson key.2),
+              ("period",toJson k.2),("warning",toJson "unallocatedActPayment")])
         for fieldName in money do
           if fieldName == "balance" then continue
           let n : Int ← field line fieldName
@@ -311,7 +346,9 @@ private def replay (calculate : Json → Json) (j : Json) : R Json := do
   totals := totals.setObjVal! "closing" (toJson balances.values.sum)
   let result ← zupMatch (obj [("actual",toJson actual),("external",j.getObjValD "external"),
     ("fields",j.getObjValD "fields"),("labels",toJson metrics),("core",toJson metrics),("trip",Json.arr #[])])
-  let result ← if has j "components" then componentCheck result actual (← rows j "components") else pure result
+  let actDetail ← opt (scope.getObjValD "unified") "actDetail" false
+  let result ← if has j "components" then componentCheck actDetail result actual (← rows j "components") else pure result
+  let result ← verifyAverages calculate j scope result
   let verdict ← str result "status"
   let status := if verdict == "matched" && !warnings.isEmpty then "review" else verdict
   let meta := obj (["base","release","snapshot","organization","asOf","revision"].map fun k => (k,scope.getObjValD k))
@@ -332,6 +369,7 @@ private def deltaReport (prior current old now : Json) : R (Array Json) := do
     let after ← rows (current.getObjValD "events") k
     ensure (after.take before.length == before) "paymentHistory"
   checkFlowHistory prior current
+  preserveRegisters prior current
   let mut previous ← index old "rows" org
   let mut changes := #[]
   for r in ← rows now "rows" do
