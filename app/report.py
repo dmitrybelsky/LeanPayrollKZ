@@ -642,12 +642,14 @@ def decision_notes(m, x):
                                f'{amount(part["roundingGap"])} ₸. Сверьте порядок перечисления.</p>')
             else:
                 out.append('<p>До 2025 года СО с ГПХ не удерживаются.</p>')
-        if facts := contract.get("facts"):
-            signs = {"jobFunction": "трудовая функция", "personalSubordination": "личное исполнение с подчинением распорядку",
-                     "wage": "зарплата за труд"}
-            summary = ", ".join(name for key, name in signs.items() if facts[key]) or "признаки не заявлены"
-            out.append(f'<p>Договор от {facts["signedOn"]} · {summary}.</p>')
         out.append(f'<p>Проверка договора · {html.escape(contract["review"])}</p>')
+    if facts := x.get("contractFacts") or x.get("services", {}).get("facts"):
+        signs = {"jobFunction": "трудовая функция", "personalSubordination": "личное исполнение с подчинением распорядку",
+                 "wage": "зарплата за труд"}
+        summary = ", ".join(name for key, name in signs.items() if facts[key]) or "признаки не заявлены"
+        out.append(f'<p>Договор от {facts["signedOn"]} · {summary}.</p>')
+        if "renewedOn" in facts:
+            out.append(f'<p>Новое соглашение от {facts["renewedOn"]}.</p>')
     if bases := m.get("eligible"):
         labels = {"pension": "ОПВ", "employerPension": "ОПВР", "health": "ОСМС", "social": "СО"}
         method = {"start": "на начало месяца", "end": "на конец месяца", "segments": "по интервалам"}

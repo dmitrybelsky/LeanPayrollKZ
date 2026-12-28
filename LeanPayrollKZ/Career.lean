@@ -203,7 +203,7 @@ def careerAverage (q : Career) (date week hours : Nat) (basis : String)
   let rows := imported ++ history.map fun m =>
     let (worked,norm) := if basis == "day" then (m.worked,m.norm) else
       (m.workedMinuteBP/(10000/scale),m.normMinuteBP/(10000/scale))
-    (⟨m.month,m.basicPay,0,worked,norm,(m.terms.getLast?.map (·.salary)).getD 0⟩ : History)
+    (⟨m.month,m.basicPay,0,worked,norm,(m.terms.getLast?.map (·.salary)).getD 0,none⟩ : History)
   let mut bonuses := []
   let mut excluded := []
   for a in q.awards do

@@ -166,11 +166,15 @@ def scaleComparison (r : Rules) (prev : Opening) (s : Slip) : NonresidentScale :
   ⟨threshold,prev.taxable,lower,s.taxable-lower,s.ipn,monthly,s.ipn-monthly⟩
 
 structure ContractFacts where
+  renewedOn? : Option Nat
   signedOn : Nat
   jobFunction : Bool
   personalSubordination : Bool
   wage : Bool
   deriving FromJson, ToJson
+
+def ContractFacts.effectiveSigning (f : ContractFacts) : Nat :=
+  f.renewedOn?.getD f.signedOn
 
 structure SocialRounding where
   method : String
@@ -187,6 +191,16 @@ structure Services where
   socialLimit? : Option String
   deriving FromJson, ToJson
 
+def checkFacts (ym : Nat) (f : ContractFacts) (asWage := false) : Except String String := do
+  if !validDate f.signedOn || !validDate f.effectiveSigning ||
+      f.effectiveSigning < f.signedOn || f.effectiveSigning/100 > ym then throw "invalidSigningDate"
+  if f.jobFunction || f.personalSubordination || f.wage then
+    if asWage then return "employment"
+    if f.effectiveSigning ≥ 20260608 then throw "employmentRequired"
+    throw "contractReview"
+  if asWage then throw "contractReview"
+  return "independent"
+
 -- Arts. 26(1-1) and 27 of the Labour Code. The relevant date is signing.
 def qualify (ym : Nat) (x : Services) : Except String String := do
   if x.review.trim.isEmpty || x.fee == 0 then throw "contractReview"
@@ -194,13 +208,10 @@ def qualify (ym : Nat) (x : Services) : Except String String := do
     if ym ≥ 202606 then throw "contractFactsRequired"
     if !x.independent then throw "contractReview"
     return "legacyReview"
-  if !validDate f.signedOn || f.signedOn/100 > ym then throw "invalidSigningDate"
-  if f.jobFunction || f.personalSubordination || f.wage then
-    if !x.independent && x.socialLimit?.isNone && x.socialRounding?.isNone && x.treaty?.isNone then return "employment"
-    if f.signedOn ≥ 20260608 then throw "employmentRequired"
-    throw "contractReview"
-  if !x.independent then throw "contractReview"
-  return "independent"
+  let asWage := !x.independent && x.socialLimit?.isNone && x.socialRounding?.isNone && x.treaty?.isNone
+  let decision ← checkFacts ym f asWage
+  if !x.independent && !asWage then throw "contractReview"
+  return decision
 
 structure ServicePart where
   treaty? : Option TreatyResult

@@ -3,6 +3,20 @@ import LeanPayrollKZ.Time
 open Lean
 namespace Payroll
 
+-- Item 9, appendix to Order 908. The value is already included in excluded.
+structure SafetyIssue where
+  id : String
+  date : Nat
+  kind : String
+  amount : Nat
+  deriving FromJson, ToJson, BEq
+
+private def validIssue (ym : Nat) (x : SafetyIssue) : Bool :=
+  evidenceDate x.date && x.date/100 == ym && x.amount > 0 && !x.id.trim.isEmpty &&
+    (["milk","equivalentFood","workwear","ppe"].contains x.kind ||
+      if x.date < 20260608 then x.kind == "specialDiet"
+      else ["therapeuticDiet","preventiveDiet"].contains x.kind)
+
 structure History where
   month : Nat
   gross : Nat
@@ -10,6 +24,7 @@ structure History where
   worked : Nat
   norm : Nat
   salary : Nat
+  safetyIssues? : Option (List SafetyIssue) := none
   deriving FromJson, ToJson
 structure Bonus where
   id : String
@@ -137,6 +152,13 @@ def averageFor (date week hours : Nat) (basis : String) (hired salary indexSalar
   if !validYM hired || hired > event then throw "invalidHistory"
   if history.any (fun h => !validYM h.month || h.month < hired) then throw "invalidHistory"
   if hasDups (history.map (fun h => h.month)) then throw "invalidHistory"
+  let mut seen := Std.HashSet.emptyWithCapacity (α := String)
+  for h in history do
+    if let some issues := h.safetyIssues? then
+      if (issues.map (·.amount)).sum > h.excluded then throw "invalidSafetyIssue"
+      for x in issues do
+        if !validIssue h.month x || seen.contains x.id.trim then throw "invalidSafetyIssue"
+        seen := seen.insert x.id.trim
   if hasDups (bonuses.map (fun b => b.id)) || bonuses.any (fun b => !validBonus b) then
     throw "invalidBonus"
   let bonuses := bonuses.filter fun b => !excludedAward (b.category?.getD "system") date

@@ -139,7 +139,7 @@ private def sicknessPay (job : LeaveJob) (b : Benefits) (blocked : List Nat)
   let terms := {b with events := illnesses, absences := exclusions, historical? := none, leaveChange? := none}
   let some history := job.sickDays? | return ← eventResults terms earlier b.leaveChange?
   -- Ordinary sick leave uses days even where the leave balance uses minutes.
-  let money := fun (h : History) => (h.month,h.gross,h.excluded,h.salary)
+  let money := fun (h : History) => (h.month,h.gross,h.excluded,h.salary,h.safetyIssues?)
   if history.map money != b.history.map money then throw "sickHistoryMismatch"
   eventResults {terms with basis := "day", history} earlier b.leaveChange?
 

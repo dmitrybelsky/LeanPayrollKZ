@@ -185,6 +185,16 @@ private def canonicalPeriod (p : String) : Bool := Id.run do
   let some m := ms.toNat? | return false
   return 1000 ≤ y && y ≤ 9999 && 1 ≤ m && m ≤ 12 && monthKey (100*y+m) == p
 
+-- A liquidation return may close before the end of the payroll month.
+def serviceCutoff (m : Json) (cutoff : Nat) : R Unit := do
+  let check := fun (date : Nat) (code : String) => ensure (validDate date && date ≤ cutoff) code
+  if has m "serviceAct" then
+    check (← nat (m.getObjValD "serviceAct") "signedOn") "futureServiceAct"
+  for facts in [m.getObjValD "contractFacts", (m.getObjValD "services").getObjValD "facts"] do
+    if facts == Json.null then continue
+    check (← nat facts "signedOn") "futureContract"
+    if has facts "renewedOn" then check (← nat facts "renewedOn") "futureContract"
+
 def formLedger (j : Json) : R Json := do
   let year ← nat j "year"
   let q ← nat j "quarter"
@@ -224,6 +234,7 @@ def formLedger (j : Json) : R Json := do
     if has o "unallocated" then warnings := (← str o "unallocated")::warnings
     if carried || p < start then continue
     let m ← o.getObjVal? "terms"
+    serviceCutoff m cutoff
     warnings := (← opt r "warnings" ([] : List String)) ++ warnings
     if (← str m "regime") != "company" || ["sector","services","crossBorder"].any (has m) ||
         r.getObjValD "expenses" != Json.null && r.getObjValD "expenses" != toJson 0 && r.getObjValD "expenses" != Json.arr #[] then

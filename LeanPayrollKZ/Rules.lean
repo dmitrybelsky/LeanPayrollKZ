@@ -109,6 +109,9 @@ def evaluate (op : String) (j : Json) : Except String Json := do
   | "clockMarks" => Domain.clockMarks j
   | "registerTotals" => Domain.registerTotals j
   | "migrationTotals" => Domain.migrationTotals j
+  | "serviceCutoff" => do
+    Domain.serviceCutoff (← j.getObjVal? "terms") (← Domain.nat j "cutoff")
+    return toJson true
   | "formLedger" => Domain.formLedger j
   | "coverage" => Domain.coverage j
   | "controlAmounts" => Domain.controlAmounts j

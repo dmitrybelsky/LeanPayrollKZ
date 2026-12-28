@@ -10,7 +10,8 @@ def contractDecision (j : Json) : R Json := do
   let service : Services ← field j "service"
   ensure (validDate (ym*100+1) && service.independent && service.facts?.isSome) "contractFactsRequired"
   match qualify ym service with
-  | .ok _ => return obj [("regime",toJson "contract"), ("gross",toJson service.fee)]
+  | .ok _ => return obj [("regime",toJson "contract"), ("gross",toJson service.fee),
+    ("contractFacts",toJson service.facts?)]
   | .error code => return obj [("error",toJson code)]
 
 

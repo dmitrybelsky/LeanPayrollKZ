@@ -96,6 +96,7 @@ private def qualifyingMinors (children : List FamilyChild) : Except String Nat :
 structure TaxMonth where
   opvAllocation? : Option PensionAllocation
   serviceAct? : Option ServiceAct
+  contractFacts? : Option ContractFacts
   residenceChange? : Option ResidenceChange
   sector? : Option SectorWage
   agroRelief? : Option Bool
@@ -584,12 +585,14 @@ private def assessMonth (m : TaxMonth) (birth : Nat) (prev : Opening) (used : Cr
     if special.length != 1 || !x.direct?.getD false || r.year < 2024 || birth+55 > r.year ||
         ["retired","ageOnly"].contains m.status || x.amount != livingMinimum r.year then
       throw "professionalPaymentReview"
-  let qualification ← m.services?.mapM (qualify m.month)
+  if m.contractFacts?.isSome && !contract then throw "contractReview"
+  let qualification ← if contract then m.contractFacts?.mapM (fun f => checkFacts m.month f)
+    else m.services?.mapM (qualify m.month)
   let reclassified := qualification == some "employment"
   if let some act := m.serviceAct? then
     if (!contract && m.services?.isNone) || reclassified || act.document.trim.isEmpty ||
         !validDate act.signedOn || act.signedOn/100 != m.month ||
-        m.services?.any (fun x => x.facts?.any (·.signedOn > act.signedOn)) then
+        (m.contractFacts? <|> m.services?.bind (·.facts?)).any (·.effectiveSigning > act.signedOn) then
       throw "invalidServiceAct"
   let extraWage := if reclassified then (m.services?.map (·.fee)).getD 0 else 0
   let gross := m.gross + extraWage + (expenses.map (·.taxable)).sum
@@ -610,7 +613,8 @@ private def assessMonth (m : TaxMonth) (birth : Nat) (prev : Opening) (used : Cr
   let regular := gross - totals.ipn
   let objects := if additions.isEmpty then bases else
     some (⟨regular+totals.opv,regular+totals.opvr,regular+totals.vosms,regular+totals.so⟩ : EligiblePay)
-  let localCoverage ← if bases.isSome then pure {} else coverageFor m birth
+  let fee := if reclassified then none else m.services?
+  let localCoverage ← if bases.isSome then pure {} else coverageFor {m with services? := fee} birth
   let nonresident := m.crossBorder?.any (fun x => x.tax == "nonresident")
   let c ← match m.crossBorder? with
     | none => pure localCoverage
@@ -626,8 +630,9 @@ private def assessMonth (m : TaxMonth) (birth : Nat) (prev : Opening) (used : Cr
   if harmful > 0 && (m.evidence?.getD "").trim.isEmpty then throw "missingEvidence"
   let oppv ← if !c.professional then pure 0 else payment r (harmful * 5) 100
   let claims ← claimRoom m r used extras.medicalRelief
-  if m.services?.isSome && (m.regime != "company" || m.personal?.isSome ||
-      m.dependants?.isSome || m.family?.isSome || claims.other != 0) then throw "contractReview"
+  if m.services?.isSome && m.regime != "company" then throw "contractReview"
+  if fee.isSome && (m.personal?.isSome || m.dependants?.isSome ||
+      m.family?.isSome || claims.other != 0) then throw "contractReview"
   if m.regime == "single" then return ← singleAssessment m r prev used oppv birth c
   let room := claims.personal + claims.dependent + claims.other
   if nonresident && (m.basic || room != 0 || used != {} || m.personal?.getD false ||
@@ -667,7 +672,6 @@ private def assessMonth (m : TaxMonth) (birth : Nat) (prev : Opening) (used : Cr
     claims.other - (applied - personal - dependent)⟩
   let reduction := if nonresident || contract || hub then 0
     else gross - excludedNet - s.opv - s.vosms - s.basic_deduction - applied - s.taxable
-  let fee := if reclassified then none else m.services?
   let (s, services) ← match fee with
     | none => pure (s,none)
     | some x => do
@@ -703,8 +707,14 @@ private def firstTopUp (reaches : Nat → Except String Bool) (start stop : Nat)
 private def wageTopUp (m : TaxMonth) (birth : Nat) (prev : Opening) (used : Credits)
     (extras : Earnings) : Except String Nat := do
   let some target := m.targetNet? | return 0
-  if m.regime != "company" || m.services?.isSome || m.segments?.isSome ||
+  if m.regime != "company" || m.segments?.isSome ||
       m.expenses?.isSome || m.crossBorder?.isSome || target == 0 then throw "targetReview"
+  -- Keep the source in the final assessment, but search over the entire wage.
+  let m ← match m.services? with
+    | none => pure m
+    | some x => do
+      if x.independent || (← qualify m.month x) != "employment" then throw "targetReview"
+      pure {m with services? := none, gross := m.gross + x.fee}
   let reaches := fun (delta : Nat) => do
     let a ← assessMonth {m with gross := m.gross + delta} birth prev used extras
     pure (decide (a.slip.net ≥ (target : Int) + extras.noncash))
@@ -750,7 +760,8 @@ private def paymentMatrix (m : TaxMonth) (birth : Nat) (a : Assessment) (extras 
       classify m.month "@fee" "employment" x.fee 0 else serviceObjects m.month "@fee" x.fee
     lines := part :: lines
   if m.segments?.isNone then
-    let localProfile ← coverageFor m birth
+    let localProfile ← coverageFor (if a.qualification? == some "employment" then
+      {m with services? := none} else m) birth
     let coverage ← match m.crossBorder? with
       | none => pure localProfile
       | some x => foreignCoverage x localProfile
@@ -859,6 +870,12 @@ def assessTaxes (q : TaxLedger) (advances : List Nat := []) : Except String Json
           {a.slip.closing with basic := prev.basic, unused := prev.unused}}}
       else a
     let mut detail := toJson a
+    if a.qualification? == some "employment" then
+      let some source := m.services? | throw "contractFactsRequired"
+      let some f := source.facts? | throw "contractFactsRequired"
+      detail := detail.setObjVal! "reclassified" (Json.mkObj [
+        ("signedOn", toJson f.signedOn), ("effectiveSigning", toJson f.effectiveSigning),
+        ("amount", toJson source.fee), ("document", toJson source.review)])
     if let some w := m.sector? then detail := detail.setObjVal! "sector" (toJson w)
     if m.regime == "agriculture" then
       detail := detail.setObjVal! "agroRule" (toJson (if m.month < 202601 then "700" else "557"))
@@ -909,7 +926,7 @@ def assessTaxes (q : TaxLedger) (advances : List Nat := []) : Except String Json
     if m.healthCertificate?.isSome then warnings := "agentCertificateReview" :: warnings
     if m.familyClaim?.isSome then warnings := "familyAwardReview" :: warnings
     if let some mix := m.payMix? then
-      if mix.evidence.trim.isEmpty || m.regime == "contract" || m.services?.isSome ||
+      if mix.evidence.trim.isEmpty || m.regime == "contract" || a.services?.isSome ||
           m.expenses?.isSome || extras.noncash > 0 || entries.any (fun e => aidKind e || e.kind == "aid") ||
           mix.oneTime + mix.base > a.slip.gross || mix.oneTime == a.slip.gross then
         throw "invalidPayMix"
@@ -927,7 +944,9 @@ def assessTaxes (q : TaxLedger) (advances : List Nat := []) : Except String Json
     if extras.healthOnly > 0 then warnings := "zoneEvidenceReview" :: warnings
     if entries.any downtime then
       warnings := (if m.month ≥ 202307 then "idleActCheck" else "idleContractCheck") :: warnings
-    if a.qualification? == some "legacyReview" then warnings := "contractFactsReview" :: warnings
+    if a.qualification? == some "legacyReview" ||
+        (m.regime == "contract" && m.month ≥ 202606 && m.contractFacts?.isNone) then
+      warnings := "contractFactsReview" :: warnings
     if a.eligible?.isSome then warnings := "midMonthReview" :: warnings
     if a.services?.any (fun x => x.roundingGap > 0) then
       warnings := "socialRoundingReview" :: warnings
