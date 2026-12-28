@@ -6,12 +6,13 @@ open Lean
 
 -- One monthly assessment. Every act still has its own qualification, date
 -- and source document. The representative act is used only by assessTaxes.
-def serviceMonth (ym : Nat) (entries : List Json) : R Json := do
+def serviceMonth (ym asOf : Nat) (entries : List Json) (decision : Option Json) : R Json := do
   let key := fun (a : Json) => ((str a "contract").toOption.getD "", (str a "document").toOption.getD "")
   let acts := entries.mergeSort fun a b => compare (key a) (key b) != .gt
   let some first := acts.head? | throw "missingService"
   let terms := first.getObjValD "terms"
   let mut total := 0
+  let mut portions : Array ServicePortion := #[]
   for a in acts do
     let t := a.getObjValD "terms"
     let x ← fromJson? (α := Services) t
@@ -21,10 +22,35 @@ def serviceMonth (ym : Nat) (entries : List Json) : R Json := do
     ensure (validDate date && date / 100 == ym &&
       x.facts?.any (·.effectiveSigning ≤ date)) "invalidServiceAct"
     ensure ((← qualify ym x) == "independent") "contractReview"
-    ensure (["treaty","socialRounding","socialLimit"].all
+    if let some z := x.treaty? then
+      ensure (z.workDay ≤ date && date ≤ z.paidOn && z.paidOn ≤ asOf && z.received ≤ asOf) "actCertificateDate"
+    portions := portions.push ⟨← payText a "document",x.fee,x.treaty?⟩
+    ensure (x.socialLimit?.all (fun z => ["shared","separate"].contains z) &&
+      x.socialRounding?.all (fun z => ["sources","combined"].contains z.method &&
+        !z.evidence.trim.isEmpty)) "invalidServiceMethod"
+    ensure (decision.isSome || ["socialRounding","socialLimit"].all
       (fun k => t.getObjValD k == terms.getObjValD k)) "incompatibleActs"
     total := total + x.fee
-  return obj [("acts",toJson acts),("terms",terms.setObjVal! "fee" (toJson total)),("act",first.getObjValD "act")]
+  let data := obj [("acts",toJson acts),("act",first.getObjValD "act")]
+  let terms := (Json.obj ((← terms.getObj?).erase compare "treaty")).setObjVal! "fee" (toJson total)
+  let mut data := data.setObjVal! "terms" terms
+  if let some d := decision then
+    let method ← payText d "socialLimit"
+    let date ← nat d "date"
+    discard (payText d "document")
+    discard (payText d "approvedBy")
+    ensure (validDate date && date/100 ≥ ym && date ≤ asOf &&
+      ["shared","separate"].contains method) "invalidServiceDecision"
+    ensure (ym < 202601 || method == "shared") "sharedLimitRequired"
+    let mut resolved := Json.obj ((← terms.getObj?).erase compare "socialRounding")
+    if has d "socialRounding" then
+      let r ← field d "socialRounding" (α := SocialRounding)
+      ensure (toJson r == d.getObjValD "socialRounding") "invalidServiceDecision"
+      resolved := resolved.setObjVal! "socialRounding" (toJson r)
+    else ensure (method == "separate") "roundingDecisionRequired"
+    data := data.mergeObj (obj [("decision",d),("terms",resolved.setObjVal! "socialLimit" (toJson method))])
+  if portions.any (·.treaty?.isSome) then return data.setObjVal! "servicePortions" (toJson portions)
+  return data
 
 def byContract (entries : List Json) : R (List (String × List Json)) := do
   let mut groups : Std.TreeMap String (List Json) := {}
@@ -42,7 +68,7 @@ def actTotals (lines : List Json) : R Json := do
 
 -- Allocate in canonical contract / document order. Each deduction consumes
 -- only the remaining cash, so a rounding tie cannot overdraw a small act.
-def splitActs (service source : Json) (basic taxable ipn : Nat) : R (List Json) := do
+def splitActs (service source item : Json) (basic taxable ipn : Nat) : R (List Json) := do
   let acts ← rows service "acts"
   let gross ← acts.mapM fun a => nat (a.getObjValD "terms") "fee"
   let opv ← shareMoney (← nat source "opv") gross
@@ -53,17 +79,33 @@ def splitActs (service source : Json) (basic taxable ipn : Nat) : R (List Json) 
   let cash := available.zipWith Nat.sub social
   let deductions ← shareMoney basic cash
   let weights := if taxable == gross.sum then gross else cash.zipWith Nat.sub deductions
-  let bases ← shareMoney taxable weights
+  let reliefs ← opt item "actReliefs" ([] : List Json)
+  let bases ← if has service "servicePortions" then do
+      ensure (reliefs.map (·.getObjValD "document") == acts.map (·.getObjValD "document") &&
+        (← reliefs.mapM (nat · "fee")) == gross) "actRelief"
+      reliefs.mapM (nat · "taxable")
+    else shareMoney taxable weights
+  ensure (bases.sum == taxable) "actRelief"
   let taxes ← shareMoney ipn bases
   let mut result := #[]
   for (a,i) in acts.zipIdx do
     let held := opv[i]! + health[i]! + social[i]! + taxes[i]!
     ensure (held ≤ gross[i]!) "serviceAllocation"
-    result := result.push (obj [("contract",a.getObjValD "contract"),("document",a.getObjValD "document"),
+    let mut line := obj [("contract",a.getObjValD "contract"),("document",a.getObjValD "document"),
       ("department",a.getObjValD "department"),("signedOn",(a.getObjValD "act").getObjValD "signedOn"),
       ("gross",toJson gross[i]!),("opv",toJson opv[i]!),("vosms",toJson health[i]!),
       ("so",toJson social[i]!),("basic_deduction",toJson deductions[i]!),("taxable",toJson bases[i]!),
-      ("ipn",toJson taxes[i]!),("withheld",toJson held),("net",toJson (gross[i]!-held)),("collected",toJson 0)])
+      ("ipn",toJson taxes[i]!),("withheld",toJson held),("net",toJson (gross[i]!-held)),("collected",toJson 0)]
+    if has service "decision" then
+      let keys := ["limitApplied","rounding","wageBase","feeBase","ceiling","sharedBase","separateBase","so"]
+      let methodInfo := obj (keys.map (fun k => (k,source.getObjValD k)))
+      line := line.mergeObj (obj [("decision",service.getObjValD "decision"),("socialMethod",methodInfo)])
+    if let some relief := reliefs[i]? then
+      if has relief "treaty" then
+        let z := (a.getObjValD "terms").getObjValD "treaty"
+        line := line.mergeObj (obj [("treaty",relief.getObjValD "treaty"),("certificate",z.getObjValD "certificate"),
+          ("paidOn",z.getObjValD "paidOn")])
+    result := result.push line
   return result.toList
 
 def joinActs (lines : List Json) : R (List Json) := do
@@ -182,6 +224,7 @@ def actCash (line : Json) (payments : List Json) : R (Json × Bool) := do
       ensure (doc.isEmpty || index.contains [doc]) "unknownPaymentAct"
       for a in acts do
         if doc.isEmpty || doc == (← str a "document") then
+          if has a "paidOn" then ensure ((← nat e "date") == (← nat a "paidOn")) "actPaymentDate"
           ensure ((← nat e "date") ≥ (← nat a "signedOn")) "receiptBeforeAct"
       paid := paid.insert doc (paid.getD doc 0 + amount)
       refs := refs.insert (← payText e "id") doc
@@ -195,6 +238,7 @@ def actCash (line : Json) (payments : List Json) : R (Json × Bool) := do
     let doc ← str a "document"
     let net ← nat a "net"
     let settled := if pooled then net else paid.getD doc 0
+    if has a "paidOn" then ensure (settled == net && !returned.contains doc) "actPaymentEvidence"
     sum := sum + settled
     detail := detail.push (a.mergeObj (obj [("paid",toJson settled),
       ("returned",toJson (returned.getD doc 0)),("balance",toJson ((net : Int) - settled))]))

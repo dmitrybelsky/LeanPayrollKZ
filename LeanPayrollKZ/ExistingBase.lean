@@ -1,3 +1,4 @@
+import LeanPayrollKZ.WritBank
 import LeanPayrollKZ.AverageRegisters
 import LeanPayrollKZ.UnifiedFlows
 import LeanPayrollKZ.StatementLedger
@@ -263,6 +264,7 @@ private def replay (calculate : Json → Json) (j : Json) : R Json := do
   let mut paid := receipts
   let mut actual := #[]
   let mut warnings := flows.warnings
+  let mut bankOrders := #[]
   let mut people : Std.HashSet String := {}
   let mut totals := obj []
   for profile in ← rows j "profiles" do
@@ -302,6 +304,10 @@ private def replay (calculate : Json → Json) (j : Json) : R Json := do
       ensure (edition.getObjValD "version" == toJson version && (← str slip "period") == periodLabel ym) "editionMismatch"
       for warning in ← rows item "warnings" do
         warnings := warnings.push (obj [("period",toJson (periodLabel ym)),("person",toJson person),("warning",warning)])
+      if has item "collection" then
+        for o in ← rows (item.getObjValD "collection") "orders" do
+          if (← nat o "transferred") > 0 then
+            bankOrders := bankOrders.push (o.mergeObj (obj [("person",toJson person),("month",toJson ym)]))
       let allocations ← if let some svc := flows.services[(person,ym)]? then
           serviceRows item svc input (← hazardShares input (sheet.shares.getD (person,ym) []))
         else do
@@ -349,11 +355,12 @@ private def replay (calculate : Json → Json) (j : Json) : R Json := do
   let actDetail ← opt (scope.getObjValD "unified") "actDetail" false
   let result ← if has j "components" then componentCheck actDetail result actual (← rows j "components") else pure result
   let result ← verifyAverages calculate j scope result
+  let (result,remainingWarnings) ← checkBank j scope bankOrders result warnings
   let verdict ← str result "status"
-  let status := if verdict == "matched" && !warnings.isEmpty then "review" else verdict
+  let status := if verdict == "matched" && !remainingWarnings.isEmpty then "review" else verdict
   let meta := obj (["base","release","snapshot","organization","asOf","revision"].map fun k => (k,scope.getObjValD k))
   let summary := result.mergeObj (obj [("scope",meta),("months",toJson months.length),("people",toJson people.size),
-    ("totals",totals),("warnings",toJson warnings),("status",toJson status),
+    ("totals",totals),("warnings",toJson remainingWarnings),("status",toJson status),
     ("endToEnd",toJson false),("productionApproved",toJson false)])
   return summary.setObjVal! "rows" (toJson actual)
 
@@ -370,6 +377,7 @@ private def deltaReport (prior current old now : Json) : R (Array Json) := do
     ensure (after.take before.length == before) "paymentHistory"
   checkFlowHistory prior current
   preserveRegisters prior current
+  preserveBank prior current
   let mut previous ← index old "rows" org
   let mut changes := #[]
   for r in ← rows now "rows" do

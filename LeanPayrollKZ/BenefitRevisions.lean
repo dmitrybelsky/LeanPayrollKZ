@@ -60,6 +60,15 @@ private def changesFor (keys : List Account) (before after : Books) : Array Json
         ("total",toJson delta.total)])
   return items
 
+-- The ordinal is assigned by the source, not by the file reader.
+def revisionTime (r : Json) (day : Nat) (timed : Bool) : R (Nat × Nat) := do
+  ensure (has r "minute" == timed && has r "sequence" == timed) "incompleteTimestamp"
+  if !timed then return (day*1440+1439,0)
+  let minute ← nat r "minute"
+  let seq ← nat r "sequence"
+  ensure (minute < 1440 && seq > 0) "invalidTimestamp"
+  return (day*1440+minute,seq)
+
 def benefitRevisions (evaluate : Json → Json) (j : Json) : R Json := do
   exactKeys j ["mode","person","order","versions","payments"]
   let person ← reference j "person"
@@ -67,7 +76,8 @@ def benefitRevisions (evaluate : Json → Json) (j : Json) : R Json := do
   let versions ← uniqueDocuments (← rows j "versions")
   ensure (!versions.isEmpty)
   let mut prev := ""
-  let mut last := 0
+  let timed := has (versions.headD Json.null) "minute"
+  let mut last : Nat × Nat := (0,0)
   let mut books : Books := []
   let mut known := []
   let mut owners := []
@@ -76,8 +86,10 @@ def benefitRevisions (evaluate : Json → Json) (j : Json) : R Json := do
   for v in versions do
     let id ← str v "id"
     let date ← nat v "date"
-    exactKeys v (["id","date","request"] ++ (if prev.isEmpty then [] else ["parent"]))
-    ensure (date ≥ last && (← opt v "parent" "") == prev) "brokenRevision"
+    let time ← revisionTime v date timed
+    exactKeys v (["id","date","request"] ++ (if timed then ["minute","sequence"] else []) ++
+      (if prev.isEmpty then [] else ["parent"]))
+    ensure ((compare time last == .gt || (!timed && time == last)) && (← opt v "parent" "") == prev) "brokenRevision"
     let q ← v.getObjVal? "request"
     ensure (["singleLeave","concurrentLeave"].contains (← str q "mode"))
     current := evaluate q
@@ -86,12 +98,13 @@ def benefitRevisions (evaluate : Json → Json) (j : Json) : R Json := do
     ensure (prev.isEmpty || owners == who) "changedOwners"
     owners := who
     known := (known ++ next.map Prod.fst).eraseDups
-    changes := changes.push (obj [("id",toJson id),("date",toJson date),
+    let stamp := if timed then ["minute","sequence"].map (fun k => (k,v.getObjValD k)) else []
+    changes := changes.push (obj (stamp ++ [("id",toJson id),("date",toJson date),
       ("jobs",current.getObjValD "jobs"),("warnings",current.getObjValD "warnings"),
-      ("items",toJson (changesFor known books next))])
+      ("items",toJson (changesFor known books next))]))
     books := next
     prev := id
-    last := date
+    last := time
   let payments ← uniqueDocuments (← rows j "payments")
   let mut paid : List (Account × Nat) := []
   for p in payments do

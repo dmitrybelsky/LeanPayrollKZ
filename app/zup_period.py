@@ -88,7 +88,11 @@ def register_rows(text):
         "Оклад",
         "Премия JSON",
     ]
-    if next(stream, []) != header:
+    actual = next(stream, [])
+    timed = actual == header + ["Минута", "Порядок"]
+    if timed:
+        header = actual
+    elif actual != header:
         raise ValueError("invalidHeader")
     fields = (
         "person",
@@ -106,6 +110,8 @@ def register_rows(text):
         "salary",
         "bonus",
     )
+    if timed:
+        fields += ("minute", "sequence")
     for n, row in enumerate(stream, 2):
         try:
             if len(row) != len(header):
@@ -114,7 +120,7 @@ def register_rows(text):
             for key, raw in zip(fields, row):
                 if raw == "":
                     continue
-                if key in ("month", "line", "postedOn"):
+                if key in ("month", "line", "postedOn", "minute", "sequence"):
                     item[key] = number(raw, True)
                 elif key in ("norm", "worked"):
                     if not re.fullmatch(r"[+-]?[0-9]{1,10}", raw):
@@ -126,6 +132,31 @@ def register_rows(text):
                     item[key] = json.loads(raw, object_pairs_hook=unique)
                 else:
                     item[key] = identifier(raw)
+            yield item
+        except ValueError as exc:
+            raise ValueError(f"{exc} row {n}") from exc
+
+
+def bank_rows(text):
+    stream = csv.reader(io.StringIO(text, newline=""), delimiter=";", strict=True)
+    header = "Операция;Перевод;Физлицо;Месяц;Взыскание;Документ;Получатель;Счет;Валюта;Дата;Минута;Статус;Сумма;Исходная операция".split(
+        ";"
+    )
+    keys = "id transferRef person month order document recipient account currency date minute status amount original".split()
+    if next(stream, []) != header:
+        raise ValueError("invalidHeader")
+    for n, row in enumerate(stream, 2):
+        try:
+            if len(row) != len(keys):
+                raise ValueError("invalidWidth")
+            item = {}
+            for key, value in zip(keys, row):
+                if key == "original" and value == "":
+                    continue
+                if key in ("month", "date", "minute", "amount"):
+                    item[key] = number(value, key != "amount")
+                else:
+                    item[key] = identifier(value)
             yield item
         except ValueError as exc:
             raise ValueError(f"{exc} row {n}") from exc
@@ -143,10 +174,14 @@ def load(folder, first, last, pin, last_month=12):
         roles.append("registers")
     if "movements" in present:
         roles.append("movements")
+    if present & {"bank", "receipts"}:
+        roles.append("bank")
+    if "receipts" in present:
+        roles.append("receipts")
     for role in roles:
         choices = (
             ("json",)
-            if role in {"scope", "profiles", "events", "flows", "registers"}
+            if role in {"scope", "profiles", "events", "flows", "registers", "bank"}
             else ("csv", "xlsx")
         )
         candidates = [folder / f"{role}.{ext}" for ext in choices]
@@ -156,7 +191,9 @@ def load(folder, first, last, pin, last_month=12):
         p = found[0]
         raw[role] = (p, p.read_bytes())
     inventory = dict(
-        format="ZUP-period-v3"
+        format="ZUP-period-v4"
+        if "bank" in raw
+        else "ZUP-period-v3"
         if registers
         else "ZUP-period-v2"
         if unified
@@ -192,6 +229,11 @@ def load(folder, first, last, pin, last_month=12):
                         "Приказ",
                         "Регистр",
                         "Регистратор",
+                        "Операция",
+                        "Перевод",
+                        "Взыскание",
+                        "Получатель",
+                        "Счет",
                     ),
                 )
                 if role == "control":
@@ -199,6 +241,10 @@ def load(folder, first, last, pin, last_month=12):
                     data["external"] = [
                         dict(zip(KEYS, k), **v) for k, v in external.items()
                     ]
+                elif role == "receipts":
+                    if "rows" in data["bank"]:
+                        raise ValueError("ambiguousBankRows")
+                    data["bank"]["rows"] = list(bank_rows(text))
                 elif role == "movements":
                     if "movements" in data["registers"]:
                         raise ValueError("ambiguousMovements")
@@ -259,6 +305,51 @@ def protocol(result):
             ]
             + [unit]
         )
+    if "bankCheck" in result:
+        info = result["bankCheck"]
+        writer.writerow(
+            [
+                "Выписка",
+                identifier(info["statement"]),
+                "Исполнено операций",
+                info["executed"],
+                "Подтверждено, тг",
+                amount(info["confirmed"]),
+            ]
+        )
+        writer.writerow(
+            [
+                "Перевод",
+                "Взыскание",
+                "План, тг",
+                "Исполнено, тг",
+                "Возврат, тг",
+                "Подтверждено, тг",
+                "Отклонение, тг",
+                "Итог",
+            ]
+        )
+        for t in info["transfers"]:
+            writer.writerow(
+                [
+                    identifier(t["transferRef"]),
+                    identifier(t["order"]),
+                    *[
+                        amount(t[k])
+                        for k in ("expected", "gross", "returned", "confirmed", "delta")
+                    ],
+                    "Совпало" if t["matched"] else "Проверить",
+                ]
+            )
+        for issue in info["issues"]:
+            writer.writerow(
+                [
+                    "Проверить",
+                    identifier(issue["transferRef"]),
+                    identifier(issue["operation"]) if "operation" in issue else "",
+                    issue["code"],
+                ]
+            )
     if "averageCheck" in result:
         info = result["averageCheck"]
         writer.writerow(
@@ -270,6 +361,19 @@ def protocol(result):
                 "История совпала" if info["verified"] else "Проверить историю",
             ]
         )
+        if "deferred" in info:
+            writer.writerow(["Движений после среза", info["deferred"]])
+            for v in info["versions"]:
+                writer.writerow(
+                    [
+                        "Срез",
+                        identifier(v["order"]),
+                        identifier(v["version"]),
+                        v["cutoff"],
+                        v["minute"],
+                        v["sequence"],
+                    ]
+                )
     if "componentsCompared" in result:
         for w in result["warnings"]:
             code = str(w["warning"])
@@ -310,6 +414,7 @@ def main():
         action="store_true",
         help="Require primary movements for average earnings",
     )
+    p.add_argument("--require-bank", action="store_true")
     p.add_argument("--prior", type=Path)
     p.add_argument("--prior-pin")
     p.add_argument(
@@ -325,6 +430,8 @@ def main():
         if args.inventory:
             print(json.dumps(data, sort_keys=True))
             return 0
+        if args.require_bank and "bank" not in data:
+            raise ValueError("missingBank")
         if args.require_registers and "registers" not in data:
             raise ValueError("missingRegisters")
         if (args.prior is None) != (args.prior_pin is None):

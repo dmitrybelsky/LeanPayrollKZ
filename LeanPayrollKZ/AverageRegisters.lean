@@ -6,6 +6,7 @@ open Lean
 private abbrev MovementKey := String × String × Nat
 private abbrev MonthKey := String × String × Nat
 private structure RegisterBook where
+  timed : Bool := false
   entries : Std.TreeMap MonthKey (List Json) := {}
   identifiers : Std.TreeSet MovementKey := {}
   departments : Std.TreeMap (String × String) String := {}
@@ -22,7 +23,9 @@ private def readBook (scope data : Json) : R RegisterBook := do
   let moves ← rows data "movements"
   ensure (sources.eraseDups == sources && moves.length == (← nat policy "count") && !moves.isEmpty)
     "registerInventory"
-  let mut book : RegisterBook := {}
+  let timed ← opt policy "intraday" false
+  let mut book : RegisterBook := {timed}
+  let mut stamps : Std.TreeSet (String × String × Nat × Nat) := {}
   for a in ← rows scope "assignments" do
     let key := (← payText a "person",← payText a "contract")
     book := {book with departments := book.departments.insert key (← payText a "department")}
@@ -31,6 +34,11 @@ private def readBook (scope data : Json) : R RegisterBook := do
     let ym ← nat r "month"
     let d ← nat r "postedOn"
     let key := (← payText r "person",← payText r "contract",ym)
+    let time ← revisionTime r d timed
+    if timed then
+      let stamp := (key.1,key.2.1,time)
+      ensure (!stamps.contains stamp) "ambiguousMovementTime"
+      stamps := stamps.insert stamp
     ensure (id.2.2 > 0 && !book.identifiers.contains id) "duplicateMovement"
     ensure (evidenceDate (ym*100+1) && evidenceDate d && d ≤ (← nat scope "asOf") && d/100 ≥ ym)
       "movementDate"
@@ -40,7 +48,7 @@ private def readBook (scope data : Json) : R RegisterBook := do
       | "time" => ["unit","worked","norm"]
       | "tariff" => ["salary"]
       | _ => ["bonus"]
-    ensure ((← r.getObj?).size == 7 + fields.length && fields.all (has r)) "movementFields"
+    ensure ((← r.getObj?).size == (if timed then 9 else 7) + fields.length && fields.all (has r)) "movementFields"
     book := {book with
       identifiers := book.identifiers.insert id
       entries := book.entries.insert key (r :: book.entries.getD key [])}
@@ -48,6 +56,7 @@ private def readBook (scope data : Json) : R RegisterBook := do
 
 private structure Check where
   used : Std.TreeSet MovementKey := {}
+  deferred : Std.TreeSet MovementKey := {}
   issues : Array Json := #[]
   months : Nat := 0
   versions : Array Json := #[]
@@ -67,10 +76,16 @@ private def rebuild (book : RegisterBook) (state : Check) (meta b : Json)
     let ym ← nat h "month"
     let mut sums := obj []
     let mut refs := #[]
+    let limit ← revisionTime meta cutoff book.timed
     for r in book.entries.getD (person,contract,ym) [] do
-      if (← nat r "postedOn") > cutoff then continue
-      next := {next with used := next.used.insert (← movementId r)}
-      refs := refs.push (obj (["source","document","line","postedOn"].map fun k => (k,r.getObjValD k)))
+      let time ← revisionTime r (← nat r "postedOn") book.timed
+      let id ← movementId r
+      if compare time limit == .gt then
+        if book.timed && !next.used.contains id then
+          next := {next with deferred := next.deferred.insert id}
+        continue
+      next := {next with used := next.used.insert id, deferred := next.deferred.erase id}
+      refs := refs.push (obj ((["source","document","line","postedOn"] ++ (if book.timed then ["minute","sequence"] else [])).map fun k => (k,r.getObjValD k)))
       if has r "unit" then ensure ((← str r "unit") == unit) "historyUnit"
       if has r "bonus" then
         let bonus := r.getObjValD "bonus"
@@ -137,10 +152,16 @@ def verifyAverages (calculate : Json → Json) (j scope result : Json) : R Json 
     let person ← payText q "person"
     let order ← payText q "order"
     discard (indexLines (← rows q "versions") ["id"])
+    let mut lastDay := 0
     for v in ← rows q "versions" do
       let day ← nat v "date"
+      ensure (book.timed || lastDay != day) "intradayRequired"
+      lastDay := day
       let meta := obj [("person",toJson person),("organization",scope.getObjValD "organization"),
         ("order",toJson order),("version",v.getObjValD "id"),("cutoff",toJson day)]
+      discard (revisionTime v day book.timed)
+      let meta := if book.timed then meta.mergeObj (obj [("minute",v.getObjValD "minute"),
+        ("sequence",v.getObjValD "sequence")]) else meta
       let mut req ← v.getObjVal? "request"
       let before := state.issues.size
       for key in ["job","main","secondary"] do
@@ -158,9 +179,10 @@ def verifyAverages (calculate : Json → Json) (j scope result : Json) : R Json 
           let info := meta.mergeObj (obj [("contract",job.getObjValD "contract"),
             ("average",event.getObjValD "average"),("gross",event.getObjValD "gross")])
           state := {state with versions := state.versions.push info}
-  ensure (state.months > 0 && state.used.size == book.identifiers.size) "unusedMovement"
+  ensure (state.months > 0 && state.used.size + state.deferred.size == book.identifiers.size) "unusedMovement"
   let report := obj [("movements",toJson state.used.size),("months",toJson state.months),
     ("versions",toJson state.versions),("verified",toJson state.issues.isEmpty)]
+  let report := if book.timed then report.setObjVal! "deferred" (toJson state.deferred.size) else report
   let checked := result.setObjVal! "averageCheck" report
   if state.issues.isEmpty then return checked
   let diffs := (← rows result "differences") ++ state.issues.toList

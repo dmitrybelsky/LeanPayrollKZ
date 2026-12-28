@@ -1,0 +1,238 @@
+{
+    "averageCheck": {
+        "deferred": 0,
+        "months": 34,
+        "movements": 68,
+        "verified": true,
+        "versions": [
+            {
+                "average": {
+                    "denominator": 1,
+                    "numerator": 1200000,
+                    "rate": 1200000,
+                    "source": "current"
+                },
+                "contract": "C",
+                "cutoff": 20250601,
+                "gross": 6000000,
+                "minute": 660,
+                "order": "L2025",
+                "organization": "KZ",
+                "person": "P",
+                "sequence": 1,
+                "version": "v1"
+            },
+            {
+                "average": {
+                    "denominator": 1,
+                    "numerator": 1500000,
+                    "rate": 1500000,
+                    "source": "current"
+                },
+                "contract": "C",
+                "cutoff": 20250601,
+                "gross": 7500000,
+                "minute": 660,
+                "order": "L2025",
+                "organization": "KZ",
+                "person": "P",
+                "sequence": 50,
+                "version": "v2"
+            },
+            {
+                "average": {
+                    "denominator": 1,
+                    "numerator": 1200000,
+                    "rate": 1200000,
+                    "source": "current"
+                },
+                "contract": "C",
+                "cutoff": 20260601,
+                "gross": 6000000,
+                "minute": 660,
+                "order": "L2026",
+                "organization": "KZ",
+                "person": "P",
+                "sequence": 1,
+                "version": "v1"
+            },
+            {
+                "average": {
+                    "denominator": 1,
+                    "numerator": 1500000,
+                    "rate": 1500000,
+                    "source": "current"
+                },
+                "contract": "C",
+                "cutoff": 20260601,
+                "gross": 7500000,
+                "minute": 660,
+                "order": "L2026",
+                "organization": "KZ",
+                "person": "P",
+                "sequence": 50,
+                "version": "v2"
+            }
+        ]
+    },
+    "bankCheck": {
+        "confirmed": 6255000,
+        "executed": 5,
+        "issues": [],
+        "statement": "ST-1",
+        "transfers": [
+            {
+                "confirmed": 3127500,
+                "currency": "KZT",
+                "delta": 0,
+                "document": "ORDER2025",
+                "excess": 0,
+                "expected": 3127500,
+                "gross": 3227500,
+                "issuedOn": 20250628,
+                "matched": true,
+                "minute": 660,
+                "month": 202506,
+                "operations": [
+                    {
+                        "amount": 2000000,
+                        "date": 20250628,
+                        "id": "BANK-2025-0",
+                        "minute": 700,
+                        "status": "executed"
+                    },
+                    {
+                        "amount": 1127500,
+                        "date": 20250628,
+                        "id": "BANK-2025-1",
+                        "minute": 701,
+                        "status": "executed"
+                    },
+                    {
+                        "amount": 100000,
+                        "date": 20250701,
+                        "id": "RT-25",
+                        "minute": 701,
+                        "original": "BANK-2025-1",
+                        "status": "returned"
+                    },
+                    {
+                        "amount": 100000,
+                        "date": 20250702,
+                        "id": "RE-25",
+                        "minute": 701,
+                        "status": "executed"
+                    }
+                ],
+                "order": "WR2025",
+                "outstanding": 0,
+                "person": "P",
+                "priorUnremitted": 0,
+                "recipient": "R2025",
+                "returned": 100000,
+                "taken": 3127500,
+                "transferRef": "TR2025"
+            },
+            {
+                "confirmed": 3127500,
+                "currency": "KZT",
+                "delta": 0,
+                "document": "ORDER2026",
+                "excess": 0,
+                "expected": 3127500,
+                "gross": 3127500,
+                "issuedOn": 20260628,
+                "matched": true,
+                "minute": 660,
+                "month": 202606,
+                "operations": [
+                    {
+                        "amount": 2000000,
+                        "date": 20260628,
+                        "id": "BANK-2026-0",
+                        "minute": 700,
+                        "status": "executed"
+                    },
+                    {
+                        "amount": 1127500,
+                        "date": 20260628,
+                        "id": "BANK-2026-1",
+                        "minute": 701,
+                        "status": "executed"
+                    }
+                ],
+                "order": "WR2026",
+                "outstanding": 0,
+                "person": "P",
+                "priorUnremitted": 0,
+                "recipient": "R2026",
+                "returned": 0,
+                "taken": 3127500,
+                "transferRef": "TR2026"
+            }
+        ],
+        "verified": true
+    },
+    "checked": [
+        "gross",
+        "opv",
+        "vosms",
+        "ipn",
+        "net",
+        "opvr",
+        "oppv",
+        "oosms",
+        "so",
+        "sn",
+        "gross_plus_employer",
+        "basic_deduction",
+        "taxable",
+        "withheld",
+        "employer",
+        "paid",
+        "balance",
+        "scheduled_minutes",
+        "worked_minutes"
+    ],
+    "compared": 31,
+    "componentsCompared": 100,
+    "controlRows": 31,
+    "differences": [],
+    "endToEnd": false,
+    "months": 24,
+    "people": 3,
+    "priorSHA256": null,
+    "productionApproved": false,
+    "scope": {
+        "asOf": 20261231,
+        "base": "DEMO",
+        "organization": "KZ",
+        "release": "synthetic",
+        "revision": 1,
+        "snapshot": "S1"
+    },
+    "sha256": "f19612c25791d23ac9b4b138a9a4b012accf665383768fc5f8582ec57a2cfe48",
+    "status": "matched",
+    "totals": {
+        "basic_deduction": 0,
+        "closing": 0,
+        "employer": 116056000,
+        "gross": 830000000,
+        "gross_plus_employer": 946056000,
+        "ipn": 73700000,
+        "net": 657045000,
+        "oosms": 21600000,
+        "opening": 0,
+        "oppv": 1000000,
+        "opv": 76000000,
+        "opvr": 21600000,
+        "paid": 657045000,
+        "sn": 39456000,
+        "so": 34200000,
+        "taxable": 717000000,
+        "vosms": 15200000,
+        "withheld": 172955000
+    },
+    "unchecked": [],
+    "warnings": []
+}

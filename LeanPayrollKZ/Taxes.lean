@@ -116,6 +116,7 @@ structure TaxMonth where
   segments? : Option (List StatusSegment)
   expenses? : Option (List Expense)
   services? : Option Services
+  servicePortions? : Option (List ServicePortion)
   crossBorder? : Option CrossBorder
   statusFrom? : Option Nat
   basic : Bool
@@ -193,6 +194,7 @@ structure Assessment where
   reduction : Nat := 0
   qualification? : Option String := none
   sectorAudit? : Option Json := none
+  actReliefs? : Option (List ActRelief) := none
   deriving ToJson
 
 -- These are verified full-month statuses. Pension for service by itself
@@ -381,7 +383,7 @@ private def singleAssessment (m : TaxMonth) (r : Rules) (prev : Opening) (used :
   let due := held + cost - oppv
   let slip : Slip := ⟨periodLabel m.month,r.version,0,0,m.gross,opv,vosms,0,m.gross,
     ipn,m.gross - (held : Int),opvr,oosms,so,0,m.gross+cost,prev⟩
-  return ⟨m.month,slip,oppv,cost,held,0,0,used,some ⟨total,due,total - eligible.sum,eligible.sum - due⟩, none, none, [], none, 0, none, none⟩
+  return ⟨m.month,slip,oppv,cost,held,0,0,used,some ⟨total,due,total - eligible.sum,eligible.sum - due⟩, none, none, [], none, 0, none, none, none⟩
 
 structure ClaimRoom where
   personal : Nat
@@ -546,6 +548,26 @@ private def exemptEmployer (m : TaxMonth) (r : Rules) : Except String Bool := do
   if hub then return m.crossBorder?.any (·.citizenship != "KZ")
   return r.legacy && (!park || 10*w.priorityCosts?.getD 0 ≥ 7*w.totalCosts?.getD 0)
 
+-- Insurance ceilings are monthly. Treaty eligibility is specific to each act.
+private def actReliefs (m : TaxMonth) : Except String (Option (List ActRelief)) := do
+  let some parts := m.servicePortions? | return none
+  let some border := m.crossBorder? | throw "treatyReview"
+  let contract := m.regime == "contract"
+  let fee := if contract then m.gross else (m.services?.map (·.fee)).getD 0
+  if border.tax != "nonresident" || parts.isEmpty || (parts.map (·.fee)).sum != fee ||
+      m.sector?.isSome || m.targetNet?.isSome || m.segments?.isSome ||
+      (if contract then border.treaty?.isSome || m.contractFacts?.isNone
+       else m.regime != "company" || !m.services?.any (fun x => x.independent && x.treaty?.isNone)) then
+    throw "servicePortions"
+  let mut seen : Std.HashSet String := {}
+  let mut out : Array ActRelief := #[]
+  for p in parts do
+    if p.document.trim.isEmpty || seen.contains p.document || p.fee == 0 then throw "servicePortions"
+    seen := seen.insert p.document
+    let z ← treatyDecision {border with treaty? := p.treaty?} m.month true
+    out := out.push ⟨p.document,p.fee,if z.any (·.exempt) then 0 else p.fee,z⟩
+  return some out.toList
+
 private def assessMonth (m : TaxMonth) (birth : Nat) (prev : Opening) (used : Credits)
     (extras : Earnings := {}) : Except String Assessment := do
   let r := rulesFor m.month true
@@ -633,6 +655,8 @@ private def assessMonth (m : TaxMonth) (birth : Nat) (prev : Opening) (used : Cr
   if m.services?.isSome && m.regime != "company" then throw "contractReview"
   if fee.isSome && (m.personal?.isSome || m.dependants?.isSome ||
       m.family?.isSome || claims.other != 0) then throw "contractReview"
+  let reliefs ← actReliefs m
+  let serviceExempt := ((reliefs.getD []).map (fun x => x.fee-x.taxable)).sum
   if m.regime == "single" then return ← singleAssessment m r prev used oppv birth c
   let room := claims.personal + claims.dependent + claims.other
   if nonresident && (m.basic || room != 0 || used != {} || m.personal?.getD false ||
@@ -650,7 +674,7 @@ private def assessMonth (m : TaxMonth) (birth : Nat) (prev : Opening) (used : Cr
   let prior := if nonresident then (⟨0,0,0,0⟩ : Opening) else prev
   let (s, applied) ← assessIncome r prior (periodLabel m.month) birth 0 0 gross m.basic
     m.employmentChange c contract room policy objects extras.exempt extras.healthOnly (totals.sn - totals.ipn) matched employerHealth excludedNet
-  let s ← if nonresident then foreignSlip r prev s contract (treaty.any (·.exempt)) hubBase else pure s
+  let s ← if nonresident then foreignSlip r prev s contract (treaty.any (·.exempt)) hubBase (if contract then serviceExempt else 0) else pure s
   -- Full-month qualifying employment adds nothing to taxable YTD.
   let s := if hub then
       {s with ipn := 0, net := s.net + s.ipn, basic_deduction := 0, taxable := 0, closing := prev}
@@ -679,13 +703,13 @@ private def assessMonth (m : TaxMonth) (birth : Nat) (prev : Opening) (used : Cr
         | none, _ => pure none
         | some z, some border => treatyDecision {border with treaty? := some z} m.month true
         | _, _ => throw "treatyReview"
-      let (combined, part) ← addServices r s c x nonresident serviceTreaty
+      let (combined, part) ← addServices r s c x nonresident serviceTreaty serviceExempt
       pure (combined, some part)
   let exempt := (expenses.map (·.exempt)).sum + extras.exempt
   let s := {s with gross := s.gross + exempt, net := s.net + exempt}
   let cost := s.gross_plus_employer + oppv + exempt
   return ⟨m.month, {s with gross_plus_employer := cost}, oppv, cost - s.gross, (s.gross : Int) - s.net,
-          personal, applied, credits, none, treaty, services, expenses, bases, reduction, qualification, sectorAudit⟩
+          personal, applied, credits, none, treaty, services, expenses, bases, reduction, qualification, sectorAudit, reliefs⟩
 
 -- Inside a tax band a rise of at least 200 tiyn cannot reduce take-home:
 -- OPV grows by ≤ 10% + 1 tiyn, VOSMS by ≤ 2% + 100 tiyn, and IPN
@@ -759,6 +783,12 @@ private def paymentMatrix (m : TaxMonth) (birth : Nat) (a : Assessment) (extras 
     let part := if a.qualification? == some "employment" then
       classify m.month "@fee" "employment" x.fee 0 else serviceObjects m.month "@fee" x.fee
     lines := part :: lines
+  if let some acts := a.actReliefs? then
+    lines := lines.filter (·.kind != "services")
+    for p in acts do
+      let line := serviceObjects m.month ("@act:" ++ p.document) p.fee
+      let part := if p.taxable == 0 then {line with bases := {line.bases with ipn := 0},rule := "treaty"} else line
+      lines := part :: lines
   if m.segments?.isNone then
     let localProfile ← coverageFor (if a.qualification? == some "employment" then
       {m with services? := none} else m) birth
@@ -829,7 +859,8 @@ def assessTaxes (q : TaxLedger) (advances : List Nat := []) : Except String Json
       aid := {}
       presenceRecord := none
       nrPrior := some 0
-    for z in [m.crossBorder?.bind (·.treaty?), m.services?.bind (·.treaty?)].filterMap id do
+    for z in [m.crossBorder?.bind (·.treaty?), m.services?.bind (·.treaty?)].filterMap id ++
+        (m.servicePortions?.getD []).filterMap (·.treaty?) do
       let record := (z.country,z.stays)
       if presenceRecord.any (· != record) then throw "inconsistentTreatyHistory"
       presenceRecord := some record
@@ -952,7 +983,7 @@ def assessTaxes (q : TaxLedger) (advances : List Nat := []) : Except String Json
       warnings := "socialRoundingReview" :: warnings
     if rules.year == 2025 && a.services?.any (fun x => x.separateBase != x.sharedBase) then
       warnings := "mixedLimitReview" :: warnings
-    if [a.treaty?, a.services?.bind (·.treaty?)].any (·.any (fun r => r.late && r.exempt)) then
+    if ([a.treaty?, a.services?.bind (·.treaty?)] ++ (a.actReliefs?.getD []).map (·.treaty?)).any (·.any (fun r => r.late && r.exempt)) then
       warnings := "lateCertificateReview" :: warnings
     if profile == "nonresident" then
       let feeBase := if m.regime == "contract" then a.slip.taxable else

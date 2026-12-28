@@ -269,13 +269,21 @@ def readFlows (calculate : Json → Json) (j scope : Json) (org : String) (asOf 
       (← field terms "independent" : Bool) && fee > 0 && has terms "facts") "serviceScope"
     let k := (owner,periodLabel ym)
     ensure (!result.benefits.contains k && !result.shifts.contains k) "serviceContract"
-    result := post result k doc "1" "service" fee (← nat act "signedOn")
     let data := obj [("department",toJson (← payText a "department")),("contract",toJson owner.2),
       ("person",toJson owner.1),("document",toJson doc),("act",act),("terms",terms)]
     let data := if has a "opening" then data.setObjVal! "opening" (a.getObjValD "opening") else data
     grouped := grouped.insert id (data :: grouped.getD id [])
+  let mut decisions : Std.TreeMap (String × Nat) Json := {}
+  for d in ← opt policy "serviceDecisions" ([] : List Json) do
+    let k := (← payText d "person",← nat d "month")
+    ensure (grouped.contains k && !decisions.contains k) "invalidServiceDecision"
+    decisions := decisions.insert k d
   for (id,entries) in grouped do
-    let month ← serviceMonth id.2 entries
+    let month ← serviceMonth id.2 asOf entries decisions[id]?
+    for a in ← rows month "acts" do
+      let k := ((id.1,← str a "contract"),periodLabel id.2)
+      result := post result k (← str a "document") "1" "service"
+        (← nat (a.getObjValD "terms") "fee") (← nat (a.getObjValD "act") "signedOn")
     if id.2 / 100 == 2025 && (← byContract entries).length > 1 &&
         entries.any (fun r => ((nat (r.getObjValD "act") "signedOn").toOption.getD 0) < 20250208) then
       result := {result with warnings := result.warnings.push (obj [
@@ -289,9 +297,11 @@ deriving instance FromJson for Slip
 def serviceInput (m service : Json) (parts : List Json) : R Json := do
   let terms ← service.getObjVal? "terms"
   let act ← service.getObjVal? "act"
-  ensure (!["serviceAct","services","gross","contracts","contractFacts","targetNet","assignment",
+  ensure (!["servicePortions","serviceAct","services","gross","contracts","contractFacts","targetNet","assignment",
     "earnings","expenses","segments","payMix","sector"].any (has m)) "serviceProfile"
   let data := m.setObjVal! "serviceAct" act
+  let data := if has service "servicePortions" then data.setObjVal! "servicePortions"
+    (service.getObjValD "servicePortions") else data
   if parts.isEmpty then
     ensure ((← str m "regime") == "contract" && !has terms "treaty" &&
       !has terms "socialRounding" && !has terms "socialLimit") "serviceProfile"
@@ -332,7 +342,7 @@ def serviceRows (item service input : Json) (parts : List Json) : R (List Json) 
       net := s.net + collected - net}
     let shares ← parts.mapM (fromJson? (α := ContractShare))
     wages ← fromJson? (← allocatePay shares wage (← nat item "month") (← opt input "hazardous" (0 : Nat)) oppv 0 [])
-  let acts ← splitActs service source basic taxable tax.toNat
+  let acts ← splitActs service source item basic taxable tax.toNat
   let allocated ← distributeWrits item input (wages ++ acts)
   let mut contracts ← joinActs (allocated.drop wages.length)
   if acts.length == 1 then

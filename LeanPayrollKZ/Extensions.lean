@@ -30,6 +30,19 @@ structure TreatyResult where
   late : Bool
   deriving ToJson
 
+structure ServicePortion where
+  document : String
+  fee : Nat
+  treaty? : Option Treaty
+  deriving FromJson, ToJson
+
+structure ActRelief where
+  document : String
+  fee : Nat
+  taxable : Nat
+  treaty? : Option TreatyResult
+  deriving ToJson
+
 structure CrossBorder where
   tax : String
   citizenship : String
@@ -128,12 +141,12 @@ def treatyDecision (x : CrossBorder) (ym : Nat) (contract : Bool) :
   return some ⟨z.country, if contract || z.country == "AM" then 14 else 15, days, exempt, deadline, z.received > z.paidOn⟩
 
 -- Domestic withholding before treaty relief, separately from insurance.
-def foreignSlip (r : Rules) (prev : Opening) (s : Slip) (contract exempt : Bool) (hubBase := 0) :
+def foreignSlip (r : Rules) (prev : Opening) (s : Slip) (contract exempt : Bool) (hubBase := 0) (serviceExempt := 0) :
     Except String Slip := do
   if prev.unused + prev.basic != 0 || (r.priorMonths == 0 && prev.taxable + prev.tax != 0) then
     throw "invalidOpening"
   -- Art. 692(1) refers to Art. 738(4). Only qualifying wages leave the gross base.
-  let taxable := if exempt then 0 else s.gross - hubBase
+  let taxable := if exempt then 0 else s.gross - hubBase - serviceExempt
   let ytd := prev.taxable + taxable
   let tax ← if contract then do
       if 5*prev.tax > prev.taxable + 2*r.priorMonths ||
@@ -241,7 +254,7 @@ structure ServicePart where
 -- Apply monthly caps once to payroll and fees. Only the service portion
 -- of social insurance is withheld from the worker.
 def addServices (r : Rules) (s : Slip) (c : Coverage) (x : Services)
-    (nonresident := false) (treaty : Option TreatyResult := none) :
+    (nonresident := false) (treaty : Option TreatyResult := none) (serviceExempt := 0) :
     Except String (Slip × ServicePart) := do
   if !x.independent || x.review.trim.isEmpty || x.fee == 0 ||
       x.socialLimit?.any (fun z => !["shared","separate"].contains z) then throw "contractReview"
@@ -278,7 +291,7 @@ def addServices (r : Rules) (s : Slip) (c : Coverage) (x : Services)
   -- Independent nonresident services have their own gross withholding.
   -- Only employment feeds the progressive opening, even for the same agent.
   let basic := if nonresident || r.year < 2025 then 0 else min income s.closing.unused
-  let taxable := if treaty.any (·.exempt) then 0 else if nonresident then x.fee else income - basic
+  let taxable := if treaty.any (·.exempt) then 0 else if nonresident then x.fee - serviceExempt else income - basic
   let ytd := s.closing.taxable + taxable
   -- Round the combined monthly liability once to preserve validTaxOpening.
   let tax := if r.legacy then s.closing.tax - roundRatio s.taxable 10 +

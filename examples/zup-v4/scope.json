@@ -1,0 +1,387 @@
+{
+  "organization": "KZ",
+  "base": "DEMO",
+  "release": "synthetic",
+  "snapshot": "S1",
+  "asOf": 20261231,
+  "revision": 1,
+  "assignments": [
+    {
+      "person": "P",
+      "department": "D",
+      "contract": "C",
+      "order": "HR1",
+      "source": "R1",
+      "position": "CLERK",
+      "first": 202501,
+      "last": 202612,
+      "opening": 0,
+      "history": [
+        {
+          "month": 202401,
+          "gross": 30000000
+        },
+        {
+          "month": 202402,
+          "gross": 30000000
+        },
+        {
+          "month": 202403,
+          "gross": 30000000
+        },
+        {
+          "month": 202404,
+          "gross": 30000000
+        },
+        {
+          "month": 202405,
+          "gross": 30000000
+        },
+        {
+          "month": 202406,
+          "gross": 30000000
+        },
+        {
+          "month": 202407,
+          "gross": 30000000
+        },
+        {
+          "month": 202408,
+          "gross": 30000000
+        },
+        {
+          "month": 202409,
+          "gross": 30000000
+        },
+        {
+          "month": 202410,
+          "gross": 30000000
+        },
+        {
+          "month": 202411,
+          "gross": 30000000
+        },
+        {
+          "month": 202412,
+          "gross": 30000000
+        }
+      ]
+    },
+    {
+      "person": "N2026",
+      "department": "D",
+      "contract": "EMP",
+      "order": "EMP-2026",
+      "source": "R-2026",
+      "position": "CLERK",
+      "first": 202606,
+      "last": 202606,
+      "opening": 0,
+      "history": [
+        {
+          "month": 202506,
+          "gross": 30000000
+        },
+        {
+          "month": 202507,
+          "gross": 30000000
+        },
+        {
+          "month": 202508,
+          "gross": 30000000
+        },
+        {
+          "month": 202509,
+          "gross": 30000000
+        },
+        {
+          "month": 202510,
+          "gross": 30000000
+        },
+        {
+          "month": 202511,
+          "gross": 30000000
+        },
+        {
+          "month": 202512,
+          "gross": 30000000
+        },
+        {
+          "month": 202601,
+          "gross": 30000000
+        },
+        {
+          "month": 202602,
+          "gross": 30000000
+        },
+        {
+          "month": 202603,
+          "gross": 30000000
+        },
+        {
+          "month": 202604,
+          "gross": 30000000
+        },
+        {
+          "month": 202605,
+          "gross": 30000000
+        }
+      ]
+    }
+  ],
+  "codes": [
+    {
+      "line": "BONUS",
+      "first": 202501,
+      "last": 202612,
+      "basis": "Synthetic",
+      "approved": true,
+      "treatment": "salary"
+    }
+  ],
+  "editions": [
+    {
+      "year": 2025,
+      "version": "kz-2025-v2",
+      "basis": "test-policy-2025",
+      "approved": true
+    },
+    {
+      "year": 2026,
+      "version": "kz-2026-v2",
+      "basis": "test-policy-2026",
+      "approved": true
+    }
+  ],
+  "unified": {
+    "shifts": [
+      {
+        "id": "T-202506",
+        "windows": [
+          {
+            "person": "P",
+            "contract": "C",
+            "first": 20250601,
+            "periodEnd": 20250607,
+            "norm": 60,
+            "hour": 1800000,
+            "nightBP": 15000,
+            "specialBP": 15000,
+            "overtimeBP": 15000
+          },
+          {
+            "person": "P",
+            "contract": "C",
+            "first": 20250608,
+            "periodEnd": 20250630,
+            "norm": 360,
+            "hour": 900000,
+            "nightBP": 15000,
+            "specialBP": 15000,
+            "overtimeBP": 15000,
+            "offDays": [
+              20250608
+            ]
+          }
+        ],
+        "version": "V"
+      },
+      {
+        "id": "T-202606",
+        "windows": [
+          {
+            "person": "P",
+            "contract": "C",
+            "first": 20260601,
+            "periodEnd": 20260607,
+            "norm": 60,
+            "hour": 1800000,
+            "nightBP": 15000,
+            "specialBP": 15000,
+            "overtimeBP": 15000
+          },
+          {
+            "person": "P",
+            "contract": "C",
+            "first": 20260608,
+            "periodEnd": 20260630,
+            "norm": 360,
+            "hour": 900000,
+            "nightBP": 15000,
+            "specialBP": 15000,
+            "overtimeBP": 15000,
+            "offDays": [
+              20260608
+            ]
+          }
+        ],
+        "version": "V"
+      }
+    ],
+    "leaves": [
+      {
+        "person": "P",
+        "order": "L2025",
+        "version": "v2"
+      },
+      {
+        "person": "P",
+        "order": "L2026",
+        "version": "v2"
+      }
+    ],
+    "services": [
+      {
+        "person": "P",
+        "contract": "G2025",
+        "month": 202506,
+        "department": "D",
+        "document": "ACT2025",
+        "opening": 0
+      },
+      {
+        "person": "P",
+        "contract": "G2026",
+        "month": 202606,
+        "department": "D",
+        "document": "ACT2026",
+        "opening": 0
+      },
+      {
+        "person": "P",
+        "contract": "X2025",
+        "month": 202506,
+        "department": "D",
+        "document": "Z2025",
+        "opening": 0
+      },
+      {
+        "person": "P",
+        "contract": "G2025",
+        "month": 202506,
+        "department": "D",
+        "document": "B2025"
+      },
+      {
+        "person": "P",
+        "contract": "X2026",
+        "month": 202606,
+        "department": "D",
+        "document": "Z2026",
+        "opening": 0
+      },
+      {
+        "person": "P",
+        "contract": "G2026",
+        "month": 202606,
+        "department": "D",
+        "document": "B2026"
+      },
+      {
+        "person": "N2025",
+        "month": 202506,
+        "contract": "H2025",
+        "document": "E2025",
+        "department": "D",
+        "opening": 0
+      },
+      {
+        "person": "N2025",
+        "month": 202506,
+        "contract": "H2025",
+        "document": "F2025",
+        "department": "D"
+      },
+      {
+        "person": "N2025",
+        "month": 202506,
+        "contract": "H2025",
+        "document": "U2025",
+        "department": "D"
+      },
+      {
+        "person": "N2026",
+        "month": 202606,
+        "contract": "H2026",
+        "document": "E2026",
+        "department": "D",
+        "opening": 0
+      },
+      {
+        "person": "N2026",
+        "month": 202606,
+        "contract": "H2026",
+        "document": "F2026",
+        "department": "D"
+      },
+      {
+        "person": "N2026",
+        "month": 202606,
+        "contract": "H2026",
+        "document": "U2026",
+        "department": "D"
+      }
+    ],
+    "actDetail": true,
+    "serviceDecisions": [
+      {
+        "person": "P",
+        "month": 202506,
+        "date": 20250620,
+        "document": "DEC-2025",
+        "approvedBy": "TEST",
+        "socialLimit": "shared",
+        "socialRounding": {
+          "method": "combined",
+          "evidence": "R-2"
+        }
+      },
+      {
+        "person": "P",
+        "month": 202606,
+        "date": 20260620,
+        "document": "DEC-2026",
+        "approvedBy": "TEST",
+        "socialLimit": "shared",
+        "socialRounding": {
+          "method": "combined",
+          "evidence": "R-2"
+        }
+      }
+    ]
+  },
+  "averageRegisters": {
+    "accrual": "ACCRUAL",
+    "time": "TIME",
+    "tariff": "TARIFF",
+    "bonus": "BONUS",
+    "count": 68,
+    "intraday": true
+  },
+  "writBank": [
+    {
+      "person": "P",
+      "month": 202506,
+      "order": "WR2025",
+      "document": "ORDER2025",
+      "transferRef": "TR2025",
+      "recipient": "R2025",
+      "account": "ACC2025",
+      "currency": "KZT",
+      "issuedOn": 20250628,
+      "minute": 660
+    },
+    {
+      "person": "P",
+      "month": 202606,
+      "order": "WR2026",
+      "document": "ORDER2026",
+      "transferRef": "TR2026",
+      "recipient": "R2026",
+      "account": "ACC2026",
+      "currency": "KZT",
+      "issuedOn": 20260628,
+      "minute": 660
+    }
+  ]
+}
