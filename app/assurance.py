@@ -1,6 +1,7 @@
-"""Read-only receipts and payroll audit. Pins must come from a separate trusted channel."""
+"""Statement archiving and read-only payroll audit. Pins must come from a separate trusted channel."""
 
 import argparse
+import os
 import json
 import sys
 from tempfile import TemporaryDirectory
@@ -64,7 +65,7 @@ def verify_response(raw, public_key, signature, context=None):
     return json.loads(raw, object_pairs_hook=unique)
 
 
-def replay_chain(base, data, trust):
+def replay_chain(base, data, trust, bridge):
     from chain200 import checked_chain, encode
 
     root = base / "chain200"
@@ -74,6 +75,8 @@ def replay_chain(base, data, trust):
         manifest=root / "manifest.json",
         pin=data["manifest"],
         unit_bins=False,
+        template=root / "template" if "template" in data else None,
+        template_pin=data.get("template", "") or "",
         previous=root / "previous" / "manifest.json" if prior else None,
         previous_pin=prior,
         receipt_pin=receipt,
@@ -84,12 +87,48 @@ def replay_chain(base, data, trust):
     if not args.pin:
         raise ValueError("missingChainPin")
     return json.loads(
-        encode(checked_chain(args, trust.copy())), object_pairs_hook=unique
+        encode(checked_chain(args, trust.copy(), bridge)), object_pairs_hook=unique
     )
 
 
 def audit(args, data):
+    if args.operation == "freeze-statement":
+        if set(data) != {"statement", "projects"}:
+            raise ValueError("invalidPaymentSources")
+        archive = rule("freezeStatement", data)
+        raw = (
+            json.dumps(archive, ensure_ascii=False, sort_keys=True, indent=2) + "\n"
+        ).encode()
+        try:
+            with open(
+                args.source,
+                "xb",
+                opener=lambda path, flags: os.open(path, flags, 0o600),
+            ) as output:
+                output.write(raw)
+        except FileExistsError as exc:
+            raise ValueError("archiveExists") from exc
+        return dict(matched=True, sha256=sha256(raw).hexdigest())
+    if not args.pin:
+        raise ValueError("missingPin")
     source = pinned(args.source, args.pin)
+    if args.operation == "statement":
+        if (
+            not args.execution
+            or not args.execution_pin
+            or args.execution_pin == args.pin
+        ):
+            raise ValueError("separateExecutionRequired")
+        proof = pinned(args.execution, args.execution_pin)
+        if set(source) != {"frozen", "projects"} or set(proof) != {
+            "bank",
+            "cash",
+            "balances",
+        }:
+            raise ValueError("invalidPaymentSources")
+        if set(data) - {"date", "statement", "events", "policy"}:
+            raise ValueError("reservedField")
+        return rule("statementLedger", {**data, **source, **proof})
     if args.operation == "gate":
         from rollout import restore
 
@@ -137,7 +176,17 @@ def audit(args, data):
                 )
                 material["derived"] = dict(response=response, trust=context)
             if stage == "P49" and "manifest" in request["data"]:
-                material["derived"] = replay_chain(base, request["data"], trust)
+                material["bridge"] = {}
+                material["derived"] = replay_chain(
+                    base, request["data"], trust, material["bridge"]
+                )
+            if stage == "P50" and "archive" in request["data"]:
+                data50 = request["data"]
+                root = base / "inputs"
+                material["derived"] = dict(
+                    archive=pinned(root / "P50.archive", data50["archive"]),
+                    execution=pinned(root / "P50.execution", data50["execution"]),
+                )
             if stage == "P52":
                 from postings import checked_postings
 
@@ -184,9 +233,14 @@ def audit(args, data):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("operation", choices=["ledger", "delivery", "gate"])
+    parser.add_argument(
+        "operation",
+        choices=["ledger", "delivery", "gate", "statement", "freeze-statement"],
+    )
     parser.add_argument("source", type=Path)
-    parser.add_argument("--pin", required=True)
+    parser.add_argument("--pin")
+    parser.add_argument("--execution", type=Path)
+    parser.add_argument("--execution-pin")
     parser.add_argument("--roster", type=Path)
     parser.add_argument("--roster-pin")
     parser.add_argument("--response", type=Path)
@@ -198,7 +252,7 @@ def main():
         result = audit(
             args,
             {}
-            if args.operation != "ledger"
+            if args.operation not in ("ledger", "statement", "freeze-statement")
             else json.load(sys.stdin, object_pairs_hook=unique),
         )
         print(json.dumps(result, ensure_ascii=False))

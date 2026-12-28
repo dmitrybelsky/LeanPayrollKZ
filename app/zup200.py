@@ -13,6 +13,10 @@ from isna_layout import validate
 from isna_wire import MONTHS, check, check_zup_rows, payroll_form, prepare
 
 
+class DuplicateDeclarationRow(ValueError):
+    pass
+
+
 class MissingGphStatus(ValueError):
     pass
 
@@ -182,7 +186,8 @@ def compare_content(
             status = row.get("D") if line == "200.05" else None
             require(valid_id(row.get("C", "")), "missingPersonKey")
             key = line, row["C"], status, unit
-            require(key not in actual, "ambiguousPerson")
+            if key in actual:
+                raise DuplicateDeclarationRow("ambiguousPerson")
             actual[key] = (index, row)
     used = set()
     for item in f["persons"]:

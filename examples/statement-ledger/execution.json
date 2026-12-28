@@ -1,0 +1,95 @@
+{
+  "bank": [
+    {
+      "organization": "KZ",
+      "month": 202502,
+      "revision": 1,
+      "person": "P",
+      "contract": "C",
+      "line": "01",
+      "channel": "bank",
+      "project": "Z",
+      "account": "KZ231230000000000001",
+      "statement": "S",
+      "id": "A",
+      "receipt": "doc-A",
+      "kind": "credit",
+      "date": 20250220,
+      "amount": 60
+    },
+    {
+      "organization": "KZ",
+      "month": 202502,
+      "revision": 1,
+      "person": "P",
+      "contract": "C",
+      "line": "01",
+      "channel": "bank",
+      "project": "Z",
+      "account": "KZ231230000000000001",
+      "statement": "S",
+      "id": "R",
+      "receipt": "doc-R",
+      "kind": "return",
+      "date": 20250301,
+      "amount": 20,
+      "reference": "A"
+    },
+    {
+      "organization": "KZ",
+      "month": 202502,
+      "revision": 1,
+      "person": "P",
+      "contract": "C",
+      "line": "01",
+      "channel": "bank",
+      "project": "Z",
+      "account": "KZ231230000000000001",
+      "statement": "S",
+      "id": "C",
+      "receipt": "doc-C",
+      "kind": "credit",
+      "date": 20250302,
+      "amount": 60
+    }
+  ],
+  "cash": [
+    {
+      "organization": "KZ",
+      "month": 202502,
+      "revision": 1,
+      "person": "Q",
+      "contract": "D",
+      "line": "02",
+      "channel": "cash",
+      "till": "T",
+      "statement": "S",
+      "id": "B",
+      "receipt": "doc-B",
+      "kind": "cash",
+      "date": 20250221,
+      "amount": 70,
+      "signed": true
+    }
+  ],
+  "balances": [
+    {
+      "person": "P",
+      "contract": "C",
+      "net": 100,
+      "paid": 100,
+      "remaining": 0,
+      "debt": 0,
+      "deposited": 0
+    },
+    {
+      "person": "Q",
+      "contract": "D",
+      "net": 70,
+      "paid": 70,
+      "remaining": 0,
+      "debt": 0,
+      "deposited": 0
+    }
+  ]
+}

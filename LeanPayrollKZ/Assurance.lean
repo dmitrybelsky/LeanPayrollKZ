@@ -1,3 +1,4 @@
+import LeanPayrollKZ.FilingEvidence
 import LeanPayrollKZ.PersonnelControls
 import LeanPayrollKZ.Authority
 import LeanPayrollKZ.ExchangeRows
@@ -203,9 +204,29 @@ def filingReceipt (j : Json) : R Json := do
       "filing" "filingService" ((str j "manifest").toOption.getD "") &&
     ((nat scope "asOf").toOption.getD 0) ≤ ((nat receipt "signedOn").toOption.getD 0)
   let exportScope := (← opt j "evidence" "") == "export"
+  let strict := has j "template" || has ((j.getObjValD "trust").getObjValD "registry") "filings"
+  let edition := linked && templateVerified j
+  let submitted := linked && authenticated && trusted && exportScope && (!strict || edition)
+  let accepted := submitted && status == "accepted"
   return obj [("id",toJson id),("linked",toJson linked),("revision",receipt.getObjValD "revision"),
-    ("trusted",toJson trusted),("filingVerified",toJson (linked && authenticated && trusted && exportScope && status == "accepted")),("status",toJson status),
-    ("accepted",toJson (linked && status == "accepted")),("authenticated",toJson authenticated)]
+    ("trusted",toJson trusted),("filingVerified",toJson accepted),("status",toJson status),
+    ("templateVerified",toJson edition),("submitted",toJson submitted),("accepted",toJson accepted),("authenticated",toJson authenticated)]
+
+-- Combine only verified transport facts with a separately calculated comparison.
+def filingOutcome (j : Json) : R Json := do
+  let r := j.getObjValD "receipt"
+  let yes := fun k => r.getObjValD k == toJson true
+  let status ← str j "status"
+  let matched := (← opt j "endToEnd" false) && status == "matched"
+  let submitted := ["trusted","authenticated","linked","submitted"].all yes
+  let accepted := submitted && yes "accepted" && yes "filingVerified"
+  let edition := yes "templateVerified"
+  let complete := matched && accepted && edition
+  return obj [("status",toJson (if !complete && status == "matched" then "review" else status)),
+    ("comparisonMatched",toJson matched),("submissionVerified",toJson submitted),
+    ("acceptanceVerified",toJson accepted),("templateVerified",toJson edition),
+    ("filingVerified",toJson accepted),("endToEnd",toJson complete),
+    ("reconciledAndAccepted",toJson complete)]
 
 def statementCheck (j : Json) : R Json := do
   let date ← nat j "date"
@@ -231,6 +252,8 @@ def statementCheck (j : Json) : R Json := do
   let sent ← opt original "sent" ((← nat original "month")*100+1)
   ensure (validDate sent && (!has original "sent" || sent ≤ date)) "invalidDispatch"
   let mut seen : Std.HashSet String := {}
+  let mut incomplete := false
+  let mut receipts : Std.HashSet String := {}
   let mut credits : Std.HashMap String Nat := {}
   let mut paid := 0
   let mut previous := 0
@@ -240,10 +263,16 @@ def statementCheck (j : Json) : R Json := do
     let day ← nat e "date"
     ensure (!seen.contains eid) "duplicateEvent"
     seen := seen.insert eid
+    if has e "receipt" then
+      let receipt ← payText e "receipt"
+      ensure (!receipts.contains receipt) "duplicateExecution"
+      receipts := receipts.insert receipt
     ensure (locked && (← str e "statement") == id && n > 0 &&
       validDate day && previous ≤ day && day ≤ date) "eventScope"
     ensure (day ≥ sent) "eventBeforeDispatch"
-    for k in ["person","contract","project","line","organization","revision"] do
+    for k in ["person","contract","line","channel","organization","revision"] do
+      if has original k && !has e k then incomplete := true
+    for k in ["person","contract","project","line","organization","revision","channel"] do
       ensure (!has e k || (has original k && e.getObjValD k == original.getObjValD k)) "eventIdentity"
     previous := day
     match ← str e "kind" with
@@ -262,6 +291,7 @@ def statementCheck (j : Json) : R Json := do
     issues := issues.push (flagRow "ZU21" "belowPaid")
   if locked && amount > net && paid < amount && !nonblank j "cancellation" then
     issues := issues.push (flagRow "V031" "cancelUnsettled")
+  if incomplete then issues := issues.push (flagRow "KZ20" "missingPaymentIdentity")
   return (resultOf issues).mergeObj (obj [("paid",toJson paid),("dispatchKnown",toJson (has original "sent")),("debt",toJson (paid-net)),
     ("remaining",toJson (net-paid)),("automaticWithholding",toJson 0)])
 

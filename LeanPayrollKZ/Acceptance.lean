@@ -1,3 +1,4 @@
+import LeanPayrollKZ.StatementLedger
 import LeanPayrollKZ.ShiftControls
 import LeanPayrollKZ.ControlReview
 import LeanPayrollKZ.RunControls
@@ -23,7 +24,7 @@ private def acceptedReport (stage : String) (m r : Json) : R Bool := do
       ["organization","snapshot","release"].all (fun k => scope.getObjValD k == m.getObjValD k) &&
       receipt.getObjValD "revision" == m.getObjValD "revision" &&
       ["linked","accepted","authenticated","trusted"].all (fun k => receipt.getObjValD k == toJson true) &&
-      (← opt r "endToEnd" false) && (← opt r "evidence" "") == "export" &&
+      (← opt r "reconciledAndAccepted" false) && (← opt r "endToEnd" false) && (← opt r "evidence" "") == "export" &&
       (← opt r "filingVerified" false) && (← opt r "warnings" ([] : List Json)).isEmpty
   if !(← rows r "issues").isEmpty then return false
   if ["P53","P54"].contains stage && !(← opt r "controlled" false) then return false
@@ -59,6 +60,14 @@ private def recompute (k : String) (m data derived : Json) : R Json := do
     return derived
   | "P50" =>
     let st := data.getObjValD "statement"
+    if has data "archive" then
+      ensure (["month","organization","revision"].all fun x => st.getObjValD x == m.getObjValD x)
+      let archive ← derived.getObjVal? "archive"
+      let execution ← derived.getObjVal? "execution"
+      ensure ((← archive.getObj?).size == 2 && ["frozen","projects"].all (has archive) &&
+        (← execution.getObj?).size == 3 && ["bank","cash","balances"].all (has execution) &&
+        !["frozen","projects","bank","cash","balances"].any (has data))
+      return ← statementLedger ((data.mergeObj archive).mergeObj execution)
     ensure (st.getObjValD "month" == toJson ym && has data "frozen" && has st "sent")
     for e in ← rows data "events" do
       ensure (["person","contract"].all (fun key => e.getObjValD key == st.getObjValD key))
@@ -177,6 +186,39 @@ private def inventoryEvidence (p sources : Json) : R Unit := do
     ensure ((← inventoryIndex bucket (← rows c bucket)).toList ==
       (← inventoryIndex bucket (← rows src bucket)).toList)
 
+private def paymentEvidence (p m sources : Json) : R Unit := do
+  ensure (approvedStage p m "P50")
+  let data := stageData sources "P50"
+  let material := (sources.getObjValD "P50").getObjValD "derived"
+  let inv := p.getObjValD "inventory"
+  ensure (sameScope inv m && (← str data "archive") != (← str data "execution") &&
+    ["archive","execution"].all (fun k => Transport.lowerHex ((str data k).toOption.getD "")))
+  let mut net : Std.HashMap (String × String) Int := {}
+  for row in ← rows inv "payroll" do
+    let key := (← payText row "person",← payText row "contract")
+    net := net.insert key (net.getD key 0 + (← field row "net" : Int))
+  for a in ← rows (material.getObjValD "execution") "balances" do
+    let key := (← payText a "person",← payText a "contract")
+    ensure (net[key]? == some (← field a "net" : Int))
+    net := net.erase key
+  ensure (net.toList.all (fun x => x.2 == 0))
+
+private def filingEvidence (p m sources reports : Json) : R Unit := do
+  ensure (["P49","P50","P51"].all (approvedStage p m))
+  let material := sources.getObjValD "P49"
+  let report := material.getObjValD "derived"
+  let scope := report.getObjValD "scope"
+  let inventory := p.getObjValD "inventory"
+  ensure (sameScope inventory m && (← payText inventory "base") == (← payText scope "base") &&
+    (← field report "templateVerified" : Bool) && (← field report "reconciledAndAccepted" : Bool))
+  let payment := stageData sources "P50"
+  ensure (payment.getObjValD "date" == scope.getObjValD "asOf")
+  let balances ← (reports.getObjValD "P50" |>.getObjValD "result").getObjVal? "balances"
+  let data := (material.getObjValD "bridge").mergeObj (obj [
+    ("month",m.getObjValD "month"),("organization",m.getObjValD "organization"),
+    ("balances",balances),("payroll",inventory.getObjValD "payroll")])
+  ensure ((← filingBridge data).getObjValD "matched" == toJson true)
+
 private def reviewEvidence (p sources registry : Json) : R Unit := do
   let data := stageData sources "P57"
   let plan := p.getObjValD "reviewPlan"
@@ -246,6 +288,12 @@ def acceptanceGate (j : Json) : R Json := do
   if has sources "P46" && !(personnelEvidence policy m sources).isOk then
     blocked := blocked.push "P60"
     reasons := reasons.setObjVal! "P60" (toJson "personnelUnconfirmed")
+  if has sources "P49" && !(filingEvidence policy m sources (j.getObjValD "reports")).isOk then
+    blocked := blocked.push "P65"
+    reasons := reasons.setObjVal! "P65" (toJson "filingChainUnconfirmed")
+  if has sources "P50" && !(paymentEvidence policy m sources).isOk then
+    blocked := blocked.push "P64"
+    reasons := reasons.setObjVal! "P64" (toJson "paymentUnconfirmed")
   if has sources "P51" && !(timeEvidence policy m sources).isOk then
     blocked := blocked.push "P61"
     reasons := reasons.setObjVal! "P61" (toJson "timeUnconfirmed")

@@ -25,7 +25,7 @@ from settlement import revised, settle
 from sono_chain import legacy_report
 from lean_bridge import rule
 from zup import CORE, identifier
-from zup200 import MissingGphStatus, reconcile_data
+from zup200 import DuplicateDeclarationRow, MissingGphStatus, reconcile_data
 from zup_adapter import convert, validate
 
 ACCOUNT = "net paid returned due overpaid balance ipnPaid opvPaid paidIncome".split()
@@ -339,7 +339,7 @@ def classify(declaration, request, form, exclusions):
     )
 
 
-def audit(path, pin, prior=None, *, show_bins=False, observe=None):
+def audit(path, pin, prior=None, *, show_bins=False, observe=None, bridge=None):
     parts, scope, evidence, digest, digests = load(path, pin)
     warnings = []
     if not pin:
@@ -391,6 +391,12 @@ def audit(path, pin, prior=None, *, show_bins=False, observe=None):
     result = settle(data)
     require(not result["duplicates"], "duplicatePayment")
     summary = balances(result, parts["balances"])
+    if bridge is not None:
+        from register import contract_rows
+
+        bridge.update(
+            contracts=list(contract_rows(payroll["rows"])), accounts=result["accounts"]
+        )
     if "movements" not in parts["balances"]:
         warnings.append("missingPaymentControls")
     if "declaration" not in parts:
@@ -487,6 +493,7 @@ def audit(path, pin, prior=None, *, show_bins=False, observe=None):
             scope=scope,
             manifestSHA256=digest,
             artifacts=digests,
+            editions=declaration_editions(parts, digests, scope),
             quarter=scope["quarter"],
             payroll={
                 k: payroll[k]
@@ -509,10 +516,61 @@ def audit(path, pin, prior=None, *, show_bins=False, observe=None):
     )
 
 
-def checked_chain(args, trust):
+def declaration_editions(parts, digests, scope):
+    from sono_wire import read_xml
+
+    return {
+        name: (
+            "33." + str(read_xml(parts[name])["revision"])
+            if scope["quarter"][:4] < "2026"
+            else read(parts[name])["revisionUid"]
+        )
+        for name in digests
+        if name == "declaration" or name.startswith("additional")
+    }
+
+
+def template_metadata(path, scope, pin=None):
+    """Read metadata from the same bytes whose digest is checked in Lean."""
+    from sono_schema import DIGEST
+    from isna_layout import validate as validate_isna
+
+    raw = path.read_bytes()
+    digest = sha256(raw).hexdigest()
+    if pin is not None and digest != pin:
+        raise ValueError("pinMismatch")
+    year = int(scope["quarter"][:4])
+    if year < 2026:
+        revisions = [rev for rev, pin in DIGEST.items() if pin == digest]
+        require(len(revisions) == 1, "unknownPackage")
+        return dict(
+            format="sono", year=year, edition=f"33.{revisions[0]}", sha256=digest
+        )
+    doc = read(raw)
+    validate_isna(doc)
+    content = doc["fnoContent"]
+    require(
+        content.get("type") == "fno200"
+        and all(f"application_{n:02}" in content for n in range(1, 7)),
+        "incompleteTemplate",
+    )
+    return dict(
+        format="isna", year=doc["fnoYear"], edition=doc["revisionUid"], sha256=digest
+    )
+
+
+def checked_chain(args, trust, bridge=None):
     require(bool(args.previous) == bool(args.previous_pin), "missingPreviousPin")
     prior = audit(args.previous, args.previous_pin) if args.previous else None
-    report, scope, _ = audit(args.manifest, args.pin, prior, show_bins=args.unit_bins)
+    report, scope, _ = audit(
+        args.manifest, args.pin, prior, show_bins=args.unit_bins, bridge=bridge
+    )
+    template = getattr(args, "template", None)
+    if template:
+        metadata = template_metadata(
+            template, scope, getattr(args, "template_pin", None)
+        )
+        require(args.receipt and "registry" in trust, "templateTrustRequired")
     if args.receipt or args.receipt_pin or args.signature or args.public_key:
         from assurance import verify_response
 
@@ -535,6 +593,8 @@ def checked_chain(args, trust):
                 manifest=args.pin,
                 scope=scope,
                 receipt=receipt,
+                editions=report["editions"],
+                **(dict(template=metadata) if template else {}),
                 authenticated=authenticated,
                 trust=trust,
                 evidence=report["evidence"],
@@ -545,12 +605,17 @@ def checked_chain(args, trust):
                 },
             ),
         )
-        report["filingVerified"] = report["receipt"]["filingVerified"]
         if not report["receipt"]["accepted"]:
             report["warnings"].append("receiptReview")
-            report["endToEnd"] = False
-            if report["status"] == "matched":
-                report["status"] = "review"
+    outcome = rule(
+        "filingOutcome",
+        dict(
+            status=report["status"],
+            endToEnd=report["endToEnd"],
+            receipt=report.get("receipt", {}),
+        ),
+    )
+    report.update(outcome)
     return report
 
 
@@ -561,6 +626,7 @@ def main():
     p.add_argument("--unit-bins", action="store_true")
     p.add_argument("--previous", type=Path)
     p.add_argument("--previous-pin")
+    p.add_argument("--template", type=Path)
     p.add_argument("--receipt", type=Path)
     p.add_argument("--receipt-pin")
     p.add_argument("--signature", type=Path)
@@ -574,11 +640,26 @@ def main():
         report = checked_chain(args, trust)
         if "registry" in trust and not report["filingVerified"]:
             # The authenticated-use path returns only the decision for untrusted input.
-            report = dict(status="review", endToEnd=False, filingVerified=False)
+            report = dict(
+                status="review",
+                endToEnd=False,
+                filingVerified=False,
+                **{
+                    k: report[k]
+                    for k in (
+                        "comparisonMatched",
+                        "templateVerified",
+                        "submissionVerified",
+                        "acceptanceVerified",
+                        "reconciledAndAccepted",
+                    )
+                },
+            )
     except (
         BundleError,
         ImportFault,
         MissingGphStatus,
+        DuplicateDeclarationRow,
         AmendmentError,
         ScopeError,
         RegisterError,

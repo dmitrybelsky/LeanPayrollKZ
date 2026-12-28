@@ -1,0 +1,36 @@
+{
+  "statement": {
+    "organization": "KZ",
+    "month": 202502,
+    "revision": 1,
+    "id": "S",
+    "sent": 20250220,
+    "lines": [
+      {
+        "person": "P",
+        "contract": "C",
+        "line": "01",
+        "channel": "bank",
+        "project": "Z",
+        "account": "KZ231230000000000001",
+        "amount": 100,
+        "due": 20250305
+      },
+      {
+        "person": "Q",
+        "contract": "D",
+        "line": "02",
+        "channel": "cash",
+        "till": "T",
+        "amount": 70,
+        "due": 20250305
+      }
+    ]
+  },
+  "projects": [
+    {
+      "id": "Z",
+      "end": 20250220
+    }
+  ]
+}

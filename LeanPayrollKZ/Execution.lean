@@ -71,6 +71,8 @@ def payExecution (j : Json) : R Json := do
         if has e "agent" then discard (payText e "agentReport")
       if part != "" then parts := parts.insert part (parts.getD part 0 + amount)
       settled := settled+amount
+    if (← opt j "strictLimit" false) then
+      ensure (settled+deposited ≤ net.toNat) "excessCredit"
     sources := sources.insert id (k,part,amount)
     audit := audit.push (e.setObjVal! "balance" (toJson (net-settled)))
   if advance != (← opt j "paid" 0) then issues := issues.push (flagRow "KZ20" "advanceEvidence")

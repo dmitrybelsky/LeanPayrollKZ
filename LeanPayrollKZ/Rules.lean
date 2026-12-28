@@ -1,3 +1,4 @@
+import LeanPayrollKZ.StatementLedger
 import LeanPayrollKZ.Acceptance
 import LeanPayrollKZ.Institution
 import LeanPayrollKZ.Cutover
@@ -171,7 +172,11 @@ def evaluate (op : String) (j : Json) : Except String Json := do
   | "inventoryCheck" => Domain.inventoryCheck j
   | "snapshotCheck" => Domain.snapshotCheck j
   | "ledgerCheck" => Domain.ledgerCheck j
+  | "filingOutcome" => Domain.filingOutcome j
   | "filingReceipt" => Domain.filingReceipt j
+  | "filingBridge" => Domain.filingBridge j
+  | "freezeStatement" => Domain.freezeStatement j
+  | "statementLedger" => Domain.statementLedger j
   | "statementCheck" => Domain.statementCheck j
   | "shiftAudit" => Domain.shiftAudit j
   | "deliveryCheck" => Domain.deliveryCheck j

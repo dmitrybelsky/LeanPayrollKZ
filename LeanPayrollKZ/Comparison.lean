@@ -54,6 +54,9 @@ def zupMatch (j : Json) : R Json := do
   let core ← field j "core" (α := List String)
   let trip ← field j "trip" (α := List String)
   let mut diffs := #[]
+  ensure (!core.isEmpty && core.all labels.contains && fields.eraseDups == fields &&
+    fields.all labels.contains) "invalidComparisonScope"
+  let mut incomplete := Std.HashSet.emptyWithCapacity (α := String)
   let mut compared := 0
   for key in Std.TreeSet.ofList (a.keys ++ b.keys) do
     let id := zupKeys.zip (key.map toJson)
@@ -63,22 +66,26 @@ def zupMatch (j : Json) : R Json := do
     let some y := b.get? key | do
       diffs := diffs.push (obj (("field",toJson "missingZup") :: id))
       continue
-    compared := compared+1
+    let mut complete := true
     for k in labels.filter fields.contains do
       let value := if k != "totalSO" then x.getObjValD k else
         if has x "services" then (x.getObjValD "services").getObjValD k else x.getObjValD "so"
       let control := y.getObjValD k
       ensure (value == Json.null || value.getInt?.isOk) "invalidLeanAmount"
+      if (core.contains k || k == "totalSO") && (value == Json.null || control == Json.null) then
+        incomplete := incomplete.insert k
+        complete := false
       if value != control then
         let delta ← if value == Json.null || control == Json.null then pure Json.null
           else pure (toJson ((← control.getInt?) - (← value.getInt?)))
         diffs := diffs.push (obj ([("field",toJson k),("lean",value),("zup",control),("delta",delta)] ++ id))
+    if complete then compared := compared + 1
   let mixed := actual.any (fun r => has r "services")
   let trips := actual.any (fun r => has r "tripMinutes")
-  let unchecked := labels.filter fun k => !fields.contains k && (k != "totalSO" || mixed) && (!trip.contains k || trips)
+  let unchecked := labels.filter fun k => incomplete.contains k || !fields.contains k && (k != "totalSO" || mixed) && (!trip.contains k || trips)
   let status := if !diffs.isEmpty then "different" else
     if unchecked.any core.contains || unchecked.contains "totalSO" then "partial" else "matched"
-  return obj [("differences",toJson diffs),("checked",toJson fields),("unchecked",toJson unchecked),
+  return obj [("differences",toJson diffs),("checked",toJson (fields.filter fun k => !incomplete.contains k)),("unchecked",toJson unchecked),
     ("compared",toJson compared),("controlRows",toJson b.size),("status",toJson status)]
 
 end Payroll.Domain
