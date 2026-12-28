@@ -177,6 +177,24 @@ class TrialCLI(unittest.TestCase):
         out = f.check(True)
         self.assertIn("P52", out["reproduced"])
         self.assertNotIn("P67", out["blocked"])
+        self.assertIn("P83", out["blocked"])
+        from test_p83_p84 import journal
+
+        path = f.r / "inputs" / "P52.journal"
+        data["journalPin"] = put(path, journal(trial))
+        args = ["app/postings.py", "--trial", str(p)]
+        self.assertEqual(cli(args, data), {"error": "missingJournal"})
+        args += ["--journal", str(path)]
+        r = cli(args, data)
+        self.assertTrue(r["journalVerified"], r)
+        f.stage("P52", data, r)
+        f.policy["approvedInputs"]["P52"] = f.m["inputs"]["P52"]
+        self.assertIn("P83", f.check(True)["blocked"])
+        f.policy["journalPin"] = data["journalPin"]
+        self.assertNotIn("P83", f.check(True)["blocked"])
+        put(path, {})
+        self.assertEqual(f.check(True)["error"], "pinMismatch")
+        data.pop("journalPin")
         put(p, {})
         self.assertEqual(
             cli(["app/postings.py", "--trial", str(p)], data), {"error": "pinMismatch"}

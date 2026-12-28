@@ -70,13 +70,18 @@ private def movementIndex (xs : List Json) : R (Std.HashMap String Json) := do
     result := result.insert id e
   return result
 
+private def differingField (a b : Json) : String :=
+  ((dimensions ++ ["receipt","line","reverses"]).find? fun k =>
+    a.getObjValD k != b.getObjValD k).getD "id"
+
 private def verifyMovements (t : Json) (expected actual : List Json) : R (Array Json) := do
   let mut issues := #[]
   let mut records ← movementIndex (← rows t "movements")
   let postings ← movementIndex actual
   for (id,e) in postings do
     if records[id]? != some e then
-      issues := issues.push (postingIssue "KZ21" "movementMismatch" "id" "ledger" e (records.getD id Json.null))
+      let observed := records.getD id Json.null
+      issues := issues.push (postingIssue "KZ21" "movementMismatch" (differingField e observed) "ledger" e observed)
     records := records.erase id
   for (_,e) in records do
     issues := issues.push (postingIssue "KZ21" "unexpectedMovement" "id" "ledger" e e)
@@ -137,6 +142,94 @@ private def checkTrial (j : Json) (expected actual : List Json) : R (Array Json)
       issues := issues.push (flagRow "KZ21" "closingBalance" (("delta",toJson delta)::attrs))
   return issues
 
+-- Cancelled pairs stay in the general ledger. Only surviving entries match payroll.
+private def liabilityChanges (journal : Json) (chart : Std.TreeMap String Json)
+    (active : Std.HashMap String Json) : R Unit := do
+  let mut seen : Std.HashSet String := {}
+  let mut accounts : Std.HashSet String := {}
+  for change in ← rows journal "changes" do
+    let account ← payText change "liability"
+    let ids ← field change "ids" (α := List String)
+    let a := chart.getD account Json.null
+    ensure (!accounts.contains account && !ids.isEmpty && a.getObjValD "normal" == toJson "credit" &&
+      a.getObjValD "opening" == change.getObjValD "opening") "liabilityScope"
+    accounts := accounts.insert account
+    let mut total ← field change "opening" (α := Int)
+    for id in ids do
+      let some e := active[id]? | throw "liabilityScope"
+      let plus := e.getObjValD "credit" == toJson account
+      ensure (!seen.contains id && (plus != (e.getObjValD "debit" == toJson account))) "liabilityScope"
+      seen := seen.insert id
+      let n ← nat e "amount"
+      total := total + if plus then (n:Int) else -(n:Int)
+    ensure (total == (← field change "closing" : Int)) "liabilityChange"
+  for (id,e) in active do
+    let k ← payText e "kind"
+    if k.startsWith "reserve" || k.startsWith "special:" || k.startsWith "chargeUse:" ||
+        ["leaveUse","penalty"].contains k ||
+        accounts.contains (← str e "debit") || accounts.contains (← str e "credit") then
+      ensure (seen.contains id) "missingLiability"
+
+private def verifyJournal (j : Json) (actual : List Json) : R (Array Json) := do
+  let journal := j.getObjValD "journal"
+  let t := j.getObjValD "trial"
+  let ym ← nat j "month"
+  ensure (ym ≥ 202301 && ["month","organization"].all (fun k =>
+    journal.getObjValD k == j.getObjValD k)) "journalScope"
+  let first := ym*100+1
+  let last := ym*100+((monthLengths (ym/100))[ym%100-1]?).getD 0
+  let chart ← accountIndex (← rows journal "chart")
+  let plan ← accountIndex (← rows t "plan")
+  ensure (chart.keys == plan.keys) "chartMismatch"
+  for (code,a) in chart.toList do
+    let p := plan.getD code Json.null
+    let start ← nat a "start"
+    let stop ← nat a "end"
+    ensure (validDate start && validDate stop && start ≤ stop && start ≤ last && first ≤ stop &&
+      ["opening","normal"].all (fun k => a.getObjValD k == p.getObjValD k)) "chartMismatch"
+  let docs ← rows journal "documents"
+  discard <| movementIndex docs
+  let history ← rows journal "history"
+  ensure (docs.take history.length == history) "journalHistory"
+  let mut index : Std.HashMap String Json := {}
+  let temporary ← opt j "temporaryAccounts" ([] : List String)
+  for e in docs do
+    let day ← opt e "date" last
+    ensure (validDate day && day/100 == ym && (← nat e "amount") > 0 &&
+      ["month","organization"].all (fun k => e.getObjValD k == j.getObjValD k)) "documentScope"
+    for key in ["document","kind","person"] do discard <| payText e key
+    let kind ← str e "kind"
+    if kind.startsWith "payment:" || kind.startsWith "offset:" || kind == "penalty" then
+      ensure (has e "date") "paymentDate"
+    if has e "project" || kind == "gross" || kind.startsWith "reserve" then
+      for key in ["center","program","source"] do discard <| payText e key
+    ensure (!(← opt e "temporary" false) && (← str e "debit") != (← str e "credit")) "documentScope"
+    for side in ["debit","credit"] do
+      ensure (!temporary.contains (← str e side)) "temporaryAccount"
+      let a := chart.getD (← payText e side) Json.null
+      ensure (a != Json.null && (← nat a "start") ≤ day && day ≤ (← nat a "end")) "accountDate"
+    if has e "reverses" then
+      let id ← payText e "reverses"
+      let some prior := index[id]? | throw "invalidReversal"
+      ensure ((← opt prior "date" last) ≤ day && e.getObjValD "credit" == prior.getObjValD "debit" &&
+        e.getObjValD "debit" == prior.getObjValD "credit" &&
+        dimensions.all (fun k => ["credit","debit","date","document"].contains k ||
+          e.getObjValD k == prior.getObjValD k)) "invalidReversal"
+      index := index.erase id
+    else
+      index := index.insert (← payText e "id") e
+  liabilityChanges journal chart index
+  let mut issues ← checkTrial j docs docs
+  let posted ← movementIndex actual
+  for id in Std.TreeSet.ofList (index.keys ++ posted.keys) do
+    let e := index.getD id Json.null
+    let a := posted.getD id Json.null
+    if e == Json.null then
+      issues := issues.push (postingIssue "PCC09" "unexpectedPosting" "id" "journal" a e)
+    else if e != a then
+      issues := issues.push (postingIssue "PCC09" "journalMismatch" (differingField e a) "journal" e a)
+  return issues
+
 def postingCheck (j : Json) : R Json := do
   let month ← nat j "month"
   ensure (validDate (month*100+1)) "invalidMonth"
@@ -154,7 +247,8 @@ def postingCheck (j : Json) : R Json := do
   let draft ← compareSide temporaryAccounts "draft" expected (← rows j "draft")
   let actual ← compareSide temporaryAccounts "actual" expected (← rows j "actual")
   let mut issues := draft ++ actual
-  if has j "trial" then issues := issues ++ (← checkTrial j expected (← rows j "actual"))
+  if has j "journal" then issues := issues ++ (← verifyJournal j (← rows j "actual"))
+  else if has j "trial" then issues := issues ++ (← checkTrial j expected (← rows j "actual"))
   let mut balances : Std.HashSet String := {}
   for row in ← opt j "rollforward" ([] : List Json) do
     let account ← payText row "account"
@@ -173,10 +267,11 @@ def postingCheck (j : Json) : R Json := do
     if delta != 0 then issues := issues.push (flagRow "KZ21" "closingBalance"
       [("account",toJson account),("delta",toJson delta)])
   -- Dispatch only the absent lines, never resend an accepted line to fix another.
-  let allowed := draft.isEmpty && issues.all (fun f => f.getObjValD "code" == toJson "missing")
+  let allowed := !has j "journal" && draft.isEmpty && issues.all (fun f => f.getObjValD "code" == toJson "missing")
   let missing := actual.toList.map (·.getObjValD "id")
   let pending := if allowed then expected.filter (fun e => missing.contains (e.getObjValD "id")) else []
-  return obj [("ready",toJson issues.isEmpty),("issues",toJson issues),("pending",toJson pending)]
+  let result := obj [("ready",toJson issues.isEmpty),("issues",toJson issues),("pending",toJson pending)]
+  return if has j "journal" then result.setObjVal! "journalVerified" (toJson issues.isEmpty) else result
 
 private structure CostRow where
   person : String

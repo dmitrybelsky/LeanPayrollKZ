@@ -1,3 +1,4 @@
+import LeanPayrollKZ.Taxes
 import LeanPayrollKZ.Assurance
 
 namespace Payroll.Domain
@@ -125,17 +126,19 @@ def sectorRate (j : Json) : R Json := do
     ("years",toJson years),("ruralBP",toJson rural),("bdo",toJson 1769700)]
 
 
-private def teacherParts (r : Json) (weighted norm load standard : Nat) : R (List (String × Nat)) := do
-  let _ ← payText r "council"
-  let _ ← payText r "loadType"
-  let pct ← match ← opt r "category" "none" with
+private def categoryPercent (category : String) : R Nat :=
+  match category with
     | "master" => pure 50
     | "researcher" => pure 40
     | "expert" => pure 35
     | "moderator" => pure 30
     | "none" => pure 0
     | _ => throw "category"
-  let mut result := [("category",roundRatio (weighted*load*pct) (norm*standard*100))]
+
+private def teacherParts (r : Json) (categoryWeight norm standard : Nat) : R (List (String × Nat)) := do
+  discard <| payText r "council"
+  discard <| payText r "loadType"
+  let mut result := [("category",roundRatio categoryWeight (norm*standard*100))]
   let lead ← opt r "classLead" false
   let books ← opt r "notebooks" "none"
   let room ← opt r "cabinet" false
@@ -200,6 +203,20 @@ private def sectorLine (ym : Nat) (r : Json) : R Json := do
       !(← opt change "order" "").trim.isEmpty && (← change.getObj?).size == 4) "loadDecision"
     previous := date
     peak := max peak (← nat change "weekly")
+  let rates ← opt r "rateChanges" ([] : List Json)
+  let categories ← opt r "categoryChanges" ([] : List Json)
+  for decisions in [rates,categories] do
+    let mut prev := 0
+    for c in decisions do
+      let d ← nat c "date"
+      ensure (validDate d && d/100 == ym && prev < d && (← c.getObj?).size == 3) "rateDecision"
+      prev := d
+  for c in rates do
+    ensure (p == "state" && (← nat c "approvedSalary") > 0 && (payText c "authority").isOk) "rateDecision"
+  for c in categories do
+    ensure (teacher && (payText c "order").isOk) "categoryDecision"
+    discard <| categoryPercent (← str c "category")
+  let mut categoryWeight := 0
   let mut pending := changes
   let mut order ← str r "order"
   let mut paidLoad := 0
@@ -216,7 +233,7 @@ private def sectorLine (ym : Nat) (r : Json) : R Json := do
     if has r "replacement" && worked > 0 then
       ensure ((← nat sub "start") ≤ date && date ≤ (← nat sub "through")) "replacementRange"
       if hourly && (← opt v "vacation" false) && !(← opt v "classesHeld" false) then worked := 0
-    ensure (date/100 == ym && date > last && plan > 0 && plan ≤ 1440 && worked ≤ plan) "timeScope"
+    ensure (validDate date && date/100 == ym && date > last && plan > 0 && plan ≤ 1440 && worked ≤ plan) "timeScope"
     last := date
     for change in pending do
       if (← nat change "date") > date then break
@@ -224,8 +241,19 @@ private def sectorLine (ym : Nat) (r : Json) : R Json := do
       order ← str change "order"
       pending := pending.drop 1
     paidLoad := paidLoad + worked*amountLoad
-    let rate ← sectorRate (r.setObjVal! "date" (toJson date))
-    weighted := weighted + (← nat rate "salary")*worked*amountLoad
+    let mut current := r
+    for c in rates do
+      if (← nat c "date") > date then break
+      current := r.mergeObj c
+    let rate ← sectorRate (current.setObjVal! "date" (toJson date))
+    let weight := (← nat rate "salary")*worked*amountLoad
+    weighted := weighted + weight
+    if teacher then
+      let mut category ← opt r "category" "none"
+      for c in categories do
+        if (← nat c "date") > date then break
+        category ← str c "category"
+      categoryWeight := categoryWeight + weight * (← categoryPercent category)
     actual := actual+worked
     planned := planned+plan
     days := days.push (v.mergeObj (obj [("rate",rate),("paid",toJson worked),
@@ -233,7 +261,7 @@ private def sectorLine (ym : Nat) (r : Json) : R Json := do
   ensure (planned == norm) "normMismatch"
   let mut parts := [("base",roundRatio (weighted) (standard*denominator))]
   if teacher then
-    parts := parts ++ (← teacherParts (r.mergeObj (obj [("paidMinutes",toJson actual),("paidLoad",toJson paidLoad)])) weighted denominator 1 standard)
+    parts := parts ++ (← teacherParts (r.mergeObj (obj [("paidMinutes",toJson actual),("paidLoad",toJson paidLoad)])) categoryWeight denominator standard)
   let extras : List Json ← opt r "extras" []
   for extra in extras do
     let code ← payText extra "code"
@@ -241,10 +269,33 @@ private def sectorLine (ym : Nat) (r : Json) : R Json := do
     ensure (!["base","notebooks","classLead","cabinet","category"].contains code &&
       !parts.any (fun x => x.1 == code)) "extraCode"
     ensure ((["amount","bdoBP","salaryBP"].filter (has extra)).length == 1) "extraBasis"
-    let value ← if has extra "amount" then nat extra "amount"
-      else if has extra "bdoBP" then pure (roundRatio (1769700*paidLoad*(← nat extra "bdoBP")) (denominator*standard*10000))
-      else pure (roundRatio (weighted*(← nat extra "salaryBP")) (denominator*standard*10000))
+    let dated := has extra "start" || has extra "end"
+    let mut minutes := 0
+    let mut portion := 0
+    let mut salaries := 0
+    if dated then
+      let a ← nat extra "start"
+      let b ← nat extra "end"
+      ensure (validDate a && validDate b && a ≤ b && a/100 ≤ ym && ym ≤ b/100) "extraDates"
+      for day in days do
+        let d ← nat day "date"
+        if a ≤ d && d ≤ b then
+          let paid ← nat day "paid"
+          let units := paid * (← nat day "load")
+          minutes := minutes + paid
+          portion := portion + units
+          salaries := salaries + units * (← nat (day.getObjValD "rate") "salary")
+    else
+      portion := paidLoad
+      salaries := weighted
+    let value ← if has extra "amount" then do
+        let amount ← nat extra "amount"
+        pure (if dated then roundRatio (amount*minutes) denominator else amount)
+      else if has extra "bdoBP" then pure (roundRatio (1769700*portion*(← nat extra "bdoBP")) (denominator*standard*10000))
+      else pure (roundRatio (salaries*(← nat extra "salaryBP")) (denominator*standard*10000))
     parts := (code,value)::parts
+  for k in ["rateChanges","categoryChanges"] do
+    if has r k then line := line.setObjVal! k (r.getObjValD k)
   line := line.setObjVal! "changes" (toJson changes)
   line := line.setObjVal! "extras" (toJson extras)
   return line.mergeObj (obj [("days",toJson days),("actual",toJson actual),("norm",toJson norm),
@@ -305,6 +356,186 @@ private structure PositionCost where
   people : Std.HashSet String := {}
   gross : Nat := 0
   employer : Nat := 0
+
+private def employerCodes := ["opvr","oosms","so","sn","oppv"]
+
+-- Amounts in this schedule are monthly. A rule must cover the entire month.
+private def coversMonth (ym : Nat) (r : Json) : R Bool := do
+  let a ← nat r "start"
+  let b ← nat r "end"
+  let last := ym*100 + ((monthLengths (ym/100))[ym%100-1]?).getD 0
+  return validDate a && validDate b && a ≤ ym*100+1 && last ≤ b
+
+private def charges (ym gross : Nat) (rules : List Json) : R (Json × Nat) := do
+  let mut parts := obj []
+  let mut total := 0
+  ensure (!rules.isEmpty) "missingCharges"
+  for r in rules do
+    let code ← payText r "code"
+    ensure (!employerCodes.contains code) "statutoryProfileRequired"
+    let denominator ← nat r "denominator"
+    ensure (!has parts code && denominator > 0 && (← coversMonth ym r)) "chargeScope"
+    let base := min gross (← opt r "cap" gross)
+    let value := roundRatio (base * (← nat r "numerator")) denominator
+    parts := parts.setObjVal! code (toJson value)
+    total := total + value
+  return (parts,total)
+
+-- Delegate caps, relief and rounding to the same dated engine as a monthly payslip.
+private def payrollAssessment (ym gross : Nat) (profile : Json) (shares : Option (List Json)) : R Json := do
+  let birth ← nat profile "birthYear"
+  let status ← payText profile "status"
+  let change ← field profile "employmentChange" (α := Bool)
+  ensure ((← profile.getObj?).size == 3) "unsupportedProfile"
+  let m : TaxMonth ← fromJson? (obj [("month",toJson ym),("gross",toJson gross),("contracts",toJson shares),
+    ("regime",toJson "company"),("status",toJson status),("basic",toJson true),
+    ("employmentChange",toJson change)])
+  let ledger : TaxLedger := ⟨"taxes",birth,⟨0,0,0,0⟩,none,none,none,none,[m]⟩
+  let [item] ← rows (← assessTaxes ledger) "months" | throw "taxMonth"
+  return item
+
+private def payrollCharges (ym gross : Nat) (profile : Json) : R (Json × Nat) := do
+  let item ← payrollAssessment ym gross profile none
+  let mut parts := obj []
+  for code in employerCodes do
+    let source := if code == "oppv" then item else item.getObjValD "slip"
+    parts := parts.setObjVal! code (toJson (← nat source code))
+  let total := (← employerCodes.mapM (nat parts)).sum
+  ensure (total == (← nat item "employer")) "employerTotal"
+  return (parts,total)
+
+private def planCharges (spec : Json) (ym gross slots free : Nat) : R (Json × Nat × Nat) := do
+  if !has spec "planProfiles" then
+    let (parts,total) ← charges ym gross (← rows spec "charges")
+    return (parts,total,roundRatio ((gross+total)*free) slots)
+  let profiles ← rows spec "planProfiles"
+  let weights ← profiles.mapM (nat · "quantity")
+  ensure (!has spec "charges" && weights.sum == slots && weights.all (· > 0)) "planProfiles"
+  let mut parts := obj []
+  let mut total := 0
+  let mut vacant := 0
+  let mut saving := 0
+  for p in profiles, value in ← shareMoney gross weights do
+    let profile := obj (["birthYear","status","employmentChange"].map (fun k => (k,p.getObjValD k)))
+    ensure ((← p.getObj?).size == 5) "planProfiles"
+    let (items,cost) ← payrollCharges ym value profile
+    for code in employerCodes do
+      parts := parts.setObjVal! code (toJson ((← opt parts code 0) + (← nat items code)))
+    total := total + cost
+    if ← field p "vacant" (α := Bool) then
+      vacant := vacant + (← nat p "quantity")
+      saving := saving + value + cost
+  ensure (vacant == free) "planProfiles"
+  return (parts,total,saving)
+
+private def quantity (line : Json) : R Nat := do
+  return (← nat line "load") * (720000 / (← nat line "standard"))
+
+-- A person's contracts share monthly ceilings even across separate funding programs.
+private def assessAssignments (ym : Nat) (positions : List Json) :
+    R (Std.HashMap (String × String) (Json × Nat)) := do
+  let mut groups : Std.TreeMap (String × String) (List Json) := {}
+  for pos in positions do
+    for row in ← rows pos "assignments" do
+      ensure (has pos "planProfiles" == has row "payrollProfile") "chargeMode"
+      let key := (← payText row "org",← payText row "person")
+      groups := groups.insert key (row :: groups.getD key [])
+  let mut result := {}
+  for ((org,_),group) in groups.toList do
+    let profile := (group.headD Json.null).getObjValD "payrollProfile"
+    ensure (group.all (fun r => r.getObjValD "payrollProfile" == profile)) "payrollProfileConflict"
+    if profile == Json.null then
+      ensure (!group.any (has · "payrollProfile")) "unsupportedProfile"
+      continue
+    let mut shares := #[]
+    for row in group do
+      let line ← sectorLine ym row
+      shares := shares.push (obj [("contract",line.getObjValD "contract"),("gross",line.getObjValD "gross")])
+    let gross := (← shares.toList.mapM (nat · "gross")).sum
+    let item ← payrollAssessment ym gross profile (some shares.toList)
+    let allocations ← indexLines (← rows item "allocations") ["contract"]
+    for row in group do
+      let some a := allocations[[← payText row "contract"]]? | throw "missingAllocation"
+      let parts := obj (employerCodes.map (fun k => (k,a.getObjValD k)))
+      result := result.insert (org,← payText row "id") (parts,← nat a "employer")
+  return result
+
+private def rebuildWorkforce (j report : Json) : R Json := do
+  let basis := j.getObjValD "basis"
+  let ym ← nat j "month"
+  discard <| payText basis "document"
+  ensure (ym ≥ 202301 && has j "staffing" && ["parent","month"].all (fun k =>
+    basis.getObjValD k == j.getObjValD k)) "basisScope"
+  let keys := ["org","program","position","grade"]
+  let mut positions ← indexLines (← rows basis "positions") keys
+  let units ← indexLines (← rows j "units") ["org","program"]
+  let assessed ← assessAssignments ym positions.values
+  let mut vacancies : Std.HashSet String := {}
+  let mut issues := (← rows report "issues").toArray
+  let mut details := #[]
+  for flow in ← rows report "flows" do
+    let key ← keys.mapM (payText flow)
+    let some spec := positions[key]? | throw "missingPosition"
+    positions := positions.erase key
+    let attrs := [("key",toJson key)]
+    let unit := units.getD (key.take 2) Json.null
+    let tariff := spec.getObjValD "tariff"
+    let samePosition := fun (r : Json) => ["org","grade","position"].all (fun k =>
+      spec.getObjValD k == r.getObjValD k)
+    let plan ← sectorLine ym tariff
+    let slots := (← nat flow "slotsBP")*72
+    ensure (samePosition tariff && (← quantity plan) == slots &&
+      (← nat plan "actual") == (← nat plan "norm")) "plannedLoad"
+    let gross ← nat plan "gross"
+    let (parts,cost,saving) ← planCharges spec ym gross slots (slots - (← nat flow "occupied"))
+    ensure (gross > 0) "zeroBudget"
+    if gross != (← nat flow "planGross") || gross + cost != (← nat flow "planCost") then
+      issues := issues.push (flagRow "F077" "planRecalculation" (attrs ++
+        [("gross",toJson gross),("employer",toJson cost)]))
+    let roster ← indexLines ((← rows unit "actual").filter samePosition) ["id"]
+    let controls ← indexLines (← rows unit "control") ["id"]
+    let assignments ← indexLines (← rows spec "assignments") ["id"]
+    ensure (assignments.keys == roster.keys) "assignmentScope"
+    let mut actual := 0
+    let mut occupied := 0
+    let mut calculated := #[]
+    for (id,row) in assignments.toList do
+      let line ← sectorLine ym row
+      let c := controls.getD id Json.null
+      ensure (samePosition row && ["person","contract"].all (fun k => row.getObjValD k == c.getObjValD k))
+        "basisAssignment"
+      let salary ← nat line "gross"
+      let (items,employer) ← if has spec "planProfiles" then do
+          let some item := assessed[(← str row "org",← str row "id")]? | throw "missingAllocation"
+          pure item
+        else charges ym salary (← rows spec "charges")
+      let ref := ("id",line.getObjValD "id")::attrs
+      if roster[id]? != some row || salary != (← nat c "gross") then
+        issues := issues.push (flagRow "F075" "tariffRecalculation" (("gross",toJson salary)::ref))
+      if items != c.getObjValD "parts" || employer != (← nat c "employer") then
+        issues := issues.push (flagRow "F166" "chargeRecalculation" (("parts",items)::ref))
+      actual := actual + salary + employer
+      occupied := occupied + (← quantity line)
+      calculated := calculated.push (obj [("id",line.getObjValD "id"),("salary",line.getObjValD "parts"),
+        ("charges",items)])
+    ensure (occupied ≤ slots && occupied == (← nat flow "occupied")) "basisOccupancy"
+    let free := slots - occupied
+    let v := spec.getObjValD "vacancy"
+    if free > 0 then
+      let id ← payText v "id"
+      let doc ← payText v "document"
+      ensure (!vacancies.contains id && (← coversMonth ym v) && (← nat v "quantity") == free &&
+        (!has unit "vacancy" || (unit.getObjValD "vacancy").getObjValD "document" == toJson doc))
+        "vacancyScope"
+      vacancies := vacancies.insert id
+    else ensure (!has spec "vacancy") "unexpectedVacancy"
+    details := details.push (obj (attrs ++ [("salary",plan.getObjValD "parts"),("charges",parts),
+      ("assignments",toJson calculated),("vacancy",v),("vacancySaving",toJson saving),
+      ("otherVariance",toJson ((actual:Int) + saving - (gross+cost : Nat)))]))
+  ensure positions.isEmpty "extraPosition"
+  let ok := issues.isEmpty && report.getObjValD "fundVerified" == toJson true
+  return report.mergeObj (obj [("issues",toJson issues),("basisVerified",toJson ok),
+    ("breakdown",toJson details),("matched",toJson ok),("fundVerified",toJson ok),("costMatched",toJson ok)])
 
 def workforce (j : Json) : R Json := do
   let ym ← nat j "month"
@@ -456,12 +687,14 @@ def workforce (j : Json) : R Json := do
       if expectedFlows[k]? != observed[k]? then
         issues := issues.push (flagRow "F166" "flowMismatch" [("key",toJson k),
           ("expected",expectedFlows.getD k Json.null),("actual",observed.getD k Json.null)])
-  return (costTotals plan gross employer).mergeObj (obj [("parent",toJson parent),("month",toJson ym),
+  let report := (costTotals plan gross employer).mergeObj (obj [("parent",toJson parent),("month",toJson ym),
     ("planGross",toJson planGross),("flows",toJson flows),
     ("fundVerified",toJson (full && coverage && issues.isEmpty)),
     ("people",toJson staff.size),("units",toJson reports),("programs",programs),
     ("coverageComplete",toJson coverage),("grossMatched",toJson grossOk),
     ("costMatched",toJson (coverage && issues.isEmpty)),("issues",toJson issues),
     ("matched",toJson (coverage && issues.isEmpty))])
+  if has j "basis" then return ← rebuildWorkforce j report
+  return report
 
 end Payroll.Domain

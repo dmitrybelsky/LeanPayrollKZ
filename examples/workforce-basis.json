@@ -1,0 +1,390 @@
+{
+  "month": 202602,
+  "parent": "KZ",
+  "expected": [
+    "School"
+  ],
+  "units": [
+    {
+      "org": "School",
+      "program": "A",
+      "revision": 1,
+      "source": "ZUP",
+      "plan": [
+        {
+          "position": "staff",
+          "grade": "G",
+          "order": "HR",
+          "slotsBP": 20000,
+          "gross": 60000000,
+          "employer": 9768000
+        }
+      ],
+      "actual": [
+        {
+          "id": "L",
+          "person": "P",
+          "contract": "C",
+          "org": "School",
+          "position": "staff",
+          "grade": "G",
+          "order": "O",
+          "profile": "state",
+          "serviceFrom": 20230101,
+          "approvedSalary": 30000000,
+          "authority": "scale",
+          "fteBP": 15000,
+          "norm": 480,
+          "days": [
+            {
+              "date": 20260201,
+              "plan": 480,
+              "actual": 480
+            }
+          ],
+          "payrollProfile": {
+            "birthYear": 1990,
+            "status": "ordinary",
+            "employmentChange": false
+          }
+        }
+      ],
+      "control": [
+        {
+          "id": "L",
+          "person": "P",
+          "contract": "C",
+          "gross": 45000000,
+          "employer": 7326000,
+          "parts": {
+            "opvr": 1575000,
+            "oosms": 1350000,
+            "so": 2025000,
+            "sn": 2376000,
+            "oppv": 0
+          }
+        }
+      ],
+      "costLedger": [
+        {
+          "id": "L",
+          "person": "P",
+          "contract": "C",
+          "employer": 7326000,
+          "parts": {
+            "opvr": 1575000,
+            "oosms": 1350000,
+            "so": 2025000,
+            "sn": 2376000,
+            "oppv": 0
+          }
+        }
+      ]
+    },
+    {
+      "org": "School",
+      "program": "B",
+      "revision": 1,
+      "source": "Fusion",
+      "plan": [
+        {
+          "position": "staff",
+          "grade": "G",
+          "order": "HR",
+          "slotsBP": 10000,
+          "gross": 25000000,
+          "employer": 4070000
+        }
+      ],
+      "actual": [],
+      "control": [],
+      "costLedger": [],
+      "vacancy": {
+        "org": "School",
+        "program": "B",
+        "revision": 1,
+        "source": "Fusion",
+        "plan": [
+          {
+            "position": "staff",
+            "grade": "G",
+            "order": "HR",
+            "slotsBP": 10000,
+            "gross": 25000000,
+            "employer": 4070000
+          }
+        ],
+        "month": 202602,
+        "document": "vacant-B"
+      }
+    }
+  ],
+  "flows": [
+    {
+      "org": "School",
+      "program": "A",
+      "position": "staff",
+      "grade": "G",
+      "source": "ZUP",
+      "revision": 1,
+      "slotsBP": 20000,
+      "occupied": 1080000,
+      "people": 1,
+      "planGross": 60000000,
+      "planCost": 69768000,
+      "gross": 45000000,
+      "employer": 7326000,
+      "cost": 52326000
+    },
+    {
+      "org": "School",
+      "program": "B",
+      "position": "staff",
+      "grade": "G",
+      "source": "Fusion",
+      "revision": 1,
+      "slotsBP": 10000,
+      "occupied": 0,
+      "people": 0,
+      "planGross": 25000000,
+      "planCost": 29070000,
+      "gross": 0,
+      "employer": 0,
+      "cost": 0
+    }
+  ],
+  "staffing": {
+    "month": 202602,
+    "parent": "KZ",
+    "document": "approved",
+    "sections": [
+      {
+        "org": "School",
+        "program": "A",
+        "revision": 1,
+        "source": "ZUP",
+        "plan": [
+          {
+            "position": "staff",
+            "grade": "G",
+            "order": "HR",
+            "slotsBP": 20000,
+            "gross": 60000000,
+            "employer": 9768000
+          }
+        ],
+        "assignments": [
+          {
+            "id": "L",
+            "person": "P",
+            "contract": "C",
+            "org": "School",
+            "position": "staff",
+            "grade": "G",
+            "order": "O",
+            "profile": "state",
+            "serviceFrom": 20230101,
+            "approvedSalary": 30000000,
+            "authority": "scale",
+            "fteBP": 15000,
+            "norm": 480,
+            "days": [
+              {
+                "date": 20260201,
+                "plan": 480,
+                "actual": 480
+              }
+            ],
+            "payrollProfile": {
+              "birthYear": 1990,
+              "status": "ordinary",
+              "employmentChange": false
+            }
+          }
+        ],
+        "vacancy": null,
+        "costCodes": [
+          "opvr",
+          "oosms",
+          "so",
+          "sn",
+          "oppv"
+        ]
+      },
+      {
+        "org": "School",
+        "program": "B",
+        "revision": 1,
+        "source": "Fusion",
+        "plan": [
+          {
+            "position": "staff",
+            "grade": "G",
+            "order": "HR",
+            "slotsBP": 10000,
+            "gross": 25000000,
+            "employer": 4070000
+          }
+        ],
+        "assignments": [],
+        "vacancy": {
+          "org": "School",
+          "program": "B",
+          "revision": 1,
+          "source": "Fusion",
+          "plan": [
+            {
+              "position": "staff",
+              "grade": "G",
+              "order": "HR",
+              "slotsBP": 10000,
+              "gross": 25000000,
+              "employer": 4070000
+            }
+          ],
+          "month": 202602,
+          "document": "vacant-B"
+        },
+        "costCodes": [
+          "opvr",
+          "oosms",
+          "so",
+          "sn",
+          "oppv"
+        ]
+      }
+    ]
+  },
+  "basis": {
+    "parent": "KZ",
+    "month": 202602,
+    "document": "scale-1",
+    "positions": [
+      {
+        "org": "School",
+        "program": "A",
+        "position": "staff",
+        "grade": "G",
+        "tariff": {
+          "id": "L",
+          "person": "P",
+          "contract": "C",
+          "org": "School",
+          "position": "staff",
+          "grade": "G",
+          "order": "HR",
+          "profile": "state",
+          "serviceFrom": 20230101,
+          "approvedSalary": 30000000,
+          "authority": "scale",
+          "fteBP": 20000,
+          "norm": 480,
+          "days": [
+            {
+              "date": 20260201,
+              "plan": 480,
+              "actual": 480
+            }
+          ]
+        },
+        "assignments": [
+          {
+            "id": "L",
+            "person": "P",
+            "contract": "C",
+            "org": "School",
+            "position": "staff",
+            "grade": "G",
+            "order": "O",
+            "profile": "state",
+            "serviceFrom": 20230101,
+            "approvedSalary": 30000000,
+            "authority": "scale",
+            "fteBP": 15000,
+            "norm": 480,
+            "days": [
+              {
+                "date": 20260201,
+                "plan": 480,
+                "actual": 480
+              }
+            ],
+            "payrollProfile": {
+              "birthYear": 1990,
+              "status": "ordinary",
+              "employmentChange": false
+            }
+          }
+        ],
+        "vacancy": {
+          "id": "A",
+          "document": "vacant-A",
+          "quantity": 360000,
+          "start": 20260101,
+          "end": 20261231
+        },
+        "planProfiles": [
+          {
+            "birthYear": 1990,
+            "status": "ordinary",
+            "employmentChange": false,
+            "quantity": 1080000,
+            "vacant": false
+          },
+          {
+            "birthYear": 1990,
+            "status": "ordinary",
+            "employmentChange": false,
+            "quantity": 360000,
+            "vacant": true
+          }
+        ]
+      },
+      {
+        "org": "School",
+        "program": "B",
+        "position": "staff",
+        "grade": "G",
+        "tariff": {
+          "id": "L",
+          "person": "P",
+          "contract": "C",
+          "org": "School",
+          "position": "staff",
+          "grade": "G",
+          "order": "HR",
+          "profile": "state",
+          "serviceFrom": 20230101,
+          "approvedSalary": 25000000,
+          "authority": "scale",
+          "fteBP": 10000,
+          "norm": 480,
+          "days": [
+            {
+              "date": 20260201,
+              "plan": 480,
+              "actual": 480
+            }
+          ]
+        },
+        "assignments": [],
+        "vacancy": {
+          "id": "B",
+          "document": "vacant-B",
+          "quantity": 720000,
+          "start": 20260101,
+          "end": 20261231
+        },
+        "planProfiles": [
+          {
+            "birthYear": 1990,
+            "status": "ordinary",
+            "employmentChange": false,
+            "quantity": 720000,
+            "vacant": true
+          }
+        ]
+      }
+    ]
+  }
+}

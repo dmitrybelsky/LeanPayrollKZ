@@ -17,9 +17,15 @@ from register import payroll
 from report import unique
 
 
-def postings(data, db=None, trial=None):
+def postings(data, db=None, trial=None, documents=None):
     if "trial" in data or ("trialPin" in data) != (trial is not None):
         raise ValueError("missingTrial")
+    if (
+        "journal" in data
+        or ("journalPin" in data) != (documents is not None)
+        or (documents is not None and trial is None)
+    ):
+        raise ValueError("missingJournal")
     control = {}
     if trial is not None:
         from assurance import pinned
@@ -27,6 +33,8 @@ def postings(data, db=None, trial=None):
         if not {"draft", "actual"} <= data.keys():
             raise ValueError("missingPostings")
         control["trial"] = pinned(trial, data["trialPin"])
+        if documents is not None:
+            control["journal"] = pinned(documents, data["journalPin"])
     source = data["accounting"]
     month = source["month"]
     org = source["register"]["organization"]
@@ -97,6 +105,8 @@ def postings(data, db=None, trial=None):
         )
         if trial is not None:
             out["trialVerified"] = check["ready"] and not out["issues"]
+        if documents is not None:
+            out["journalVerified"] = check["journalVerified"] and not out["issues"]
         if not out["issues"]:
             out["pending"] = check["pending"]
         out["issues"].extend(check["issues"])
@@ -107,8 +117,8 @@ def postings(data, db=None, trial=None):
     return out
 
 
-def checked_postings(data, db=None, trial=None):
-    result = postings(data, db, trial)
+def checked_postings(data, db=None, trial=None, documents=None):
+    result = postings(data, db, trial, documents)
     result["checksum"] = fingerprint(
         [{k: v for k, v in data.items() if k != "approval"}, result]
     )
@@ -119,6 +129,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--db")
     parser.add_argument("--trial", type=Path)
+    parser.add_argument("--journal", type=Path)
     group = parser.add_mutually_exclusive_group()
     group.add_argument("--export", action="store_true")
     group.add_argument("--read")
@@ -128,7 +139,7 @@ def main():
             print(json.dumps(read_packet(args.db, args.read), ensure_ascii=False))
             return 0
         data = json.load(sys.stdin, object_pairs_hook=unique)
-        result = checked_postings(data, args.db, args.trial)
+        result = checked_postings(data, args.db, args.trial, args.journal)
         if args.export:
             pending = result["pending"]
             if not pending:

@@ -279,7 +279,14 @@ def audit(args, data):
                     if "trialPin" in request["data"]
                     else None
                 )
-                material["derived"] = checked_postings(request["data"], trial=trial)
+                documents = (
+                    base / "inputs" / "P52.journal"
+                    if "journalPin" in request["data"]
+                    else None
+                )
+                material["derived"] = checked_postings(
+                    request["data"], trial=trial, documents=documents
+                )
             if stage == "P46":
                 from personnel import report
 

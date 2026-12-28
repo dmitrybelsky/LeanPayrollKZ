@@ -502,6 +502,13 @@ def acceptanceGate (calculate : Json → Json) (j : Json) : R Json := do
     ensure (sameScope m entry && (← payText entry "stage") == k) "reportScope"
     let r := entry.getObjValD "result"
     let repeated := reproduce k m entry (sources.getObjValD k)
+    if k == "P52" then
+      let pin := (stageData sources k).getObjValD "journalPin"
+      if blocked.contains "P67" || !repeated.isOk || !approvedStage policy m k ||
+          !Transport.lowerHex (pin.getStr?.toOption.getD "") || pin != policy.getObjValD "journalPin" ||
+          r.getObjValD "journalVerified" != toJson true then
+        blocked := blocked.push "P83"
+        reasons := reasons.setObjVal! "P83" (toJson "journalUnconfirmed")
     if k == "P48" then
       let data := stageData sources k
       let register := data.getObjValD "register"
@@ -550,6 +557,13 @@ def acceptanceGate (calculate : Json → Json) (j : Json) : R Json := do
         r.getObjValD "matched" != toJson true) then
       blocked := blocked.push "P69"
       reasons := reasons.setObjVal! "P69" (toJson "channelsUnconfirmed")
+    if k == "P55" then
+      let response := ((sources.getObjValD k).getObjValD "derived").getObjValD "response"
+      if !approvedStage policy m k || !repeated.isOk || r.getObjValD "basisVerified" != toJson true ||
+          policy.getObjValD "workforceBasis" != (stageData sources k).getObjValD "basis" ||
+          response.getObjValD "breakdown" != r.getObjValD "breakdown" then
+        blocked := blocked.push "P84"
+        reasons := reasons.setObjVal! "P84" (toJson "workforceBasisUnconfirmed")
     if k == "P55" && (!approvedStage policy m k || !repeated.isOk ||
         r.getObjValD "fundVerified" != toJson true) then
       blocked := blocked.push "P70"
