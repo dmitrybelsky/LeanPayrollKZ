@@ -276,7 +276,7 @@ def approval(y=2026):
             channel="mail",
             address=target + "@example.org",
             language=lang,
-            attempt=2,
+            attempt=1,
         )
         p["catalog"].append(
             dict(
@@ -414,11 +414,18 @@ class ReportFiles(unittest.TestCase):
             for k in ["organization", "snapshot", "release", "month", "revision"]
         }
 
-        def verify(change=None, anchor=True, revoke=None):
+        from test_p81_p82 import issue_for
+
+        def verify(change=None, anchor=True, revoke=None, legacy=False, **policy):
+            if not legacy:
+                policy.setdefault("reportIssue", issue_for(self.dispatch))
             answers = [
                 dict(e, receivedOn=20260801, status="received", receipt=str(i))
                 for i, e in enumerate(self.dispatch["items"])
             ]
+            if "reportIssue" in policy:
+                for answer in answers:
+                    answer["sentReceipt"] = "sent-" + answer["id"]
             if change:
                 answers[0].update(change)
             resp = dict(
@@ -451,6 +458,7 @@ class ReportFiles(unittest.TestCase):
                     environment="production",
                     grants=[grant] if anchor else [],
                     policy=dict(
+                        **policy,
                         reportPin=self.pin,
                         reportRevocations=[]
                         if not revoke
@@ -486,6 +494,28 @@ class ReportFiles(unittest.TestCase):
             )
 
         self.assertTrue(verify()["issued"])
+        self.assertFalse(verify(legacy=True)["issued"])
+        issue = issue_for(self.dispatch)
+        self.assertTrue(verify(reportIssue=issue)["issueVerified"])
+        for group, k, v in [
+            ("latest", "version", 2),
+            ("latest", "archive", "f" * 64),
+            ("catalog", "required", ["net"]),
+            ("mandates", "address", "elsewhere"),
+            ("dispatches", "sentReceipt", "0"),
+            ("dispatches", "previous", "bogus"),
+            ("dispatches", "sentReceipt", "sent-income"),
+        ]:
+            bad = deepcopy(issue)
+            (bad[group] if group == "latest" else bad[group][0])[k] = v
+            with self.subTest(group=group, k=k):
+                self.assertFalse(verify(reportIssue=bad)["issued"])
+        self.assertFalse(verify(dict(status="returned"), reportIssue=issue)["issued"])
+        self.assertFalse(
+            verify(dict(sentReceipt="unrelated"), reportIssue=issue)["issued"]
+        )
+        issue["dispatches"][0]["status"] = "returned"
+        self.assertFalse(verify(reportIssue=issue)["issued"])
         self.assertFalse(verify(anchor=False)["issued"])
         self.assertFalse(verify(revoke=20260801)["issued"])
         self.assertTrue(verify(revoke=20260802)["issued"])
@@ -494,7 +524,7 @@ class ReportFiles(unittest.TestCase):
             person="B",
             recipient="B",
             address="other",
-            attempt=1,
+            attempt=2,
             status="published",
             authority="other",
             sent=20260730,
@@ -524,7 +554,13 @@ class ReportFiles(unittest.TestCase):
         root = copytree(self.root, f.r / "reports")
         inputs = f.r / "inputs"
         answers = [
-            dict(e, receivedOn=20260801, status="received", receipt=str(i))
+            dict(
+                e,
+                receivedOn=20260801,
+                status="received",
+                receipt=str(i),
+                sentReceipt="sent-" + e["id"],
+            )
             for i, e in enumerate(self.dispatch["items"])
         ]
         resp = dict(
@@ -564,6 +600,31 @@ class ReportFiles(unittest.TestCase):
         out = f.check(True)
         self.assertIn("P53", out["reproduced"], out["reasons"])
         self.assertNotIn("P68", out["blocked"])
+        self.assertIn("P82", out["blocked"])
+        from test_p81_p82 import issue_for
+
+        f.policy["reportIssue"] = issue_for(self.dispatch)
+        report = dict(
+            matched=True,
+            issued=True,
+            controlled=True,
+            issues=[],
+            retry=[],
+            issueVerified=True,
+        )
+        f.stage(
+            "P53",
+            dict(dispatch=self.dispatch, response=payload, reportPin=self.pin),
+            report,
+        )
+        self.assertNotIn("P82", f.check(True)["blocked"])
+        f.policy.pop("reportIssue")
+        report.pop("issueVerified")
+        f.stage(
+            "P53",
+            dict(dispatch=self.dispatch, response=payload, reportPin=self.pin),
+            report,
+        )
         f.policy["reportPin"] = "1" * 64
         self.assertIn("P68", f.check(True)["blocked"])
         f.policy["reportPin"] = self.pin

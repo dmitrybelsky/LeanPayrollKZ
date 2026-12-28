@@ -28,7 +28,7 @@ def reconcile(doc, path, gph_status, transitional, plan=None, *, require_all=Fal
 
 
 def reconcile_data(
-    doc, data, gph_status, transitional, plan=None, *, require_all=False, additions=()
+    doc, data, gph_status, transitional, plan=None, *, require_all=False, additions=(), observations=None
 ):
     c = doc["fnoContent"]
     require(
@@ -75,7 +75,7 @@ def reconcile_data(
         plan,
         gph_status,
         require_all,
-        ledger=ledger,
+        ledger=ledger, observations=observations,
     )
     if status_audit:
         report["gphStatusAudit"] = status_audit
@@ -115,6 +115,7 @@ def compare_content(
     *,
     ledger,
     legacy=False,
+    observations=None,
 ):
     quarter = f["quarter"]
     differences, missing, unsupported = [], [], []
@@ -126,7 +127,10 @@ def compare_content(
         if actual is None:
             missing.append(ref)
         else:
-            coverage[ref["line"][:6]]["compared"] += 1
+            code = ref["line"][:6]
+            coverage[code]["compared"] += 1
+            if observations is not None:
+                observations[code].append(dict(ref, value=str(actual)))
             if expected != actual:
                 differences.append(
                     dict(

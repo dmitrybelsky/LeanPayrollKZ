@@ -112,7 +112,7 @@ private def recompute (k : String) (m data derived : Json) : R Json := do
       ensure ((← nat line "sent") ≤ (← nat response "signedOn"))
     if k == "P53" && has data "reportPin" then
       return ← reportDelivery (derived.mergeObj (obj [("dispatch",dispatch),("reportPin",data.getObjValD "reportPin"),
-        ("manifest",(m.getObjValD "inputs").getObjValD k)]))
+        ("manifest",(m.getObjValD "inputs").getObjValD k)])) (historicalReplay := true)
     deliveryCheck (obj [("dispatch",dispatch),("response",response)])
   | "P55" =>
     ensure (data.getObjValD "month" == toJson ym &&
@@ -554,11 +554,21 @@ def acceptanceGate (calculate : Json → Json) (j : Json) : R Json := do
         r.getObjValD "fundVerified" != toJson true) then
       blocked := blocked.push "P70"
       reasons := reasons.setObjVal! "P70" (toJson "fundUnconfirmed")
+    if k == "P53" && (!approvedStage policy m k || !repeated.isOk ||
+        !has policy "reportIssue" || r.getObjValD "issueVerified" != toJson true) then
+      blocked := blocked.push "P82"
+      reasons := reasons.setObjVal! "P82" (toJson "reportIssueUnconfirmed")
     if k == "P53" && (!approvedStage policy m k || !has (stageData sources k) "reportPin" ||
         r.getObjValD "issued" != toJson true ||
         !repeated.isOk) then
       blocked := blocked.push "P68"
       reasons := reasons.setObjVal! "P68" (toJson "reportDeliveryUnconfirmed")
+    if k == "P49" && (!repeated.isOk || !has policy "filingDossier" ||
+        (r.getObjValD "dossier").getObjValD "verified" != toJson true ||
+        !(acceptedReport k m r).toOption.getD false ||
+        !(filingEvidence policy m sources reports).isOk) then
+      blocked := blocked.push "P81"
+      reasons := reasons.setObjVal! "P81" (toJson "filingDossierUnconfirmed")
     if k == "P49" && [r, r.getObjValD "scope", r.getObjValD "receipt"].any
         (fun x => has x "revision" && x.getObjValD "revision" != m.getObjValD "revision") then
       blocked := blocked.push k
@@ -584,6 +594,11 @@ def acceptanceGate (calculate : Json → Json) (j : Json) : R Json := do
     if !(acceptedReport k m r).toOption.getD false then
       blocked := blocked.push k
       reasons := reasons.setObjVal! k (toJson "reportFailed")
+  if has reports "P49" && !blocked.contains "P81" &&
+      (["P50","P51"].any (fun k => !reproduced.contains k || blocked.contains k) ||
+       blocked.contains "P79" || blocked.contains "P76") then
+    blocked := blocked.push "P81"
+    reasons := reasons.setObjVal! "P81" (toJson "paymentOrTimeUnconfirmed")
   let packageComplete := complete && missing.isEmpty && stages.all
     (fun k => has (j.getObjValD "sources") k)
   let replayMatched := restored && !reproduced.isEmpty && reproduced.size + missing.size == stages.length

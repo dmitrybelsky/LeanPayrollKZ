@@ -91,7 +91,7 @@ def replay_chain(base, data, trust, bridge):
     )
 
 
-def report_files(root, pin, create=False):
+def report_files(root, pin, create=False, trust=None):
     from payslips import book, render
 
     approval = pinned(root / "approval.json", pin)
@@ -100,6 +100,8 @@ def report_files(root, pin, create=False):
     dispatch = rule(
         "reportRelease", dict(approval=approval, book=report, archive=archive)
     )
+    if create and trust:
+        rule("reportPreflight", dict(trust=trust, reportPin=pin, dispatch=dispatch))
     people = {s["person"]: s for s in report["slips"]}
     files = {}
     for idx, item in enumerate(dispatch["items"]):
@@ -121,6 +123,7 @@ def report_files(root, pin, create=False):
                 stream.write(content)
         return dict(
             matched=True,
+            draftOnly=not bool(trust),
             sha256=sha256(manifest).hexdigest(),
             count=len(dispatch["items"]),
         )
@@ -151,7 +154,7 @@ def audit(args, data):
     if not args.pin:
         raise ValueError("missingPin")
     if args.operation == "prepare-reports":
-        return report_files(args.source, args.pin, create=True)
+        return report_files(args.source, args.pin, create=True, trust=registry(args))
     source = pinned(args.source, args.pin)
     if args.operation == "channels":
         from channel_journal import record

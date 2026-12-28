@@ -1,0 +1,84 @@
+{
+  "approvedOn": 20260731,
+  "archive": "f9c9ec51a71b2822930c06b3d6b1fe742449f5a34f51065a2d13cbd3b9da21c6",
+  "catalog": [
+    {
+      "edition": 2,
+      "end": 20260831,
+      "id": "slip",
+      "kind": "slip",
+      "language": "ru",
+      "required": [
+        "gross",
+        "net",
+        "ipn",
+        "opv",
+        "vosms"
+      ],
+      "start": 20260731
+    }
+  ],
+  "items": [
+    {
+      "address": "replacement@example.org",
+      "attempt": 2,
+      "authority": "changed",
+      "channel": "mail",
+      "edition": 2,
+      "history": [
+        {
+          "address": "A@example.org",
+          "attempt": 1,
+          "authority": "slip",
+          "channel": "mail",
+          "previous": "",
+          "receipt": "bounce-01",
+          "recipient": "A",
+          "returnedOn": 20260801,
+          "sent": 20260731,
+          "sentReceipt": "send-01",
+          "status": "returned"
+        }
+      ],
+      "id": "slip",
+      "kind": "slip",
+      "language": "ru",
+      "person": "A",
+      "recipient": "A",
+      "sent": 20260801,
+      "template": "slip"
+    }
+  ],
+  "mandates": [
+    {
+      "address": "A@example.org",
+      "channel": "mail",
+      "end": 20260831,
+      "id": "slip",
+      "kind": "slip",
+      "language": "ru",
+      "person": "A",
+      "recipient": "A",
+      "revokedOn": 20260801,
+      "start": 20260731
+    },
+    {
+      "address": "replacement@example.org",
+      "channel": "mail",
+      "end": 20260831,
+      "id": "changed",
+      "kind": "slip",
+      "language": "ru",
+      "person": "A",
+      "recipient": "A",
+      "start": 20260801
+    }
+  ],
+  "month": 202607,
+  "organization": "KZ",
+  "release": "v",
+  "revision": 1,
+  "run": "JUL-26",
+  "snapshot": "S",
+  "version": 1
+}

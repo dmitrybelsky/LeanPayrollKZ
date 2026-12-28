@@ -51,7 +51,7 @@
   "items": [
     {
       "address": "A@example.org",
-      "attempt": 2,
+      "attempt": 1,
       "authority": "slip",
       "channel": "mail",
       "edition": 2,
@@ -65,7 +65,7 @@
     },
     {
       "address": "B@example.org",
-      "attempt": 2,
+      "attempt": 1,
       "authority": "income",
       "channel": "mail",
       "edition": 2,
@@ -79,7 +79,7 @@
     },
     {
       "address": "cashier@example.org",
-      "attempt": 2,
+      "attempt": 1,
       "authority": "sheet",
       "channel": "mail",
       "edition": 2,

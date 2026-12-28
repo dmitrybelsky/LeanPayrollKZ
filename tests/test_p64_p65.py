@@ -466,6 +466,13 @@ class Bridge(unittest.TestCase):
         out = f.check(True)
         self.assertIn("P49", out["reproduced"])
         self.assertIn("P65", out["blocked"])
+        self.assertIn("P81", out["blocked"])
+        f.policy["filingDossier"] = {"scope": info}
+        fake = dict(report, dossier=dict(verified=True))
+        f.stage("P49", dict(manifest=pin), fake)
+        out = f.check(True)
+        self.assertIn("P81", out["blocked"])
+        self.assertIn("P49", out["blocked"])
         (path.parent / "template").write_bytes(b"changed")
         f.stage("P49", dict(manifest=pin, template="a" * 64), report)
         self.assertEqual(f.check(True)["error"], "pinMismatch")

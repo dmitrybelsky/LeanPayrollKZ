@@ -29,7 +29,7 @@ def amounts(code, fields):
     return result
 
 
-def legacy_report(raw, data, result, plan, additions=()):
+def legacy_report(raw, data, result, plan, additions=(), *, observations=None):
     source = read_xml(raw)
     errors = []
     validated = normalize(deepcopy(source), errors, True)
@@ -71,7 +71,7 @@ def legacy_report(raw, data, result, plan, additions=()):
     service = any(x["form"] == "200.05" and x["category"] == "2" for x in f["persons"])
     payments = history(f, warnings)
     report = compare_content(
-        c, org, data, f, warnings, errors, plan, None, True, ledger=result, legacy=True
+        c, org, data, f, warnings, errors, plan, None, True, ledger=result, legacy=True, observations=observations
     )
     if service:
         report["gphStatusAudit"] = dict(

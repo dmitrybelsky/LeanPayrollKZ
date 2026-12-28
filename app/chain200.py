@@ -391,11 +391,15 @@ def audit(path, pin, prior=None, *, show_bins=False, observe=None, bridge=None):
     result = settle(data)
     require(not result["duplicates"], "duplicatePayment")
     summary = balances(result, parts["balances"])
+    cells = {k: [] for k in SECTIONS} if bridge is not None else None
     if bridge is not None:
         from register import contract_rows
 
         bridge.update(
-            contracts=list(contract_rows(payroll["rows"])), accounts=result["accounts"]
+            contracts=list(contract_rows(payroll["rows"])),
+            accounts=result["accounts"],
+            request=pay["forms"][0],
+            cells=cells,
         )
     if "movements" not in parts["balances"]:
         warnings.append("missingPaymentControls")
@@ -422,6 +426,7 @@ def audit(path, pin, prior=None, *, show_bins=False, observe=None, bridge=None):
             result,
             parts.get("allocations"),
             parts["extras"],
+            observations=cells,
         )
         warnings.extend(declaration["warnings"])
     else:
@@ -433,6 +438,7 @@ def audit(path, pin, prior=None, *, show_bins=False, observe=None, bridge=None):
             parts.get("allocations"),
             require_all=True,
             additions=[read(raw) for raw in parts["extras"]],
+            observations=cells,
         )
         warnings.extend(declaration["warnings"])
     if show_bins:
@@ -561,6 +567,11 @@ def template_metadata(path, scope, pin=None):
 
 def checked_chain(args, trust, bridge=None):
     require(bool(args.previous) == bool(args.previous_pin), "missingPreviousPin")
+    dossier = trust.get("registry", {}).get("policy", {}).get("filingDossier")
+    check = dossier is not None or getattr(args, "dossier", False)
+    if check and bridge is None:
+        bridge = {}
+    metadata = receipt = None
     prior = audit(args.previous, args.previous_pin) if args.previous else None
     report, scope, _ = audit(
         args.manifest, args.pin, prior, show_bins=args.unit_bins, bridge=bridge
@@ -616,6 +627,17 @@ def checked_chain(args, trust, bridge=None):
         ),
     )
     report.update(outcome)
+    if check:
+        facts = dict(
+            report=report,
+            receipt=receipt,
+            template=metadata,
+            bridge=bridge,
+            dossier=dossier,
+        )
+        result = rule("filingDossier", json.loads(encode(facts)))
+        report.update(result.pop("decision"))
+        report["dossier"] = result
     return report
 
 
@@ -623,6 +645,7 @@ def main():
     p = argparse.ArgumentParser()
     p.add_argument("manifest", type=Path)
     p.add_argument("--pin")
+    p.add_argument("--dossier", action="store_true")
     p.add_argument("--unit-bins", action="store_true")
     p.add_argument("--previous", type=Path)
     p.add_argument("--previous-pin")
