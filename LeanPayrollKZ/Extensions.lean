@@ -297,6 +297,7 @@ def addServices (r : Rules) (s : Slip) (c : Coverage) (x : Services)
     s.so+shared,s.so+separate,once,s.so+so,rounding,shared,separate,basic,taxable,ipn⟩)
 
 structure Expense where
+  accidentCover? : Option String
   direct? : Option Bool
   id : String
   date : Nat
@@ -319,6 +320,14 @@ def expenseLines (ym mrp : Nat) (xs : List Expense) : Except String (List Expens
   for x in xs do
     if x.id.trim.isEmpty || x.id.trim != x.id || x.evidence.trim.isEmpty || x.amount == 0 ||
         x.date/100 != ym || !validDate x.date then throw "invalidExpense"
+    if let some cover := x.accidentCover? then
+      if ym < 202701 || x.kind != "occupationalBenefit" then throw "invalidAccidentCover"
+      -- Social Code 195-1(3). A single employer line cannot settle components 1–3.
+      match cover with
+      | "insured" => pure ()
+      | "uninsured" => throw "threeProfessionalPaymentsRequired"
+      | "stateInstitution" => throw "stateProfessionalReview"
+      | _ => throw "invalidAccidentCover"
     let trip := ["domestic","abroad"].contains x.kind
     let field := x.kind == "field"
     let relocation := x.kind == "relocationRent"

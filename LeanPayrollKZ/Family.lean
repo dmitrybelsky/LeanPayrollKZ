@@ -17,7 +17,34 @@ structure FamilySupplement where
   document : String
   deriving FromJson, ToJson
 
+-- A confirmed award in payment at 31 December is not a new application.
+structure CareContinuation where
+  asOf : Nat
+  awardedOn : Nat
+  activeAtYearEnd : Bool
+  document : String
+  gross : Nat
+  deriving FromJson, ToJson
+
+structure CareRepresentation where
+  motherDiedOn : Nat
+  motherAwarded : Bool
+  document : String
+  deriving FromJson, ToJson
+
+structure CareResidence where
+  category : String
+  registeredOn : Nat
+  permanent : Bool
+  document : String
+  treaty? : Option String
+  deriving FromJson, ToJson
+
 structure FamilyClaim where
+  residence? : Option CareResidence
+  representation? : Option CareRepresentation
+  continuation? : Option CareContinuation
+  appliedOn? : Option Nat
   birth? : Option Nat
   child? : Option Nat
   claimant? : Option String
@@ -43,15 +70,33 @@ def runFamily (q : FamilyClaim) : Except String Json := do
     throw "invalidFamilyClaim"
   let ym := q.date/100
   let care := q.kind == "care"
+  if let some a := q.continuation? then
+    if !care || q.appliedOn?.isSome || !q.history.isEmpty || !a.activeAtYearEnd ||
+        a.document.trim.isEmpty || a.gross == 0 || !validDate a.awardedOn ||
+        a.awardedOn < q.date || a.awardedOn > 20261231 ||
+        !validDate a.asOf || a.asOf < 20270101 || a.asOf > anniversary q.date 18 then
+      throw "invalidContinuation"
   let period := if care then 24 else 12
   let mut warnings : List String := []
+  let applied := q.appliedOn?.getD q.date
+  if q.appliedOn?.isSome && (!care || !validDate applied || applied < q.date) then
+    throw "invalidApplicationDate"
+  if care && applied > anniversary q.date 18 then throw "careApplicationExpired"
+  if q.date < 20270101 && applied ≥ 20270101 then warnings := "careTransitionReview" :: warnings
+  let newRepresentative := care && applied ≥ 20270101 && q.claimant? == some "representative"
+  if newRepresentative then
+    let some proof := q.representation? | throw "claimantReview"
+    if q.appliedOn?.isNone || proof.document.trim.isEmpty || proof.motherAwarded ||
+        !validDate proof.motherDiedOn || proof.motherDiedOn < q.date || proof.motherDiedOn > applied then
+      throw "claimantReview"
+  else if q.representation?.isSome then throw "claimantReview"
   let mut seen := []
   let mut income := 0
   for item in q.history do
     let age := fundMonth ym - fundMonth item.month
     if item.month%100 < 1 || item.month%100 > 12 || age == 0 || age > period ||
         item.payer.trim.isEmpty || item.base > fundMaximum item.month then throw "invalidFundMonth"
-    let key := (item.month,item.payer)
+    let key := (item.month,item.payer.trim)
     if seen.contains key then throw "duplicateFundMonth"
     seen := key :: seen
     for d in item.paid?.toList ++ item.received?.toList do
@@ -60,6 +105,10 @@ def runFamily (q : FamilyClaim) : Except String Json := do
     let cutoff := if q.date < 20250408 then item.received? <|> item.paid?
       else if q.date < 20260101 then item.paid? else item.received?
     if cutoff.isNone && (item.paid?.isSome || item.received?.isSome) then throw "missingFundDate"
+    -- The preceding month exception does not reopen a filed care claim.
+    if q.appliedOn?.any (fun a => item.received?.any (· > a)) then
+      warnings := "afterApplication" :: warnings
+      continue
     if let some d := cutoff then
       if d > q.date then
         warnings := "lateContributionReview" :: warnings
@@ -78,18 +127,27 @@ def runFamily (q : FamilyClaim) : Except String Json := do
       throw "invalidChild"
     let claimant := q.claimant?.getD ""
     if !["mother","parent","representative"].contains claimant ||
-        (q.date ≥ 20270101 && claimant == "parent") then throw "claimantReview"
+        (applied ≥ 20270101 && claimant == "parent") then throw "claimantReview"
+    if newRepresentative && income == 0 then throw "claimantReview"
     if claimant == "representative" then warnings := "representativeReview" :: warnings
-    let mrp := if q.date ≥ 20270101 then 432500 else (rulesFor ym true).mrp
+    -- Monthly floor follows the allowance in force (Art. 82, rule 62).
+    -- The ceiling stays tied to the date of entitlement (Art. 85).
+    let assessment := (q.continuation?.map (·.asOf)).getD applied
+    let mrp := if assessment ≥ 20270101 then 432500 else (rulesFor (assessment/100) true).mrp
+    let ceiling := fundMaximum ym*4/10
     let rate := if child == 1 then 576 else if child == 2 then 681 else if child == 3 then 785 else 890
     minimum := 100 * ((mrp*rate+9999)/10000)
-    if income == 0 then
+    let floor := 100 * ((minimum*10+899)/900)
+    if let some award := q.continuation? then
+      if award.gross > ceiling then throw "invalidContinuation"
+      if award.gross < floor then warnings := "awardDifference" :: warnings
+      gross := award.gross
+    else if income == 0 then
       source := "budget"
       gross := minimum
     else
       let uncapped := 100 * roundRatio (income*4) (period*1000)
-      let floor := 100 * ((minimum*10+899)/900)
-      gross := min (fundMaximum ym*4/10) (max floor uncapped)
+      gross := min ceiling (max floor uncapped)
       if uncapped < floor then warnings := "minimumReview" :: warnings
   else
     if q.child?.isSome || q.claimant?.isSome then throw "invalidFamilyClaim"
@@ -113,6 +171,15 @@ def runFamily (q : FamilyClaim) : Except String Json := do
       if s.document.trim.isEmpty then throw "missingEvidence"
       supplement := s.average - s.award
       if s.award != gross then warnings := "awardDifference" :: warnings
+  -- Article 81(4)(3) concerns the budget allowance, not an insured award.
+  let mut eligibleFrom := q.date
+  if let some z := q.residence? then
+    if source != "budget" || q.date < 20270101 || q.appliedOn?.isNone ||
+        !z.permanent || !evidenceDate z.registeredOn || z.registeredOn > applied ||
+        z.document.trim.isEmpty || !["foreign","kandas"].contains z.category ||
+        (z.category == "foreign" && (z.treaty?.getD "").trim.isEmpty) then
+      throw "careResidenceReview"
+    eligibleFrom := max q.date z.registeredOn
   let opv := if source == "budget" then 0 else roundRatio gross 10
   let result := Json.mkObj [("gross",toJson gross),("opv",toJson opv),("net",toJson (gross-opv)),
     ("source",toJson source),("minimum",toJson minimum),("supplement",toJson supplement),
@@ -120,6 +187,12 @@ def runFamily (q : FamilyClaim) : Except String Json := do
     ("average",toJson (roundRatio income period)),("coefficientTenths",toJson coefficient),
     ("income",toJson income),("months",toJson period)]
   if care then
+    let result := if q.residence?.isSome then result.setObjVal! "eligibleFrom" (toJson eligibleFrom) else result
+    let result := if q.continuation?.isSome || applied ≥ 20270101 then
+        result.setObjVal! "budgetOpvSubsidy" (toJson 0) else result
+    let result := if let some award := q.continuation? then
+        (result.setObjVal! "continued" (toJson true)).setObjVal! "asOf" (toJson award.asOf)
+      else result
     return (result.setObjVal! "cashAnniversary" (toJson (anniversary q.date 18))).setObjVal!
       "leaveAnniversary" (toJson (anniversary q.date 36))
   return result

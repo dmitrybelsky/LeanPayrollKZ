@@ -16,6 +16,8 @@ def gphStatus (j : Json) : R Json := do
     if 20260101 ≤ date && date < 20260107 then warnings := warnings.push "gphJanuaryGap"
     let meaning := if date < 20260101 then "legacy" else if date == 20260101 then "gap"
       else if date < 20260107 then "immigrant" else if date < 20270101 then "services" else "unconfirmed"
+    if meaning == "unconfirmed" && !warnings.contains "gphDictionaryReview" then
+      warnings := warnings.push "gphDictionaryReview"
     payments := payments.push (p.mergeObj (obj [("accrualCode",if period < "2026-01" then toJson "2" else Json.null),
       ("dictionaryAtPayment",toJson meaning)]))
   let mut result := obj [("payments",toJson payments),("warnings",toJson warnings)]

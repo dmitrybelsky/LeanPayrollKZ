@@ -107,12 +107,15 @@ private def fundBalance (q : FundLedger) (item : FundItem) : Except String Json 
   segments ← charge rates cursor q.asOf balance.toNat monitored segments
   let num := (segments.map fun s => s.principal*s.rateBP*s.days*s.multiplierBP).sum
   let fee := roundRatio num (365*10000*10000)
-  return Json.mkObj [("person",toJson item.person),("period",toJson item.period),
+  let result := Json.mkObj [("person",toJson item.person),("period",toJson item.period),
     ("month",toJson item.month),("fund",toJson item.fund),("amount",toJson item.amount),
     ("events",toJson item.events),("deadline",toJson due),("debt",toJson balance.toNat),
     ("overpaid",toJson (-balance).toNat),("overdue",toJson (if due < q.asOf then balance.toNat else 0)),
     ("penaltyPaid",toJson penaltyPaid),("penaltyDebt",toJson (fee-penaltyPaid)),
     ("penaltyCredit",toJson (penaltyPaid-fee)),("penalty",toJson fee),("segments",toJson segments.reverse)]
+  -- Retain the nominal 25th, but never certify a date outside the calendar.
+  return if supportedYear (due/10000) then result
+    else result.setObjVal! "deadlineReview" (toJson "calendarRequired")
 
 def runFunds (q : FundLedger) : Except String Json := do
   if !validDate q.asOf || q.monitoring?.any (·.trim.isEmpty) then throw "invalidDate"

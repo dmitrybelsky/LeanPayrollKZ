@@ -357,7 +357,9 @@ def fund_sections(ledger, block):
                 funds[i["fund"]],
                 i["period"],
                 i["month"],
-                i["deadline"],
+                f'{i["deadline"]} (номинально, требуется календарь)'
+                if i.get("deadlineReview")
+                else i["deadline"],
                 *position(i),
             ]
             for i in ledger["items"]

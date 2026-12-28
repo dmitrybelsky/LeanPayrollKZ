@@ -986,6 +986,8 @@ def assessTaxes (q : TaxLedger) (advances : List Nat := []) : Except String Json
     let expenses := m.expenses?.getD []
     if expenses.any (·.kind == "occupationalBenefit") then
       warnings := "professionalPaymentReview" :: warnings
+      if m.month ≥ 202701 && expenses.any (fun x => x.kind == "occupationalBenefit" && x.accidentCover?.isNone) then
+        warnings := "accidentCoverReview" :: warnings
     let direct := ((expenses.filter (fun x => x.direct?.getD false)).map (·.amount)).sum
     let mut payable := a.slip.net - extras.noncash - direct
     if extras.noncash + direct > 0 then

@@ -86,6 +86,7 @@ NOTES = {
     "compensationReview": "Подтвердите компенсацию и зачёт ранее выплаченных отпускных.",
     "leaveLoadReview": "Предварительный расчёт. Подтвердите изменение доли и способ расчёта часов.",
     "leaveSalaryReview": "Предварительный расчёт. Проверьте сопоставимость окладов перед повышением.",
+    "accidentCoverReview": "Уточните страхование от несчастных случаев и статус работодателя. Одна выплата может не покрывать все обязательства.",
     "professionalPaymentReview": "Проверьте возраст, 84 месяца ОППВ, прекращение вредной работы и назначение через Госкорпорацию.",
     "hubReview": "Проверьте период участия в Астана Хаб и гражданство работника.",
     "severanceBasisReview": "Подтвердите общую облагаемость выходного пособия и основание выплаты.",
@@ -97,6 +98,8 @@ NOTES = {
     "leaveInAdvance": "Есть отпуск авансом. Автоматическое удержание не выполняется.",
     "awardDifference": "Сумма по решению ГФСС отличается от расчёта.",
     "lateContributionReview": "Сверить даты поступления отчислений в фонд.",
+    "afterApplication": "СО поступили после обращения. Эти поступления исключены из базы.",
+    "careTransitionReview": "Рождение до 2027 года. Проверьте дату обращения и наличие назначения на 31 декабря 2026 года.",
     "representativeReview": "Проверить право законного представителя.",
     "minimumReview": "Сверить минимальный размер и округление ОПВ.",
     "basicShareReview": "Доля основной зарплаты ниже 75% без разовых стимулов.",
@@ -213,9 +216,16 @@ def leave_section(result, amount):
 def family_section(result, amount):
     title = "Пособие из бюджета" if result["source"] == "budget" else "Выплата ГФСС"
     term = "Ежемесячно" if result["months"] == 24 else f"{result['days']} дней"
+    if result.get("continued"):
+        basis = "Назначение на 31.12.2026 действует. Субсидия на ОПВ прекращена с 01.01.2027."
+    else:
+        basis = (f"История {result['months']} мес. · "
+                 f"среднемесячный доход {amount(result['average'])} ₸")
+    if "eligibleFrom" in result:
+        d = str(result["eligibleFrom"])
+        basis += f" · Право с {d[6:]}.{d[4:6]}.{d[:4]}"
     return (
-        f"<h2>{title} · {term}</h2><p>История {result['months']} мес. · "
-        f"среднемесячный доход {amount(result['average'])} ₸</p>"
+        f"<h2>{title} · {term}</h2><p>{basis}</p>"
         f"<p>Начислено {amount(result['gross'])} ₸ · ОПВ {amount(result['opv'])} ₸ · "
         f"<b>к выплате {amount(result['net'])} ₸</b></p>"
         f"<p>Отдельно за счёт работодателя {amount(result['supplement'])} ₸.</p>"
