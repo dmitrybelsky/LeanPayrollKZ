@@ -427,7 +427,9 @@ def eventResults (b : Benefits) (earlier : List EventResult := [])
         some (sickHours b a eligible injury missed used lines sickChange) else none
       let reviewed := (b.sickReviews?.getD []).find? (fun x => x.id == e.key)
       if let some review := reviewed then
-        if review.roster?.any (· != missed) || review.last != span.getLast?.getD start ||
+        -- Equal totals do not identify the split across monthly caps.
+        if (review.start / 100 != review.last / 100 && review.roster?.isNone) ||
+            review.roster?.any (· != missed) || review.last != span.getLast?.getD start ||
             review.minutes != (lines.map (·.units)).sum ||
             review.amount != (lines.map (·.amount)).sum then throw "invalidSickReview"
       priorMinutes := priorMinutes ++ lines.map (fun l => (l.month, l.units))

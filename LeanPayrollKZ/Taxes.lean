@@ -186,7 +186,7 @@ private def coverageFor (m : TaxMonth) (birth : Nat) (asOf : Option Nat := none)
   if atAge && birth + 63 ≥ y && m.statusFrom?.isNone then
     throw "statusDateRequired"
   if let some d := m.statusFrom? then
-    if !validDate d || d > asOf.getD (m.month*100+1) ||
+    if !evidenceDate d || d > asOf.getD (m.month*100+1) ||
         (atAge && d/10000 < birth+61) then throw "statusDateRequired"
   let elect := m.opvElection?.getD false
   if elect && m.status != "permanent12" then throw "invalidElection"

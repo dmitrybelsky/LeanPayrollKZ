@@ -497,7 +497,7 @@ class Acceptance(unittest.TestCase):
             asOf=20240108,
             groups=[dict(id="G", close=20240109)],
             signals=[issue],
-            decisions=[dict(issue, action="waive", author="reviewer", reason="act")],
+            decisions=[dict(issue, close=20240109, action="waive", author="reviewer", reason="act")],
         )
         self.assertTrue(rule("signalReview", **q)["matched"])
         issue["threshold"] = 5001
@@ -995,7 +995,7 @@ class Acceptance(unittest.TestCase):
             group="G",
             document="D",
         )
-        d = dict(s, action="waive", reason="Protocol", author="checker", until=20231231)
+        d = dict(s, close=20231231, action="waive", reason="Protocol", author="checker", until=20231231)
 
         def run(date=20231231):
             return rule(

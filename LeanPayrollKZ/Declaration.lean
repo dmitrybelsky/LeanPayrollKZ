@@ -61,6 +61,17 @@ def formAccrual (j : Json) : R Json := do
   let m := j.getObjValD "terms"
   let service := r.getObjValD "services"
   let ep := r.getObjValD "single"
+  ensure (supportedYear year) "invalidQuarter"
+  if year == 2023 then
+    for source in [r,service,ep] do
+      if has source "opvr" then ensure ((← nat source "opvr") == 0) "prematureOPVR"
+  if year < 2025 then
+    if m.getObjValD "regime" == toJson "contract" then
+      ensure ((← opt r "so" (0:Nat)) == 0) "prematureServiceSO"
+    if has r "services" then
+      let wageSO ← opt r "so" (0:Nat)
+      ensure ((← opt service "so" (0:Nat)) == 0 &&
+        (← opt service "totalSO" wageSO) == wageSO) "prematureServiceSO"
   let mut cells := []
   let mut detail := []
   let mut services := []
@@ -162,7 +173,9 @@ def formLedger (j : Json) : R Json := do
   let q ← nat j "quarter"
   let annual : Bool ← field j "annual"
   let months : List String ← field j "months"
-  ensure (months.length == 3 && 1 ≤ q && q ≤ 4) "invalidQuarter"
+  let last := year*100 + q*3
+  ensure (supportedYear year && 1 ≤ q && q ≤ 4 && (!annual || year ≥ 2025) &&
+    months == [monthKey (last-2), monthKey (last-1), monthKey last]) "invalidQuarter"
   let initial := months.head!
   let start := if annual then toString year ++ "-01" else initial
   let detailDates := detailStarts year annual initial
@@ -180,6 +193,7 @@ def formLedger (j : Json) : R Json := do
     monthly := monthly.insert code #[0,0,0]
   for o in sources do
     let p ← str o "period"
+    ensure (p ≤ monthKey last) "accrualScope"
     let r ← o.getObjVal? "row"
     let form ← str o "form"
     let name ← str o "person"
@@ -206,6 +220,9 @@ def formLedger (j : Json) : R Json := do
     let i ← nat e "source"
     let some o := sources[i]? | throw "missingObligation"
     let d ← nat e "date"
+    ensure (validDate d && d/100 ≤ last) "eventScope"
+    for k in ["person","period"] do
+      ensure (!has e k || e.getObjValD k == o.getObjValD k) "eventIdentity"
     let m := d/100%100
     let p := toString (d/10000) ++ (if m < 10 then "-0" else "-") ++ toString m
     let form ← str o "form"

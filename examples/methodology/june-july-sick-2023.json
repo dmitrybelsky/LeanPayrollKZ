@@ -1,0 +1,67 @@
+{
+  "mode": "benefits",
+  "week": 5,
+  "hours": 40,
+  "basis": "summed",
+  "confirmed": true,
+  "hired": 202305,
+  "salary": 22000000,
+  "indexSalary": 0,
+  "history": [
+    {
+      "month": 202305,
+      "gross": 32000000,
+      "excluded": 0,
+      "worked": 9600,
+      "norm": 9600,
+      "salary": 20000000
+    }
+  ],
+  "bonuses": [],
+  "events": [
+    {
+      "sick": {
+        "id": "S",
+        "start": 20230630,
+        "days": 2,
+        "certificate": "doc-S",
+        "injury": false,
+        "act": "",
+        "missed": [
+          [
+            20230630,
+            480
+          ],
+          [
+            20230701,
+            240
+          ]
+        ]
+      }
+    }
+  ],
+  "absences": [],
+  "used": [],
+  "account": null,
+  "sickReviews": [
+    {
+      "id": "S",
+      "certificate": "doc-S",
+      "start": 20230630,
+      "last": 20230701,
+      "minutes": 720,
+      "amount": 2400000,
+      "document": "SHIFT",
+      "roster": [
+        [
+          20230630,
+          480
+        ],
+        [
+          20230701,
+          240
+        ]
+      ]
+    }
+  ]
+}

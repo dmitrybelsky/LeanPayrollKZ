@@ -89,6 +89,7 @@ structure FirstTrip where
   deriving FromJson, ToJson
 
 structure Period where
+  slidingDocument? : Option String := none
   firstTrip? : Option FirstTrip := none
   periodEnds? : Option (List Nat) := none
   individualNorm? : Option IndividualNorm := none
@@ -124,6 +125,13 @@ structure Piece where
 
 def Period.untilDate (p : Period) := if p.termination == 0 then p.last else p.termination
 
+-- Exclusive boundary of three calendar months, clamped at the end of a short month.
+private def quarterBoundary (first : Nat) : Nat :=
+  let m := first / 100 % 100 - 1 + 3
+  let y := first / 10000 + m / 12
+  ordinal (y*10000+101) + ((monthLengths y).take (m % 12)).sum +
+    min (first%100 - 1) ((monthLengths y)[m%12]?.getD 0)
+
 def Period.dates (p : Period) : Except String (List Nat) := do
   if !p.disputes.isEmpty then throw "reviewRequired"
   if !p.confirmed then throw "unconfirmed"
@@ -137,6 +145,13 @@ def Period.dates (p : Period) : Except String (List Nat) := do
     for d in ends ++ [p.last] do
       if !validDate d || d < first || d ≥ first + 10000 then throw "invalidPeriodEnds"
       first := allDates[ordinal d + 1]?.getD 0
+  if let some doc := p.slidingDocument? then
+    if p.first < 20230701 || p.schedule != "roster" || doc.trim.isEmpty ||
+        p.rotation?.isSome then throw "slidingScope"
+    let mut first := p.first
+    for last in p.periodEnds?.getD [] ++ [p.last] do
+      if ordinal last ≥ quarterBoundary first then throw "slidingPeriod"
+      first := allDates[ordinal last + 1]?.getD 0
   if !validSchedule p.week p.hours ||
       !(p.schedule == "standard" || p.schedule == "roster") ||
       (p.schedule == "standard" && !p.offDays.isEmpty) ||
@@ -258,12 +273,7 @@ private def blockChecks (p : Period) (r : Rotation) : Except String (List String
   if r.basis == "quarter" then
     let mut first := p.first
     for last in p.periodEnds?.getD [] ++ [p.last] do
-      let m := first / 100 % 100 - 1 + 3
-      let y := first / 10000 + m / 12
-      let days := ((monthLengths y).take (m % 12)).sum
-      let boundary := ordinal (y*10000+101) + days +
-        min (first%100 - 1) ((monthLengths y)[m%12]?.getD 0)
-      if ordinal last + 1 < boundary then throw "shortRotationPeriod"
+      if ordinal last + 1 < quarterBoundary first then throw "shortRotationPeriod"
       first := allDates[ordinal last + 1]?.getD 0
   let mut flags := if r.eligible then [] else ["rotationEligibilityReview"]
   let mut last := none

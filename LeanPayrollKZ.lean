@@ -287,6 +287,22 @@ private def checkFirstTrip (p : Period) (dates : List Nat) (pieces : List Piece)
       if planned.map Prod.fst != ds || planned.any (fun (d,n) =>
           (totals (pieces.filter (·.date == d))).actual != n) then throw "tripRosterMismatch"
 
+-- A night shift can exceed the limit even if neither civil day does.
+-- Conversely, separate shifts can exceed a single day's limit together.
+private def exceedsSlidingHours (p : Period) (pieces : List Piece) : Bool := Id.run do
+  for s in p.shifts do
+    let rest := (s.breaks.map (fun b => b.2 - b.1)).sum
+    if s.stop - s.start - rest + s.rollbackMinutes?.getD 0 > 660 then return true
+  let mut day := 0
+  let mut worked := 0
+  for x in pieces do
+    if x.date != day then
+      day := x.date
+      worked := 0
+    worked := worked + (x.stop - x.start)
+    if worked > 660 then return true
+  return false
+
 private def calculateWithCuts (p : Period) (cuts : List (Nat × Nat)) : Except String PeriodResult := do
   let dates ← p.dates
   let (pieces, shortRest) ← splitShifts p
@@ -298,6 +314,8 @@ private def calculateWithCuts (p : Period) (cuts : List (Nat × Nat)) : Except S
   let mut accepted := false
   let mut transition? : Option Transition := none
   let mut warnings := if shortRest then ["shortRest"] else []
+  if p.slidingDocument?.isSome && exceedsSlidingHours p pieces then
+    warnings := "slidingHoursReview" :: warnings
   let (rotation?, rotationFlags, plan) ← match p.rotation? with
     | none => pure (none,[],[])
     | some r => do
@@ -652,7 +670,8 @@ def closeBenefits (c : Close) : Except String Json := do
     | some audit => (toJson summary).setObjVal! "exitAudit" audit
   let detail := if checks.isEmpty then detail else detail.setObjVal! "afterNight" (toJson checks)
   let result := Json.mkObj [("time",detail), ("events",toJson events)]
-  if !flags.isEmpty || time.warnings.contains "tripAccrualReview" || (p.rotation?.isSome && time.warnings.any (fun w => w.startsWith "rotation" ||
+  if !flags.isEmpty || time.warnings.contains "tripAccrualReview" ||
+      time.warnings.contains "slidingHoursReview" || (p.rotation?.isSome && time.warnings.any (fun w => w.startsWith "rotation" ||
       ["planRestReview","shortRest","weeklyRestReview","seaConsentReview","emergencyReview",
         "replacementRestReview"].contains w)) then
     return (result.setObjVal! "settlements" (.arr #[])).setObjVal! "previews" (toJson final)

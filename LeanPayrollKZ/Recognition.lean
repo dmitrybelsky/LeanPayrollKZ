@@ -133,18 +133,30 @@ def fundLots (j : Json) : R Json := do
     amounts := amounts.setObjVal! k (toJson amount)
     if k != "opv" && k != "ipn" then fields := k::fields
   let mut remaining ← nat row "gross"
-  let mut issued : Std.HashMap String (Nat × Json) := {}
+  let mut issued : Std.HashMap String (Nat × Nat × Json) := {}
+  let mut seen : Std.HashSet String := {}
   for e in ← rows j "events" do
     let .ok gross := nat e "paidIncome" | throw "fundAllocationRequired"
-    let back := (← str e "kind") == "return"
+    let id ← str e "id"
+    ensure (!id.trim.isEmpty && !seen.contains id) "duplicateEvent"
+    seen := seen.insert id
+    let kind ← str e "kind"
+    ensure (["payment","return"].contains kind) "eventKind"
+    let back := kind == "return"
     ensure (back || gross ≤ remaining) "fundAllocationMismatch"
     remaining := if back then remaining+gross else remaining-gross
     let ref ← str e (if back then "reference" else "id")
-    let mut paidMonth := (← nat e "date")/100
+    let day ← nat e "date"
+    ensure (validDate day) "eventScope"
+    let mut paidOn := day
+    let mut unreturned := gross
     let mut lot := obj []
     if back then
-      let some (m,original) := issued[ref]? | throw "invalidReturn"
-      paidMonth := m
+      let some (sent,available,original) := issued[ref]? | throw "invalidReturn"
+      ensure (sent ≤ day) "invalidReturn"
+      ensure (gross ≤ available) "fundAllocationMismatch"
+      unreturned := available - gross
+      paidOn := sent
       lot := original
     let mut part := e.getObjValD "allocation"
     if !has e "allocation" && !back && remaining == 0 then
@@ -164,8 +176,8 @@ def fundLots (j : Json) : R Json := do
       if n == 0 then continue
       if back then lot := lot.setObjVal! k (toJson (room-n))
       amounts := amounts.setObjVal! k (toJson (if back then prior+n else prior-n))
-      entries := entries.push (obligation paidMonth k (if back then -(n:Int) else n))
-    issued := issued.insert ref (paidMonth,lot)
+      entries := entries.push (obligation (paidOn/100) k (if back then -(n:Int) else n))
+    issued := issued.insert ref (paidOn,unreturned,lot)
     if remaining == 0 then ensure ((← amounts.getObj?).fold (fun ok _ v => ok && v == toJson 0) true) "fundAllocationMismatch"
   let pending := obj ((← amounts.getObj?).fold (fun acc k v => if v == toJson 0 then acc else (k,v)::acc) [])
   return obj [("entries",toJson entries),("pending",pending)]

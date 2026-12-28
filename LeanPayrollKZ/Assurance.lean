@@ -31,7 +31,15 @@ def hrIntegrity (j : Json) : R Json := do
   for r in active do
     let id ← payText r "person"
     people := people.insert id (r :: people.getD id [])
-  for v in ← rows j "people" do
+  let former := Std.HashSet.ofList (archive.map fun r => r.getObjValD "person" |>.getStr?.toOption.getD "")
+  let mut archivedNumbers : Std.HashMap String (List String) := {}
+  let persons ← rows j "people"
+  for v in persons do
+    let id ← payText v "id"
+    if former.contains id && nonblank v "number" then
+      let num ← payText v "number"
+      archivedNumbers := archivedNumbers.insert num (id :: archivedNumbers.getD num [])
+  for v in persons do
     let id ← payText v "id"
     let contracts := people.getD id []
     if contracts.isEmpty then continue
@@ -45,6 +53,8 @@ def hrIntegrity (j : Json) : R Json := do
       let number ← payText v "number"
       if let some _ := numbers[number]? then
         issues := issues.push (add "ZU12" "duplicatePersonnelNumber")
+      else if (archivedNumbers.getD number []).any (fun old => old != id && !people.contains old) then
+        issues := issues.push (add "ZU12" "archivedPersonnelNumber")
       numbers := numbers.insert number id
     if has v "iin" then
       let iin := (str v "iin").toOption.getD ""
@@ -63,6 +73,18 @@ def hrIntegrity (j : Json) : R Json := do
         issues := issues.push (flagRow "ZU04" "duplicateIin"
           [("person",toJson id),("contract",Json.null)])
   let orders ← rows j "orders"
+  -- The personnel adapter passes the dated journal in effective order, including future orders.
+  let mut liable : Std.HashSet (String × String) := {}
+  for o in orders do
+    if (← nat o "date") > date then continue
+    let key := (← payText o "person", ← payText o "contract")
+    let kind ← str o "kind"
+    let was := liable.contains key
+    let now ← opt o "material" (kind == "transfer" && was)
+    if kind == "transfer" && was && !now && !nonblank o "handover" then
+      issues := issues.push (flagRow "ZU23" "handoverRequired"
+        [("person",toJson key.1),("contract",toJson key.2),("document",o.getObjValD "id")])
+    liable := if now && kind != "exit" then liable.insert key else liable.erase key
   for a in archive do
     let exit := a.getObjValD "exitOrder"
     let some e := orders.find? (fun o => o.getObjValD "id" == exit) | throw "exitOrder"
@@ -203,6 +225,9 @@ def statementCheck (j : Json) : R Json := do
     if !(← projectActive (← rows j "projects") (← payText s "project") date) then
       issues := issues.push (flagRow "ZU25" "inactiveProject")
     if amount > net then issues := issues.push (flagRow "ZU20" "excessStatement")
+  -- Older statements have only an accrual month. Preserve the distinction in the result.
+  let sent ← opt original "sent" ((← nat original "month")*100+1)
+  ensure (validDate sent && (!has original "sent" || sent ≤ date)) "invalidDispatch"
   let mut seen : Std.HashSet String := {}
   let mut credits : Std.HashMap String Nat := {}
   let mut paid := 0
@@ -215,6 +240,9 @@ def statementCheck (j : Json) : R Json := do
     seen := seen.insert eid
     ensure (locked && (← str e "statement") == id && n > 0 &&
       validDate day && previous ≤ day && day ≤ date) "eventScope"
+    ensure (day ≥ sent) "eventBeforeDispatch"
+    for k in ["person","contract","project","line","organization","revision"] do
+      ensure (!has e k || (has original k && e.getObjValD k == original.getObjValD k)) "eventIdentity"
     previous := day
     match ← str e "kind" with
     | "credit" =>
@@ -232,7 +260,7 @@ def statementCheck (j : Json) : R Json := do
     issues := issues.push (flagRow "ZU21" "belowPaid")
   if locked && amount > net && paid < amount && !nonblank j "cancellation" then
     issues := issues.push (flagRow "V031" "cancelUnsettled")
-  return (resultOf issues).mergeObj (obj [("paid",toJson paid),("debt",toJson (paid-net)),
+  return (resultOf issues).mergeObj (obj [("paid",toJson paid),("dispatchKnown",toJson (has original "sent")),("debt",toJson (paid-net)),
     ("remaining",toJson (net-paid)),("automaticWithholding",toJson 0)])
 
 private abbrev WorkDay := String × String × Nat
@@ -275,7 +303,11 @@ def shiftAudit (j : Json) : R Json := do
   ensure (!plan.isEmpty && !cuts.isEmpty && cuts.all validDate &&
     cuts == (cuts.eraseDups.mergeSort (· ≤ ·))) "periodScope"
   let mut issues := #[]
+  let pinned := has j "approvedPeriodEnds"
+  if (← opt j "approvedPeriodEnds" cuts) != cuts then
+    issues := issues.push (flagRow "PCC02" "periodChanged")
   let mut pieces := #[]
+  let mut worked : Std.HashMap (String × Nat) (List WorkSpan) := {}
   if (← payText j "version") != (← payText j "approvedVersion") then
     issues := issues.push (flagRow "PCC02" "staleRoster")
   for k in Std.TreeSet.ofList (plan.keys ++ fact.keys) do
@@ -288,13 +320,24 @@ def shiftAudit (j : Json) : R Json := do
     if plan[k]? != fact[k]? then issues := issues.push (flagRow "KZ23" "differentMinutes" who)
     for (a,b,id) in fact.getD k [] do
       let key := ("shift",toJson id)::who
+      -- Two independently booked attendances. Combination pay is not a second attendance.
+      let prior := worked.getD (person,d) []
+      for (x,y,other) in prior do
+        let start := max a x
+        let stopAt := min b y
+        if other != contract && start < stopAt then
+          issues := issues.push (flagRow "KZ23" "contractOverlap" (key ++
+            [("otherContract",toJson other),("start",toJson start),("stop",toJson stopAt),
+             ("minutes",toJson (stopAt-start))]))
+      worked := worked.insert (person,d) ((a,b,contract)::prior)
       if (absences.getD k []).any (fun (x,y,_) => x < b && a < y) then
         issues := issues.push (flagRow "V048" "absenceOverlap" key)
       pieces := pieces.push (obj (key ++ [("periodEnd",toJson stop),("start",toJson a),
         ("stop",toJson b),("minutes",toJson (b-a)),("night",toJson (nightMinutes a b)),
         ("holidayMinutes",toJson (if holiday d then b-a else 0)),
         ("holidayNight",toJson (if holiday d then nightMinutes a b else 0))]))
-  return (resultOf issues).setObjVal! "pieces" (toJson pieces)
+  return ((resultOf issues).setObjVal! "pieces" (toJson pieces)).setObjVal!
+    "periodsPinned" (toJson pinned)
 
 def deliveryCheck (j : Json) : R Json := do
   let src := j.getObjValD "dispatch"
@@ -379,7 +422,7 @@ def signalReview (j : Json) : R Json := do
       let same := ["revision","threshold","actual","priority","owner","group","lead",
         "document","snapshot","organization","month","rule"].all
         (fun k => s.getObjValD k == d.getObjValD k)
-      if same && today ≤ expiry && (← payText d "author") != owner && nonblank d "reason" &&
+      if same && d.getObjValD "close" == toJson close && today ≤ expiry && (← payText d "author") != owner && nonblank d "reason" &&
         (← str d "action") == "waive" && priority != "P0" then continue
     let info := [("id",s.getObjValD "id"),("owner",toJson owner),("due",toJson due),
       ("overdue",toJson (decide (today > due)))]
@@ -444,6 +487,7 @@ def acceptanceGate (j : Json) : R Json := do
     ensure (sameScope m entry && (← payText entry "stage") == k) "reportScope"
     if !(← acceptedReport k m (entry.getObjValD "result")) then blocked := blocked.push k
   return obj [("matched",toJson (missing.isEmpty && blocked.isEmpty)),("restored",toJson restored),
+    ("notApplicable",toJson (if profile == "company" && has reports "P55" then ["P55"] else [])),
     ("blocked",toJson blocked),("missing",toJson missing),("productionApproved",toJson false)]
 
 end Payroll.Domain
