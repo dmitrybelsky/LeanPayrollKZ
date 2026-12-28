@@ -1,4 +1,4 @@
-import LeanPayrollKZ.RuleInput
+import LeanPayrollKZ.SocialTotal
 
 namespace Payroll.Domain
 open Lean
@@ -9,7 +9,7 @@ private def addMoney (sum part : Json) (fields : List String) (mixed : Bool) : R
     let n : Int ← field part k
     out := out.setObjVal! k (toJson ((← opt sum k (0:Int))+n))
   if mixed then
-    let so ← if has part "services" then nat (part.getObjValD "services") "totalSO" else nat part "so"
+    let so ← checkedSocialTotal part
     out := out.setObjVal! "totalSO" (toJson ((← opt sum "totalSO" (0:Nat))+so))
   return out
 

@@ -73,6 +73,26 @@ structure ServiceAct where
   document : String
   deriving FromJson, ToJson
 
+structure FamilyChild where
+  document : String
+  born : Nat
+  deriving FromJson, ToJson
+
+-- Use certificate references, not dates, as identifiers (twins).
+private def qualifyingMinors (children : List FamilyChild) : Except String Nat := do
+  let refs := children.map (fun c => c.document.trim)
+  if refs.contains "" || refs.eraseDups.length != refs.length then throw "invalidFamilyProof"
+  let mut count := 0
+  for child in children do
+    let d := child.born
+    let month := d / 100 % 100
+    if d < 19010101 || d > 20251231 || month == 0 || month > 12 ||
+        d%100 == 0 || d%100 > (monthLengths (d/10000))[month-1]?.getD 0 then
+      throw "invalidFamilyProof"
+    if d ≤ 20250101 && anniversary d 216 > 20250101 then count := count+1
+  if count < 4 then throw "familyEligibility"
+  return count
+
 structure TaxMonth where
   opvAllocation? : Option PensionAllocation
   serviceAct? : Option ServiceAct
@@ -103,6 +123,7 @@ structure TaxMonth where
   personal? : Option Bool
   dependants? : Option Nat
   family? : Option String
+  familyChildren? : Option (List FamilyChild)
   medical? : Option Nat
   mortgage? : Option Nat
   voluntary? : Option Nat
@@ -867,6 +888,13 @@ def assessTaxes (q : TaxLedger) (advances : List Nat := []) : Except String Json
     used := a.credits
     let rules := rulesFor m.month true
     let mut warnings : List String := []
+    if let some plan := m.preliminary? then
+      if plan != 0 && plan != 47*rules.mrp/2 && plan != 282*rules.mrp then
+        warnings := "preliminaryScheduleReview" :: warnings
+    if let some children := m.familyChildren? then
+      if m.family?.isNone || rules.year != 2025 then throw "invalidFamilyProof"
+      detail := detail.setObjVal! "familyMinors" (toJson (← qualifyingMinors children))
+    else if m.family?.isSome then warnings := "familyEligibilityReview" :: warnings
     if m.regime == "contract" || a.services?.isSome then
       let timing := Json.mkObj [
         ("period", toJson m.month), ("act", toJson m.serviceAct?),
@@ -1014,6 +1042,7 @@ structure OtherParent where
   deriving FromJson, ToJson
 
 structure DeductionHistory where
+  familyChildren? : Option (List FamilyChild)
   otherParent? : Option OtherParent
   mode : String
   months : List DeductionMonth
@@ -1069,6 +1098,12 @@ def compareDeductions (q : DeductionHistory) : Except String Json := do
   if let some other := q.otherParent? then
     if y != 2025 || other.through != y*100+q.months.length || other.document.trim.isEmpty then
       throw "invalidOtherParent"
+  let claimsFamily := q.months.any (·.family != "none")
+  let mut result := result
+  if let some children := q.familyChildren? then
+    if !claimsFamily then throw "invalidFamilyProof"
+    result := result.setObjVal! "familyMinors" (toJson (← qualifyingMinors children))
+  else if claimsFamily then result := result.setObjVal! "familyEligibilityReview" (toJson true)
   if y != 2025 then return result
   let limit := 282*(rulesFor first.month true).mrp
   let excess := q.otherParent?.map fun p => (oldUsed+p.originalUsed-limit,newUsed+p.amendedUsed-limit)
@@ -1076,7 +1111,13 @@ def compareDeductions (q : DeductionHistory) : Except String Json := do
     | none => "unresolvedOtherParent"
     | some (0,0) => "withinLimit"
     | _ => "exceeded"
+  let status := fun (n : Option Nat) => match n with
+    | none => "unresolvedOtherParent"
+    | some 0 => "withinLimit"
+    | _ => "exceeded"
   let cap := Json.mkObj [("status",toJson state), ("limit",toJson limit),
+    ("originalStatus", toJson (status (excess.map Prod.fst))),
+    ("amendedStatus", toJson (status (excess.map Prod.snd))),
     ("originalUsed",toJson oldUsed), ("amendedUsed",toJson newUsed),
     ("originalExcess",toJson (excess.map Prod.fst)), ("amendedExcess",toJson (excess.map Prod.snd))]
   return result.setObjVal! "annualCap" cap

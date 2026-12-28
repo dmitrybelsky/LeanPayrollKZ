@@ -17,7 +17,12 @@ structure Bonus where
   first : Nat
   paid : Nat
   amount : Nat
+  category? : Option String := none
   deriving FromJson, ToJson
+
+def excludedAward (category : String) (event : Nat) : Bool :=
+  category == "stateExecutive" || (category == "budgetSavings" && event ≥ 20251103)
+
 structure Average where
   numerator : Nat
   denominator : Nat
@@ -53,6 +58,8 @@ private def bonusDivisor (kind : String) : Option Nat :=
   if kind == "monthly" then some 1 else if kind == "quarter" then some 3
   else if kind == "half" then some 6 else if kind == "annual" then some 12 else none
 private def validBonus (b : Bonus) : Bool :=
+  ["system","stateExecutive","budgetSavings"].contains (b.category?.getD "system") &&
+  (b.category? != some "stateExecutive" || b.kind == "annual") &&
   !b.id.trim.isEmpty && b.amount > 0 && validYM b.first && (bonusDivisor b.kind).isSome &&
     (b.kind != "annual" || validYM b.paid)
 private def bonusPay (event : Nat) (h : History) (bonuses : List Bonus) : Frac :=
@@ -130,9 +137,10 @@ def averageFor (date week hours : Nat) (basis : String) (hired salary indexSalar
   if !validYM hired || hired > event then throw "invalidHistory"
   if history.any (fun h => !validYM h.month || h.month < hired) then throw "invalidHistory"
   if hasDups (history.map (fun h => h.month)) then throw "invalidHistory"
-  if hasDups ((bonuses.filter (·.kind == "monthly")).map (·.first)) then throw "invalidBonus"
   if hasDups (bonuses.map (fun b => b.id)) || bonuses.any (fun b => !validBonus b) then
     throw "invalidBonus"
+  let bonuses := bonuses.filter fun b => !excludedAward (b.category?.getD "system") date
+  if hasDups ((bonuses.filter (·.kind == "monthly")).map (·.first)) then throw "invalidBonus"
   -- Legacy month-only payments must precede the event month. Career has
   -- already compared full payment dates and rejected same-day ambiguity.
   let cutoff := if verifiedPayments then ymNext event else event

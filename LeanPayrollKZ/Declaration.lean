@@ -1,3 +1,4 @@
+import LeanPayrollKZ.SocialTotal
 import LeanPayrollKZ.FilingWindow
 
 namespace Payroll.Domain
@@ -77,12 +78,15 @@ def formAccrual (j : Json) : R Json := do
       let wageSO ← opt r "so" (0:Nat)
       ensure ((← opt service "so" (0:Nat)) == 0 &&
         (← opt service "totalSO" wageSO) == wageSO) "prematureServiceSO"
+  let monthly ← opt j "monthly" false
+  let needsSO := has r "services" || (monthly && m.getObjValD "regime" != toJson "single")
+  let so ← if needsSO then checkedSocialTotal r else pure 0
   let mut cells := []
   let mut detail := []
   let mut services := []
   let mut warnings := []
   let mut skip := false
-  if (← opt j "monthly" false) then
+  if monthly then
     let regime ← str m "regime"
     cells := [("200.00.003",← r.getObjVal? "oppv")]
     if regime == "single" then
@@ -101,8 +105,7 @@ def formAccrual (j : Json) : R Json := do
         let code := if regime == "agriculture" then "006"
           else if ["entrepreneur","farm"].contains regime then "007" else "005"
         cells := ("200.00." ++ code, ← r.getObjVal? "sn")::cells
-      let so ← if has r "services" then service.getObjVal? "totalSO" else r.getObjVal? "so"
-      cells := ("200.00.008",so)::cells
+      cells := ("200.00.008",toJson so)::cells
       for (code,k) in [("200.01.001","gross"),("200.01.003","ipn"),("200.01.008","taxable"),
           ("200.00.010","oosms"),("200.00.011","vosms"),("200.00.013","opvr")] do
         if year ≥ 2024 || k != "opvr" then cells := (code,← r.getObjVal? k)::cells
@@ -129,6 +132,7 @@ def formCash (j : Json) : R Json := do
   let e ← j.getObjVal? "event"
   let kind ← str e "kind"
   ensure (kind == "payment" || kind == "return") "invalidKind"
+  ensure ((← nat e "amount") > 0) "invalidAmount"
   let sign : Int := if kind == "return" then -1 else 1
   let mut cells := []
   let mut detail := []
@@ -175,17 +179,24 @@ private def debtCol (form : String) (year : Nat) : String :=
 
 private def badDebt (v : Int × Int) := v.1 < 0 || v.2 < 0 || (v.1 == 0 && v.2 != 0)
 
+private def canonicalPeriod (p : String) : Bool := Id.run do
+  let [ys,ms] := p.splitOn "-" | return false
+  let some y := ys.toNat? | return false
+  let some m := ms.toNat? | return false
+  return 1000 ≤ y && y ≤ 9999 && 1 ≤ m && m ≤ 12 && monthKey (100*y+m) == p
+
 def formLedger (j : Json) : R Json := do
   let year ← nat j "year"
   let q ← nat j "quarter"
   let annual : Bool ← field j "annual"
   let months : List String ← field j "months"
-  let last := year*100 + q*3
-  ensure (supportedYear year && 1 ≤ q && q ≤ 4 && (!annual || year ≥ 2025) &&
-    months == [monthKey (last-2), monthKey (last-1), monthKey last]) "invalidQuarter"
+  let window ← filingWindow (j.setObjVal! "asOf" (toJson (← opt j "asOf" (year*10000+1231))))
+  ensure (window.getObjValD "annual" == toJson annual &&
+    window.getObjValD "months" == toJson months) "invalidQuarter"
+  let cutoff ← nat window "last"
   let initial := months.head!
-  let start := if annual then toString year ++ "-01" else initial
-  let detailDates := detailStarts year annual initial
+  let start ← str window "start"
+  let detailDates := window.getObjValD "details"
   let includes := fun (form p : String) =>
     has detailDates form && p ≥ ((str detailDates form).toOption.getD "")
   let sources := (← rows j "obligations").toArray
@@ -202,12 +213,12 @@ def formLedger (j : Json) : R Json := do
     monthly := monthly.insert code #[0,0,0]
   for o in sources do
     let p ← str o "period"
-    ensure (p ≤ monthKey last) "accrualScope"
+    let carried ← opt o "opening" false
+    ensure (canonicalPeriod p && p ≤ monthKey (cutoff/100) && (!carried || p < start)) "accrualScope"
     let r ← o.getObjVal? "row"
     let form ← str o "form"
     let name ← str o "person"
     let balance := (← field r "net" (α := Int), ← field r "ipn" (α := Int))
-    let carried ← opt o "opening" false
     closing := closing.push balance
     opening := opening.push (if carried || p < initial then some balance else none)
     if has o "unallocated" then warnings := (← str o "unallocated")::warnings
@@ -229,11 +240,11 @@ def formLedger (j : Json) : R Json := do
     let i ← nat e "source"
     let some o := sources[i]? | throw "missingObligation"
     let d ← nat e "date"
-    ensure (validDate d && d/100 ≤ last) "eventScope"
+    ensure (validDate d && d ≤ cutoff) "eventScope"
     for k in ["person","period"] do
       ensure (!has e k || e.getObjValD k == o.getObjValD k) "eventIdentity"
-    let m := d/100%100
-    let p := toString (d/10000) ++ (if m < 10 then "-0" else "-") ++ toString m
+    let p := monthKey (d/100)
+    ensure ((← str o "period") ≤ p) "eventScope"
     let form ← str o "form"
     let name ← str o "person"
     let kind ← str e "kind"

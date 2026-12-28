@@ -1,4 +1,4 @@
-import LeanPayrollKZ.RuleInput
+import LeanPayrollKZ.SocialTotal
 import LeanPayrollKZ.LeaveRights
 namespace Payroll.Domain
 open Lean
@@ -121,7 +121,7 @@ def fundLots (j : Json) : R Json := do
     let due ← nat (row.getObjValD "single") "due"
     if due > 0 then entries := entries.push (obligation ym "ep" due)
   else
-    let so ← if has row "services" then nat (row.getObjValD "services") "totalSO" else nat row "so"
+    let so ← checkedSocialTotal row
     let sn ← nat row "sn"
     if so > 0 then entries := entries.push (obligation ym "so" so)
     if sn > 0 then entries := entries.push (obligation ym "sn" sn)

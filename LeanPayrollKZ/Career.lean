@@ -210,7 +210,7 @@ def careerAverage (q : Career) (date week hours : Nat) (basis : String)
     if a.kind == "allowance" then continue
     if a.kind == "once" then
       excluded := (a.id,"once") :: excluded
-    else if a.category == "stateExecutive" || (a.category == "budgetSavings" && date ≥ 20251103) then
+    else if excludedAward a.category date then
       excluded := (a.id,a.category) :: excluded
     else if a.kind == "annual" then
       let paid := a.paid?.getD 0
@@ -218,10 +218,10 @@ def careerAverage (q : Career) (date week hours : Nat) (basis : String)
       if paid == 0 || paid > date then
         excluded := (a.id,"notPaidAtEvent") :: excluded
       else
-        bonuses := (⟨a.id,a.kind,paid/100-100,paid/100,a.amount⟩ : Bonus) :: bonuses
+        bonuses := (⟨a.id,a.kind,paid/100-100,paid/100,a.amount,none⟩ : Bonus) :: bonuses
     else if a.accrued/100 ≥ date/100 then
       excluded := (a.id,"outsideAccrual") :: excluded
-    else bonuses := (⟨a.id,a.kind,a.first,a.accrued/100,a.amount⟩ : Bonus) :: bonuses
+    else bonuses := (⟨a.id,a.kind,a.first,a.accrued/100,a.amount,none⟩ : Bonus) :: bonuses
   let current := rows.any (fun m => m.month ≥ date/100-100 && m.worked > 0)
   let upper := if current then date/100 else date/100-100
   let window := history.filter fun m => upper-100 ≤ m.month && m.month < upper

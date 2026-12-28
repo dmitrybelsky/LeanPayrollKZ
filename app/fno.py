@@ -177,6 +177,7 @@ def build_form(request, as_of, reg, rows, opening, events, versions=()):
             year=year,
             quarter=q,
             annual=annual,
+            **{k: request[k] for k in ("liquidation",) if k in request},
             months=months,
             obligations=obligations,
             events=movements,

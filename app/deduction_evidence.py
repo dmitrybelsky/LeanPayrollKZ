@@ -138,14 +138,30 @@ def deduction_page(result, data):
         f"<p><strong>Изменение ИПН с января {amount(result['deltaIPN'])} ₸</strong></p>"
     )
     if cap := result.get("annualCap"):
-        text = {
-            "unresolvedOtherParent": "Нет данных второго родителя. Общий предел не проверен.",
-            "withinLimit": "По представленным суммам общий предел не превышен.",
-            "exceeded": "Совокупный вычет превышает предел. Требуется сверка распределения.",
-        }[cap["status"]]
-        out.append(
-            f"<aside>Предел на обоих родителей {amount(cap['limit'])} ₸. {text}</aside>"
-        )
+        out.append(f"<aside>Предел на обоих родителей {amount(cap['limit'])} ₸. ")
+        for key, label in [
+            ("original", "До пересчёта"),
+            ("amended", "После пересчёта"),
+        ]:
+            state = cap[key + "Status"]
+            if state == "unresolvedOtherParent":
+                out.append("Нет данных второго родителя. Общий предел не проверен. ")
+                break
+            suffix = (
+                "превышения нет"
+                if state == "withinLimit"
+                else f"превышение {amount(cap[key + 'Excess'])} ₸"
+            )
+            out.append(f"{label} {suffix}. ")
+        out.append("</aside>")
+        if "familyMinors" in result:
+            out.append(
+                f"<p>Несовершеннолетних детей на 1 января по данным расчёта · {result['familyMinors']}</p>"
+            )
+        elif result.get("familyEligibilityReview"):
+            out.append(
+                "<p>Проверьте свидетельства о рождении и состав семьи на 1 января.</p>"
+            )
     return page(
         "Вычеты и ИПН за " + str(result["months"][0]["month"] // 100) + " год",
         "".join(out),
