@@ -305,6 +305,53 @@ def protocol(result):
             ]
             + [unit]
         )
+    if result.get("annualResidence"):
+        writer.writerow(
+            [
+                "Годовой перерасчёт ИПН",
+                "Год",
+                "Статус",
+                "Основание",
+                "Документ",
+                "Дней в окне",
+                "База ГПХ, тг",
+                "ИПН по итогу, тг",
+                "Удержано, тг",
+                "Сторно ИПН, тг",
+                "Возвращено ИПН, тг",
+                "Осталось удержано, тг",
+                "Разница, тг",
+                "К доплате, тг",
+                "К возврату, тг",
+                "Не оплачено до удержаний, тг",
+            ]
+        )
+        for year in result["annualResidence"]:
+            writer.writerow(
+                [
+                    identifier(year["person"]),
+                    year["year"],
+                    year["tax"],
+                    year["basis"],
+                    identifier(year["document"]),
+                    year["days"],
+                    *[
+                        amount(year[k])
+                        for k in (
+                            "taxable",
+                            "targetIpn",
+                            "withheld",
+                            "reversed",
+                            "refunded",
+                            "netWithheld",
+                            "delta",
+                            "additional",
+                            "refund",
+                            "remainingGross",
+                        )
+                    ],
+                ]
+            )
     if "treatyCash" in result:
         writer.writerow(
             [
@@ -404,7 +451,7 @@ def protocol(result):
                         if e.get("residenceProof")
                         else "",
                         amount(e["priorBase"])
-                        if e.get("residence") == "resident"
+                        if "priorBase" in e and e.get("residence") == "resident"
                         else "",
                         identifier(e["workCertificate"])
                         if e.get("workCertificate")
@@ -428,6 +475,40 @@ def protocol(result):
                         identifier(fx["source"]) if fx else "",
                         amount(fx["value"]) if fx else "",
                         amount(fx["difference"]) if fx else "",
+                    ]
+                )
+        recognized = [
+            (doc, e["id"], e["fx"])
+            for doc, e in evidence
+            if "recognition" in e.get("fx", {})
+        ]
+        if recognized:
+            writer.writerow(
+                [
+                    "Акт",
+                    "Операция",
+                    "Курс признания",
+                    "Дата",
+                    "Источник",
+                    "Числитель",
+                    "Знаменатель",
+                    "Номинал",
+                    "Доход по курсу признания, тг",
+                ]
+            )
+            for doc, key, fx in recognized:
+                q = fx["recognition"]
+                writer.writerow(
+                    [
+                        identifier(doc),
+                        identifier(key),
+                        identifier(q["id"]),
+                        q["date"],
+                        identifier(q["source"]),
+                        q["numerator"],
+                        q["denominator"],
+                        q["nominal"],
+                        amount(fx["taxGross"]),
                     ]
                 )
         if result["cashDifferences"]:

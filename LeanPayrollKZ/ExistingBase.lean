@@ -1,3 +1,4 @@
+import LeanPayrollKZ.AnnualResidence
 import LeanPayrollKZ.CashProfiles
 import LeanPayrollKZ.WritBank
 import LeanPayrollKZ.AverageRegisters
@@ -410,8 +411,9 @@ private def replay (calculate : Json → Json) (j : Json) : R Json := do
     ("treatyCash",toJson cashReports),("cashDifferences",toJson cashDifferences),
     ("treatyCashMonths",byMonth)])
   let result := if cashDifferences.isEmpty then result else result.setObjVal! "status" (toJson "different")
+  let (result,annualWarnings) ← reconcileYears j scope result actual warnings first last stop asOf
   let result ← verifyAverages calculate j scope result
-  let (result,remainingWarnings) ← checkBank j scope bankOrders result warnings
+  let (result,remainingWarnings) ← checkBank j scope bankOrders result annualWarnings
   let verdict ← str result "status"
   let status := if verdict == "matched" && !remainingWarnings.isEmpty then "review" else verdict
   let meta := obj (["base","release","snapshot","organization","asOf","revision"].map fun k => (k,scope.getObjValD k))

@@ -40,6 +40,7 @@ private structure FxAct where
   minor : Nat
   scale : Nat
   book : Quote
+  recognition : Option Quote
   used : Nat := 0
 
 private def paymentRate (quotes : Quotes) (currency : String) (d : Nat) : R Quote := do
@@ -76,7 +77,18 @@ def priceCash (j u : Json) (asOf : Nat) (payments : List Json) : R (List Json) :
     let scale ← nat f "scale"
     ensure ((← opt item "cashBasis" false) && book.id == (← payText f "bookRate") &&
       [1,10,100,1000].contains scale && minor > 0 && book.convert minor scale == fee) "fxAgreement"
-    agreements := agreements.insert doc {fee,minor,scale,book}
+    let accrued ← opt f "recognitionOn" day
+    if accrued != day then
+      discard (payText f "recognitionEvidence")
+      ensure (has f "recognitionRate" && validDate accrued && accrued/100 == day/100 &&
+        day ≤ accrued) "recognitionPeriod"
+    let recognition ← if has f "recognitionRate" then do
+        let kind := if accrued < 20260101 then "market" else "official"
+        let some q := quotes[(code,kind,accrued)]? | throw "missingRecognitionRate"
+        ensure (q.id == (← payText f "recognitionRate")) "recognitionRate"
+        pure (some q)
+      else pure none
+    agreements := agreements.insert doc {fee,minor,scale,book,recognition}
   let mut ordered := #[]
   for e in payments do
     let doc ← opt e "act" ""
@@ -87,12 +99,30 @@ def priceCash (j u : Json) (asOf : Nat) (payments : List Json) : R (List Json) :
     else
       ensure (agreements.contains doc) "unapprovedFx"
       ordered := ordered.push (((← nat e "date"),(← nat e "minute"),(← payText e "id")),e)
+  -- Reversal is a separate decision, ordered between the return and any new payment.
+  let mut undos : Std.HashSet String := {}
+  for r in ← opt (j.getObjValD "events") "ipnAdjustments" ([] : List Json) do
+    if (← str r "action") != "reverse" then continue
+    let doc ← payText r "act"
+    ensure (agreements.contains doc == has r "foreignGross") "fxReversalUnits"
+    if agreements.contains doc then
+      let id ← payText r "id"
+      undos := undos.insert id
+      ordered := ordered.push (((← nat r "date"),(← nat r "minute"),id),r)
   let mut credits : Std.TreeMap String FxCredit := {}
   let mut returns : Std.TreeMap String (String × Nat × Nat) := {}
   let mut result : Std.TreeMap String Json := {}
   for ((day,_,id),e) in ordered.toList.mergeSort (fun a b => compare a.1 b.1 != .gt) do
     let doc ← payText e "act"
     let some a := agreements[doc]? | throw "unapprovedFx"
+    if undos.contains id then
+      let ref ← payText e "original"
+      let some (origin,_,_) := returns[ref]? | throw "fxReversalReturn"
+      let units ← nat e "foreignGross"
+      ensure (origin == doc && units > 0 && units ≤ a.used) "fxReversalScope"
+      returns := returns.erase ref
+      agreements := agreements.insert doc {a with used := a.used-units}
+      continue
     ensure ((← str e "currency") == a.book.currency && validDate day && day ≤ asOf) "fxCurrency"
     let q ← paymentRate quotes a.book.currency day
     let net ← nat e "foreignNet"
@@ -122,10 +152,7 @@ def priceCash (j u : Json) (asOf : Nat) (payments : List Json) : R (List Json) :
         ("originalAmount",toJson release),("value",toJson transfer),("difference",toJson diff)])
       result := result.insert id (e.setObjVal! "cashFx" fx)
       continue
-    let residence := e.getObjValD "cashResidence"
-    if residence.getObjValD "tax" == toJson "resident" then
-      ensure (residence.getObjValD "fxBasis" == toJson "book" &&
-        (payText residence "fxDecision").isOk) "residentFxReview"
+    ensure (a.recognition.all (fun r => r.date ≤ day)) "recognitionAfterPayment"
     let gross ← nat e "foreignGross"
     ensure (gross > 0 && net > 0 && net ≤ gross && a.used+gross ≤ a.minor) "fxCapacity"
     let book := a.book.convert (a.used+gross) a.scale - a.book.convert a.used a.scale
@@ -136,6 +163,12 @@ def priceCash (j u : Json) (asOf : Nat) (payments : List Json) : R (List Json) :
     let fx := (toJson q).mergeObj (obj [("foreignGross",toJson gross),("foreignNet",toJson net),
       ("scale",toJson a.scale),("bookRate",toJson a.book.id),("book",toJson book),
       ("value",toJson value),("difference",toJson ((value : Int)-book))])
+    let fx := match a.recognition with
+      | none => fx
+      | some r =>
+        let income := r.convert (a.used+gross) a.scale - r.convert a.used a.scale
+        fx.mergeObj (obj [("recognition",toJson r),("taxGross",toJson income),
+          ("fullIncome",toJson (r.convert a.minor a.scale))])
     result := result.insert id (e.setObjVal! "cashFx" fx)
     agreements := agreements.insert doc {a with used := a.used+gross}
   for e in payments do

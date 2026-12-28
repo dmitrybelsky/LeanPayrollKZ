@@ -29,19 +29,43 @@ private def readPeriods (policy : Json) (asOf : Nat) : R Periods := do
 
 -- One chronological pass across all approved acts of the person. The
 -- documented opening carries other income, never another copy of this act.
-private def assignResidence (events : List Json) (people : Periods) (approved : List String) : R (List Json) := do
+private def assignResidence (events adjustments : List Json) (people : Periods) (approved : List String) : R (List Json) := do
   let mut scheduled := #[]
+  let mut roots : Std.TreeMap String String := {}
   for e in events do
-    ensure (!has e "cashResidence" && !has e "cashFx") "derivedCashField"
+    let id ← payText e "id"
+    ensure (!roots.contains id) "duplicateOperation"
+    let ref ← opt e "original" (← opt e "reissueOf" "")
+    roots := roots.insert id (roots.getD ref id)
     let person ← payText e "person"
     if !people.contains person || !approved.contains (← opt e "act" "") || !has e "gross" then
       ensure (!has e "deduction" && !has e "externalBase") "unexpectedResidentBase"
       continue
     scheduled := scheduled.push (((← nat e "date"),(← nat e "minute"),(← payText e "id")),e)
+  let mut undo : Std.TreeMap String String := {}
+  for a in adjustments do
+    if (← str a "action") != "reverse" then continue
+    let id ← payText a "id"
+    let ref ← payText a "original"
+    if let some root := roots[ref]? then
+      undo := undo.insert id root
+      scheduled := scheduled.push (((← nat a "date"),(← nat a "minute"),id),a)
+  let mut used : Std.TreeMap String Nat := {}
   let mut updated : Std.TreeMap String Json := {}
   let mut running : Std.TreeMap (String × Nat) (Nat × Nat) := {}
   let mut covered : Std.HashSet String := {}
   for ((d,_,id),e) in scheduled.toList.mergeSort (fun a b => compare a.1 b.1 != .gt) do
+    if let some root := undo[id]? then
+      if let some original := updated[root]? then
+        if (original.getObjValD "cashResidence").getObjValD "tax" == toJson "resident" then
+          let key := (← payText original "person",(← nat original "date")/10000)
+          let some (first,prior) := running[key]? | throw "residentReversal"
+          let count := used.getD root 0
+          let released ← residentSlice original e count
+          ensure (released ≤ prior) "residentReversal"
+          running := running.insert key (first,prior-released)
+          used := used.insert root (count + (← opt e "foreignGross" (← nat e "gross")))
+      continue
     let person ← payText e "person"
     let some r := (people.getD person []).find? (fun p =>
       (nat p "first").toOption.getD 0 ≤ d && d ≤ (nat p "last").toOption.getD 0) | throw "residenceGap"
@@ -57,7 +81,11 @@ private def assignResidence (events : List Json) (people : Periods) (approved : 
       let deduction ← opt e "deduction" (0 : Nat)
       if external + deduction > 0 then discard (payText e "baseEvidence")
       let base := (if start == first then prior else opening) + external
-      let gross ← nat e "gross"
+      let fx := e.getObjValD "cashFx"
+      if has e "cashFx" && !has fx "taxGross" then
+        ensure (r.getObjValD "fxBasis" == toJson "book" && (payText r "fxDecision").isOk) "residentFxReview"
+      ensure (!has fx "taxGross" || !has r "fxBasis") "conflictingFxBasis"
+      let gross ← opt fx "taxGross" (← nat e "gross")
       ensure (deduction ≤ gross) "residentDeduction"
       running := running.insert k (first,base+gross-deduction)
       evidence := r.setObjVal! "priorBase" (toJson base)
@@ -74,14 +102,17 @@ def prepareCashProfiles (j scope : Json) (asOf : Nat) : R Json := do
     if ← opt a "cashBasis" false then approved := (← payText a "document") :: approved
   let events := j.getObjValD "events"
   let people ← readPeriods policy asOf
-  let payments ← assignResidence (← rows events "payments") people approved
-  let payments ← priceCash j policy asOf payments
+  let raw ← rows events "payments"
+  for e in raw do
+    ensure (!has e "cashResidence" && !has e "cashFx") "derivedCashField"
+  let payments ← priceCash j policy asOf raw
+  let payments ← assignResidence payments (← opt events "ipnAdjustments" ([] : List Json)) people approved
   return j.setObjVal! "events" (events.setObjVal! "payments" (toJson payments))
 
 def preserveCashProfiles (a b : Json) : R Unit := do
   let old := a.getObjValD "unified"
   let now := b.getObjValD "unified"
-  for k in ["residencePeriods","fxRates"] do
+  for k in ["residencePeriods","fxRates","annualResidence"] do
     let current ← opt now k ([] : List Json)
     for r in ← opt old k ([] : List Json) do
       ensure (current.contains r) "changedCashEvidence"

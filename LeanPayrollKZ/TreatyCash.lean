@@ -13,11 +13,14 @@ private structure Receipt where
   received : Nat
   resident : Bool
   fx : Bool
+  source : Json
+  undone : Nat := 0
   relief : String := ""
 
 private structure Returned where
   payment : String
   amount : Nat
+  originalNet : Nat
   time : Nat
 
 private structure CashBook where
@@ -50,22 +53,63 @@ private def CashBook.record (s : CashBook) (e : Json) (kind : String)
      ("taxable",toJson base),("ipn",toJson tax)] ++ extra)
   {s with entries := s.entries.push entry}
 
+-- Split the original, rounded lot cumulatively. The last slice releases
+-- exactly the remaining tiyn, even for non-unit currency quotations.
+def reversedShare (payment reversal : Json) (used amount : Nat) : R Nat := do
+  let fx := payment.getObjValD "cashFx"
+  let total ← opt fx "foreignGross" (← nat payment "gross")
+  let units ← opt reversal "foreignGross" (← nat reversal "gross")
+  ensure (units > 0 && used+units ≤ total) "reversalScope"
+  return roundRatio (amount*(total-used)) total - roundRatio (amount*(total-used-units)) total
+
+def residentSlice (e undo : Json) (used : Nat) : R Nat := do
+  let gross ← opt (e.getObjValD "cashFx") "taxGross" (← nat e "gross")
+  let deduction ← opt e "deduction" (0 : Nat)
+  return ← reversedShare e undo used (gross-deduction)
+
+def residentTaxFor (ym n : Nat) : Nat :=
+  let r := rulesFor ym true
+  if r.legacy then roundRatio n 10 else roundRatio (annualNumerator n r.mrp) 100
+
 private def applyDecision (s : CashBook) (e : Json) (time : Nat) : R CashBook := do
   let original ← str e "original"
   if (← str e "action") == "reverse" then
     let some ret := s.returns[original]? | throw "unknownCashReturn"
     let some lot := s.receipts[ret.payment]? | throw "unknownTaxPayment"
-    ensure (!lot.resident) "residentReversalReview"
-    ensure (!lot.fx) "fxReversalReview"
     let gross ← nat e "gross"
-    ensure (time > ret.time && gross ≥ ret.amount && gross ≤ lot.gross) "reversalScope"
-    let basis := if lot.base == 0 then 0 else gross
-    let tax := roundRatio s.base 5 - roundRatio (s.base-basis) 5
-    ensure ((← field e "ipn" : Int) == -(tax : Int) && gross == ret.amount+tax) "reversalTax"
-    let remaining := {lot with gross := lot.gross-gross, base := lot.base-basis}
-    let next := s.record e "reverse" (-(basis : Int)) (-(tax : Int)) 0
+    let fx := lot.source.getObjValD "cashFx"
+    let units ← opt e "foreignGross" gross
+    let share := reversedShare lot.source e lot.undone
+    let value ← share (← opt fx "value" (← nat lot.source "gross"))
+    ensure (time > ret.time && gross > 0 && gross == (← share (← nat lot.source "gross")) &&
+      lot.fx == has e "foreignGross" && value ≥ ret.originalNet && value ≤ lot.gross) "reversalScope"
+    let basis ← if lot.resident then residentSlice lot.source e lot.undone
+      else pure (if lot.base == 0 then 0 else value)
+    ensure (basis ≤ lot.base) "reversalBase"
+    let tax ← if lot.resident then do
+        let prior ← nat (lot.source.getObjValD "cashResidence") "priorBase"
+        let taxAt := residentTaxFor (lot.time/1440/100)
+        pure (taxAt (prior+lot.base) - taxAt (prior+lot.base-basis))
+      else pure (roundRatio s.base 5 - roundRatio (s.base-basis) 5)
+    ensure ((← field e "ipn" : Int) == -(tax : Int) && value == ret.originalNet+tax) "reversalTax"
+    let remaining := {lot with gross := lot.gross-value, base := lot.base-basis, undone := lot.undone+units}
+    -- A reissued transfer can reopen a different KZT debt for the same
+    -- currency units. Undo the debt at its latest carrying amount only.
+    let delta := (gross : Int)-tax-ret.amount
+    let rate := obj (["source","id","date","currency","scale","kind","numerator","denominator","nominal"].map
+      fun k => (k,fx.getObjValD k))
+    let evidence := if lot.fx then [("fx",rate.mergeObj (obj [("foreignGross",toJson units),
+      ("value",toJson (-(value : Int))),("difference",toJson delta)])),("payment",toJson ret.payment)] else []
+    let evidence := if lot.resident then
+      [("residence",toJson "resident"),("residenceProof",(lot.source.getObjValD "cashResidence").getObjValD "document"),
+       ("originalDate",toJson (lot.time/1440))] ++ evidence else evidence
+    let next := s.record e "reverse" (-(basis : Int)) (-(tax : Int)) 0 evidence
     return {next with
-      base := s.base-basis, gross := s.gross-gross, returns := s.returns.erase original,
+      fxDifference := s.fxDifference+delta,
+      residentBase := if lot.resident then s.residentBase-basis else s.residentBase,
+      residentTax := if lot.resident then s.residentTax-tax else s.residentTax,
+      base := if lot.resident then s.base else s.base-basis,
+      gross := s.gross-gross, returns := s.returns.erase original,
       receipts := s.receipts.insert ret.payment remaining}
   let some lot := s.receipts[original]? | throw "unknownTaxPayment"
   ensure (!lot.resident) "residentTaxDecision"
@@ -111,12 +155,18 @@ private def receiveReturn (s : CashBook) (e : Json) (time : Nat) : R CashBook :=
   ensure (time > stamp && amount > 0 && release > 0 && release ≤ left &&
     !["gross","ipn","refundOf","reissueOf"].any (has e)) "invalidCashReturn"
   let fx := if has e "cashFx" then [("fx",e.getObjValD "cashFx")] else []
+  let originalNet ← if ref != origin && lot.fx then do
+      let q := lot.source.getObjValD "cashFx"
+      let units ← nat (e.getObjValD "cashFx") "foreignNet"
+      pure (roundRatio (units * (← nat q "numerator") * 100)
+        ((← nat q "scale") * (← nat q "denominator") * (← nat q "nominal")))
+    else pure release
   let next := s.record e "return" 0 0 (-(amount : Int)) fx
   let next := if ref == origin then {next with receipts := s.receipts.insert ref {lot with paid := left-release}}
               else {next with reissues := s.reissues.insert ref (origin,stamp,left-release)}
   return {next with
     fxDifference := s.fxDifference+release-amount, paid := s.paid-amount,
-    returns := s.returns.insert (← str e "id") ⟨origin,release,time⟩}
+    returns := s.returns.insert (← str e "id") ⟨origin,release,originalNet,time⟩}
 
 -- The treaty for the work stays fixed. Renewals only document residence
 -- at settlement and cannot change the country, PE or presence test.
@@ -163,16 +213,16 @@ private def credit (s : CashBook) (p : ServicePortion) (e : Json)
   let resident := profile.getObjValD "tax" == toJson "resident"
   let prior ← if resident then nat profile "priorBase" else pure 0
   let deduction ← opt e "deduction" (0 : Nat)
-  ensure (deduction ≤ gross && (resident || deduction == 0)) "residentDeduction"
+  let income ← opt (e.getObjValD "cashFx") "taxGross" gross
+  ensure (deduction ≤ income && (resident || deduction == 0)) "residentDeduction"
   ensure (!resident || !has e "certificateRef") "residentCertificate"
   let cert ← if resident then pure none else paymentCertificate p z e d
   let received := (cert.map (·.received)).getD z.received
   let expired := eligibility.exempt && cert.isSome && received > deadline
   let eligible := eligibility.exempt && cert.isSome && !expired
   let value ← if has e "cashFx" then nat (e.getObjValD "cashFx") "value" else pure gross
-  let base := if resident then gross-deduction else if eligible && received ≤ d then 0 else value
-  let rules := rulesFor (d/100) true
-  let annual := fun n => if rules.legacy then roundRatio n 10 else roundRatio (annualNumerator n rules.mrp) 100
+  let base := if resident then income-deduction else if eligible && received ≤ d then 0 else value
+  let annual := residentTaxFor (d/100)
   let tax := if resident then annual (prior+base) - annual prior
     else roundRatio (s.base+base) 5 - roundRatio s.base 5
   let other ← opt e "other" (0 : Nat)
@@ -199,7 +249,7 @@ private def credit (s : CashBook) (p : ServicePortion) (e : Json)
     gross := s.gross+gross, base := if resident then s.base else s.base+base,
     residentBase := s.residentBase + (if resident then base else 0),
     residentTax := s.residentTax + (if resident then tax else 0), withheld := s.withheld+tax,
-    differences, expired := s.expired || expired, other := s.other+other, paid := s.paid+(value-tax-other), receipts := s.receipts.insert id ⟨value,base,eligible,time,amount,received,resident,has e "cashFx",""⟩}
+    differences, expired := s.expired || expired, other := s.other+other, paid := s.paid+(value-tax-other), receipts := s.receipts.insert id ⟨value,base,eligible,time,amount,received,resident,has e "cashFx",e,0,""⟩}
 
 -- Recompute withholding for the paid base. Corrections change the tax
 -- position, while an actual refund alone changes money paid to the person.
