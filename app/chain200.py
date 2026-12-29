@@ -292,6 +292,11 @@ def audit(
     config = parts["config"]
     if epf is not None:
         epf.prepare(config)
+        if "controls" in parts["epf"]:
+            controls = parts["epf"]["controls"]
+            if not controls["referenceSHA256"]:
+                warnings.append("epfControlsVisibilityUnverified")
+            warnings.extend(controls["issues"])
     if any(
         not {"expectedRows", "expectedLines"} <= spec.keys()
         for spec in config["sources"]

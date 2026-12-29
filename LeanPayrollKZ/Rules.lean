@@ -1,3 +1,4 @@
+import LeanPayrollKZ.EpfControls
 import LeanPayrollKZ.EpfChain
 import LeanPayrollKZ.ZupResume
 import LeanPayrollKZ.ZupEpf
@@ -133,6 +134,8 @@ def evaluate (calculate : Json → Json) (op : String) (j : Json) : Except Strin
   | "zupEpfResume" => Domain.ZupResume.plan j
   | "zupEpfCoverage" => Domain.ZupResume.compare j
   | "epfChainBind" => Domain.EpfChain.bind j
+  | "epfControlsTask" => Domain.EpfControls.task j
+  | "epfControls" => Domain.EpfControls.collect j
   | "epfChainFinish" => Domain.EpfChain.finish j
   | "chainBalances" => Domain.EpfChain.balances j
   | "epfChainHistory" => Domain.EpfChain.history j

@@ -120,6 +120,8 @@ class Export:
             require(result["status"] == "extracted", "epfNotExtracted")
             payroll, register = convert(config, snapshot(data), calculate=calculate)
             trace["rowCount"] = sum(s["count"] for s in result["sources"])
+        if "controls" in spec:
+            trace["controls"] = spec["controls"]
         return payroll, register, trace
 
     @staticmethod

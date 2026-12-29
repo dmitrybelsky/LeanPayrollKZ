@@ -13,7 +13,13 @@ from tree_sitter import Language, Parser
 
 SRC = Path(__file__).resolve().parent / "LeanPayrollKZ"
 FORM = Path("Form/ExportForm")
-COMMANDS = ["Настроить", "СохранитьКаталог", "СохранитьДанные", "ПродолжитьВыгрузку"]
+COMMANDS = [
+    "Настроить",
+    "СохранитьКаталог",
+    "СохранитьДанные",
+    "ПродолжитьВыгрузку",
+    "ВыгрузитьКонтроль",
+]
 
 
 def read_json(path):
