@@ -17,9 +17,10 @@ from zup_epf import inspect_packet, load, schema_digest
 from zup_stream import Staging
 
 
-def prepare(args):
-    cat = load(args.catalog)
-    config = load(args.config)
+def prepare(args, inputs=None):
+    cat, config = (
+        inputs if inputs is not None else (load(args.catalog), load(args.config))
+    )
     catalog = inspect_packet(cat)
     if catalog["status"] != "catalog":
         raise ValueError("epfCatalog")
@@ -152,10 +153,10 @@ def reference(args):
     return json.loads(data, object_pairs_hook=unique)
 
 
-def report(args):
+def report(args, *, inputs=None, compare=reconcile):
     if not args.folder.is_dir():
         raise ValueError("epfDirectory")
-    header, config, scope = prepare(args)
+    header, config, scope = prepare(args, inputs)
     with closing(sqlite3.connect("")) as db:
         stage = Staging(db, header, config)
         parts = []
@@ -187,7 +188,7 @@ def report(args):
                 digest = result["sourceSHA256"]
                 if config.get("expectedSHA256", digest) != digest:
                     raise ValueError("snapshotChanged")
-                comparison, _ = reconcile(config, digest, stage.read_rows)
+                comparison, _ = compare(config, digest, stage.read_rows)
                 result["comparison"] = comparison
                 result["status"] = comparison["status"]
         return result

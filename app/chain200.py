@@ -28,79 +28,20 @@ from zup import CORE, identifier
 from zup200 import DuplicateDeclarationRow, MissingGphStatus, reconcile_data
 from zup_adapter import convert, validate
 
-ACCOUNT = "net paid returned due overpaid balance ipnPaid opvPaid paidIncome".split()
-CASH = "paid returned paidIncome ipn opv remitted".split()
 SECTIONS = [f"200.0{i}" for i in range(7)]
 
 
 def balances(result, control):
-    def indexed(rows):
-        by_key = {(r["person"], r["period"]): r for r in rows}
-        require(len(by_key) == len(rows), "duplicateBalance")
-        return by_key
-
-    differences = []
-    compared = 0
-    for name, a, b, fields in [
-        (
-            "accounts",
-            indexed(result["accounts"]),
-            indexed(control["accounts"]),
-            ACCOUNT,
-        ),
-        ("cash", result["cash"], control["cash"], CASH),
-    ]:
-        for i, key in enumerate(sorted(a.keys() | b.keys()), 1):
-            ref = dict(section=name, row=i, period=key if name == "cash" else key[1])
-            for k in fields:
-                expected = a.get(key, {}).get(k)
-                actual = b.get(key, {}).get(k)
-                if type(actual) is not int or type(expected) is not int:
-                    differences.append(dict(ref, field=k, reason="missingOrInvalid"))
-                else:
-                    compared += 1
-                    if expected != actual:
-                        differences.append(
-                            dict(
-                                ref,
-                                field=k,
-                                expected=expected,
-                                actual=actual,
-                                delta=actual - expected,
-                            )
-                        )
-    movement_count = 0
-    if "movements" in control:
-
-        def movements(rows):
-            by_id = {identifier(x["id"]): x for x in rows}
-            require(len(by_id) == len(rows), "duplicateMovement")
-            return by_id
-
-        left, right = movements(result["journal"]), movements(control["movements"])
-        for i, key in enumerate(sorted(left.keys() | right.keys()), 1):
-            if key not in left or key not in right:
-                differences.append(
-                    dict(section="movements", row=i, field="missingMovement")
-                )
-                continue
-            movement_count += 1
-            a, b = left[key], right[key]
-            for field in sorted((a.keys() - {"balance"}) | b.keys()):
-                if (
-                    field not in a
-                    or field not in b
-                    or type(a[field]) is not type(b[field])
-                    or a[field] != b[field]
-                ):
-                    differences.append(dict(section="movements", row=i, field=field))
-    return dict(
-        compared=compared,
-        movementRows=movement_count,
-        differences=differences,
-        status="different" if differences else "matched",
-        totals=result["totals"],
-    )
+    for row in control.get("movements", []):
+        identifier(row["id"])
+    actual = {k: result[k] for k in ("accounts", "cash", "journal")}
+    try:
+        comparison = rule("chainBalances", dict(actual=actual, control=control))
+    except ValueError as exc:
+        if str(exc) in ("duplicateBalance", "duplicateMovement"):
+            raise BundleError(str(exc)) from exc
+        raise
+    return dict(comparison, totals=result["totals"])
 
 
 class BundleError(ValueError):
@@ -112,7 +53,7 @@ def require(ok, code):
         raise BundleError(code)
 
 
-def load(path, pin):
+def load(path, pin, *, epf=False):
     raw = path.read_bytes()
     digest = sha256(raw).hexdigest()
     require(pin is None or pin == digest, "changedManifest")
@@ -124,7 +65,7 @@ def load(path, pin):
         and (not extras or "declaration" in files),
         "amendmentGap",
     )
-    mandatory = {"config", "snapshot", "payments", "balances"}
+    mandatory = {"config", "epf" if epf else "snapshot", "payments", "balances"}
     require(
         mandatory
         <= files.keys()
@@ -339,14 +280,18 @@ def classify(declaration, request, form, exclusions):
     )
 
 
-def audit(path, pin, prior=None, *, show_bins=False, observe=None, bridge=None):
-    parts, scope, evidence, digest, digests = load(path, pin)
+def audit(
+    path, pin, prior=None, *, show_bins=False, observe=None, bridge=None, epf=None
+):
+    parts, scope, evidence, digest, digests = load(path, pin, epf=epf is not None)
     warnings = []
     if not pin:
         warnings.append("unpinnedManifest")
     if evidence == "synthetic":
         warnings.append("synthetic")
     config = parts["config"]
+    if epf is not None:
+        epf.prepare(config)
     if any(
         not {"expectedRows", "expectedLines"} <= spec.keys()
         for spec in config["sources"]
@@ -379,9 +324,14 @@ def audit(path, pin, prior=None, *, show_bins=False, observe=None, bridge=None):
                 )
         return revised(deepcopy(org), corrections, [])[2]
 
-    payroll, register = convert(
-        config, parts["snapshot"], calculate=calculate, observe=observe
-    )
+    if epf is None:
+        payroll, register = convert(
+            config, parts["snapshot"], calculate=calculate, observe=observe
+        )
+    else:
+        payroll, register, trace = epf.consume(parts, scope, calculate)
+        if not trace["coverageMatched"]:
+            warnings.append("epfVisibilityUnverified")
     if corrections:
         warnings.append("unverifiedCorrections")
     for diff in payroll["differences"]:
@@ -462,9 +412,14 @@ def audit(path, pin, prior=None, *, show_bins=False, observe=None, bridge=None):
     declaration["applicability"] = scope_report
     if scope_report["conflicts"]:
         warnings.append("applicabilityConflict")
-    carry = (
-        rollover(prior, scope, parts, evidence) if prior else dict(status="noEvidence")
-    )
+    if epf is not None:
+        carry = epf.carry(prior, parts, scope, evidence, payroll, trace)
+    else:
+        carry = (
+            rollover(prior, scope, parts, evidence)
+            if prior
+            else dict(status="noEvidence")
+        )
     if prior and carry["priorStatus"] != "matched":
         warnings.append("priorReview")
     if not prior and pay["opening"]:
@@ -495,6 +450,25 @@ def audit(path, pin, prior=None, *, show_bins=False, observe=None, bridge=None):
             warnings=warnings,
         ),
     )
+    if epf is not None:
+        decision.update(
+            rule(
+                "epfChainFinish",
+                dict(
+                    decision=decision,
+                    epf=trace,
+                    payroll=payroll["status"],
+                    accounts=result["accounts"],
+                    cash=result["cash"],
+                    journal=result["journal"],
+                    settlement=summary["status"],
+                    declaration=declaration["status"],
+                    carry=carry["status"],
+                    cells=declaration["compared"],
+                ),
+            )
+        )
+        decision["epf"] = trace
     return (
         dict(
             **decision,

@@ -102,7 +102,7 @@ class Staging:
             yield row, date.year * 100 + date.month
 
 
-def stream_report(file, head, first, config):
+def stream_report(file, head, first, config, *, compare=reconcile):
     state = rule("zupEpfBegin", head)
     header = {k: v for k, v in head.items() if k not in ("binding", "baseline")}
     digest = sha256(first)
@@ -124,7 +124,7 @@ def stream_report(file, head, first, config):
         if config and state["status"] == "extracted":
             if config.get("expectedSHA256", digest.hexdigest()) != digest.hexdigest():
                 raise ValueError("snapshotChanged")
-            state["comparison"], _ = reconcile(
+            state["comparison"], _ = compare(
                 config, digest.hexdigest(), stage.read_rows
             )
         return state
