@@ -187,7 +187,23 @@ def fingerprint(config, data):
 
 
 def convert(config, snapshot, *, calculate=payroll, observe=None):
-    digest = fingerprint(config, snapshot)
+    def read_rows(source, audit):
+        entity = source["entity"]
+        data = snapshot[entity]
+        headers, nxt, counts = envelope(data)
+        if nxt:
+            raise ImportFault("incompleteSnapshot")
+        if any(c != len(headers) for c in counts) or len(headers) != source.get(
+            "expectedRows", len(headers)
+        ):
+            raise ImportFault("sourceCountMismatch")
+        return lines(source, headers, audit)
+
+    return reconcile(config, fingerprint(config, snapshot), read_rows, calculate=calculate, observe=observe)
+
+
+def reconcile(config, digest, read_rows, *, calculate=payroll, observe=None):
+    """Use the same payroll comparison for OData snapshots and verified EPF streams."""
     organization = identifier(config["organization"])
     employees = config["employees"]
     refs = {}
@@ -212,16 +228,8 @@ def convert(config, snapshot, *, calculate=payroll, observe=None):
         entity = source["entity"]
         mapping = source["fields"]
         audit[entity] = {}
-        data = snapshot[entity]
-        headers, nxt, counts = envelope(data)
-        if nxt:
-            raise ImportFault("incompleteSnapshot")
-        if any(c != len(headers) for c in counts) or len(headers) != source.get(
-            "expectedRows", len(headers)
-        ):
-            raise ImportFault("sourceCountMismatch")
         fields.update(source.get("metrics", {}))
-        for row, ym in lines(source, headers, audit[entity]):
+        for row, ym in read_rows(source, audit[entity]):
             if (
                 row[mapping["org"]] != config["organizationRef"]
                 or not config["start"] <= ym <= config["stop"]

@@ -127,6 +127,8 @@ def evaluate (calculate : Json → Json) (op : String) (j : Json) : Except Strin
   | "strictQuarter" => Domain.Strict200.quarter j
   | "isnaEvidence25" => Domain.IsnaEvidence.audit j
   | "zupEpf" => Domain.ZupEpf.inspectPacket j
+  | "zupEpfBegin" => Domain.ZupEpf.beginBatch j
+  | "zupEpfStep" => Domain.ZupEpf.stepBatch j
   | "strictAnnual" => Domain.Strict200.annual j
   | "mixedControl" => Domain.Mixed.control j
   | "formLedger" => Domain.formLedger j

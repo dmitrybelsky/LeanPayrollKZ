@@ -146,6 +146,78 @@ private def checkBinding (j : Json) (objects : List Json) : R Unit := do
       for v in metrics.fold (fun xs _ v => v::xs) [] do
         ensure ((← str fields (← v.getStr?)) == "Число") "epfMetricType"
 
+-- Only aliases for resources the EPF actually projects. Never match a prefix
+-- (ОПВ, ОПВР and ОППВ are different measures).
+private def metrics : List (String × List String) :=
+  [("gross",["Начислено"]), ("opv",["ОПВ","СуммаОПВ"]), ("vosms",["ВОСМС","СуммаВОСМС"]),
+   ("ipn",["ИПН","СуммаИПН"]), ("net",["НаРуки","КВыплате"]), ("opvr",["ОПВР","СуммаОПВР"]),
+   ("oppv",["ОППВ","СуммаОППВ"]), ("oosms",["ООСМС","СуммаООСМС"]), ("so",["СО","СуммаСО"]),
+   ("sn",["СН","СуммаСН"]), ("gross_plus_employer",["Затраты"])]
+
+private def autoMap (objects : List Json) (recognized : Bool) : R Json := do
+  let mut specs := #[]
+  let mut selectors := #[]
+  let mut candidates : Std.TreeMap String (Array String) := {}
+  let mut issues := if recognized then [] else ["configurationReview"]
+  for o in objects do
+    let info ← discover o
+    let name ← str info "selector"
+    let entity ← str info "entity"
+    let doc := entity.startsWith "Document_"
+    let fields ← o.getObjVal? "fields"
+    let isType := fun k t => (str fields k).toOption == some t
+    if !(← field info "scoped") || !isType "Сотрудник" "СправочникСсылка.Сотрудники" then continue
+    let month ← str (← info.getObjVal? "fields") "month"
+    let mapping := obj [("org",toJson "Организация"),("month",toJson month),("employee",toJson "Сотрудник")]
+    let mut spec := obj [("entity",toJson entity),("fields",mapping)]
+    if doc then
+      if !["Document_НачислениеЗарплатыИВзносов","Document_НачислениеЗарплаты",
+          "Document_НачислениеЗарплатыРаботникамОрганизаций"].contains entity ||
+          (← str o "table") != "Начисления" then continue
+      let amounts := ["Результат","Сумма","Начислено"].filter (fun k => isType k "Число")
+      let docs := candidates.getD "document" #[]
+      candidates := candidates.insert "document" (docs ++ (amounts.map (fun a => name ++ "." ++ a)).toArray)
+      let [amount] := amounts | issues := ("amount:" ++ name)::issues; continue
+      if !isType "Posted" "Булево" || !isType "DeletionMark" "Булево" ||
+          !isType "Ref_Key" "UUID" || !isType "LineNumber" "Число" then
+        issues := ("identity:" ++ name)::issues
+        continue
+      spec := spec.setObjVal! "fields" (mapping.setObjVal! "amount" (toJson amount))
+      spec := spec.setObjVal! "table" (toJson "Начисления")
+      spec := spec.setObjVal! "order" (toJson ["Ref_Key"])
+      if has fields ("Header_" ++ amount) || has fields "Header_Сотрудник" then
+        issues := ("shadow:" ++ name)::issues
+    else
+      if !isType "Recorder" "UUID" || !isType "LineNumber" "Число" || !isType "Active" "Булево" then continue
+      let mut found := []
+      let register := String.intercalate "_" (entity.splitOn "_").tail
+      for (role,names) in metrics do
+        let tax := ["ИПН","СН","СО","ОПВ","ОПВР","ОППВ","ООСМС","ВОСМС"].contains register
+        let aliases := if tax && names.contains register then "Сумма"::names else names
+        for key in aliases do
+          if isType key "Число" then
+            candidates := candidates.insert role ((candidates.getD role #[]).push (name ++ "." ++ key))
+            found := (role,toJson key)::found
+      if found.isEmpty then continue
+      if has fields "RecordType" then issues := ("direction:" ++ name)::issues
+      spec := spec.setObjVal! "metrics" (obj found)
+      spec := spec.setObjVal! "order" (toJson ["Recorder","LineNumber"])
+    let months := ["МесяцНачисления","Месяц","ПериодРегистрации","Период"].filter (has fields ·)
+    if months.length != 1 || has fields "Header_Организация" || has fields ("Header_" ++ month) then
+      issues := ("period:" ++ name)::issues
+    selectors := selectors.push name
+    specs := specs.push spec
+  for role in "document" :: metrics.map Prod.fst do
+    match (candidates.getD role #[]).size with
+    | 0 => issues := ("missing:" ++ role)::issues
+    | 1 => pure ()
+    | _ => issues := ("ambiguous:" ++ role)::issues
+  return obj [("status",toJson (if issues.isEmpty then "ready" else "review")),
+    ("issues",toJson issues),("selectors",toJson selectors),
+    ("selection",toJson (if issues.isEmpty then String.intercalate "," selectors.toList else "")),
+    ("candidates",obj (candidates.toList.map (fun (key,values) => (key,toJson values)))),
+    ("sources",if issues.isEmpty then toJson specs else toJson (#[] : Array Json))]
+
 def inspectPacket (j : Json) : R Json := do
   ensure ((← str j "format") == "LeanPayrollKZ.EPF/1") "epfFormat"
   let start ← monthIndex (← nat j "start")
@@ -186,9 +258,85 @@ def inspectPacket (j : Json) : R Json := do
     sources := sources.push ((src.setObjVal! "status" (toJson status)).setObjVal! "count" (toJson (← nat o "count")))
   if has j "binding" && issues.isEmpty then checkBinding j objects
   let status := if !issues.isEmpty then "review" else if catalog then "catalog" else "extracted"
-  return obj [("status",toJson status),("payrollVerified",toJson false),("schemaChecked",toJson checked),
+  let result := obj [("status",toJson status),("payrollVerified",toJson false),("schemaChecked",toJson checked),
     ("release",toJson release),("platform",toJson (← str j "platform")),
     ("configuration",toJson configuration),("months",toJson (stop-start+1)),
     ("issues",toJson issues),("sources",toJson sources)]
+  if catalog then return result.setObjVal! "mapping" (← autoMap objects recognized)
+  return result
+
+-- V2 has bounded pages, independent of the total number of rows. Only the
+-- importer owns the cursor. It never takes previous counters from the file.
+def beginBatch (head : Json) : R Json := do
+  ensure ((← str head "mode") == "batch" && (← str head "format") == "LeanPayrollKZ.EPF/2") "epfFormat"
+  let size ← nat head "pageSize"
+  ensure (size > 0 && size ≤ 5000) "epfPageSize"
+  ensure (uuid (← str head "exportId")) "epfExportId"
+  ensure (uuid (← str head "organization")) "epfOrganization"
+  let objects ← rows head "objects"
+  let catalog := obj [
+    ("format",toJson "LeanPayrollKZ.EPF/1"),("mode",toJson "catalog"),("organization",toJson ""),
+    ("configuration",toJson (← str head "configuration")), ("platform",toJson (← str head "platform")),
+    ("release",toJson (← str head "release")),("start",toJson (← nat head "start")),
+    ("stop",toJson (← nat head "stop")),("objects",toJson objects)]
+  let input ← if has head "baseline" then
+    pure (catalog.setObjVal! "baseline" (← head.getObjVal? "baseline")) else pure catalog
+  let report ← inspectPacket input
+  if has head "binding" then checkBinding (head.setObjVal! "mode" (toJson "data")) objects
+  let zero := obj [("pages",toJson 0),("count",toJson 0)]
+  return obj [("sources",← report.getObjVal? "sources"),("issues",← report.getObjVal? "issues"),
+    ("months",← report.getObjVal? "months"),("last",toJson 0),("counts",toJson (List.replicate objects.length zero))]
+
+def stepBatch (j : Json) : R Json := do
+  let head ← j.getObjVal? "header"
+  let state ← j.getObjVal? "state"
+  let frame ← j.getObjVal? "frame"
+  let mode ← str frame "mode"
+  ensure ((← str frame "exportId") == (← str head "exportId")) "epfMixedExport"
+  let counts := (← rows state "counts").toArray
+  let sources := (← rows state "sources").toArray
+  let mut issues : List String ← field state "issues"
+  if mode == "page" then
+    let n ← nat frame "source"
+    ensure (n > 0 && n ≤ counts.size && n ≥ (← nat state "last")) "epfSourceOrder"
+    let some current := counts[n-1]? | throw "epfSourceOrder"
+    let some src := sources[n-1]? | throw "epfSourceOrder"
+    let some o := (← rows head "objects")[n-1]? | throw "epfSourceOrder"
+    let size ← nat head "pageSize"
+    let num ← nat frame "number"
+    let count ← nat frame "count"
+    let before ← nat current "count"
+    ensure (num == (← nat current "pages")+1 && before == (num-1)*size) "epfPageOrder"
+    ensure (count > 0 && count ≤ size) "epfPageSize"
+    let part := ((o.setObjVal! "rows" (← frame.getObjVal? "rows")).setObjVal! "count" (toJson count)).setObjVal! "status" (toJson "ok")
+    let status ← checkSource head part src false
+    ensure (status == "ok") "epfPageType"
+    let next := obj [("pages",toJson num),("count",toJson (before+count))]
+    return (state.setObjVal! "last" (toJson n)).setObjVal! "counts" (toJson (counts.set! (n-1) next))
+  ensure (mode == "end") "epfFrame"
+  let totals := (← rows frame "totals").toArray
+  ensure (totals.size == counts.size && sources.size == counts.size) "epfTotals"
+  let mut allRows := 0
+  let mut pages := 0
+  let mut out := #[]
+  for i in [:totals.size] do
+    let some expected := counts[i]? | throw "epfTotals"
+    let some actual := totals[i]? | throw "epfTotals"
+    let some src := sources[i]? | throw "epfTotals"
+    let n ← nat expected "count"
+    let p ← nat expected "pages"
+    ensure (n == (← nat actual "count") && p == (← nat actual "pages")) "epfTotals"
+    let s ← str actual "status"
+    ensure (s == "ok" || (n == 0 && ["denied","query","scope","unsupported"].contains s)) "epfStatus"
+    let status := if s == "ok" && n == 0 then "empty" else s
+    if status != "ok" && !issues.contains status then issues := status::issues
+    allRows := allRows + n
+    pages := pages + p
+    out := out.push (((src.setObjVal! "status" (toJson status)).setObjVal! "count" (toJson n)).setObjVal! "pages" (toJson p))
+  ensure (allRows == (← nat frame "count")) "epfTotals"
+  return obj [("status",toJson (if issues.isEmpty then "extracted" else "review")),("sources",toJson out),
+    ("months",← state.getObjVal? "months"),("rowCount",toJson allRows),("pages",toJson pages),("issues",toJson issues),("payrollVerified",toJson false),
+    ("release",toJson (← str head "release")),("platform",toJson (← str head "platform")),
+    ("configuration",toJson (← str head "configuration")),("exportId",toJson (← str head "exportId"))]
 
 end Payroll.Domain.ZupEpf

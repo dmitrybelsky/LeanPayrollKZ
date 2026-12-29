@@ -1,0 +1,53 @@
+{
+  "organization": "KZ",
+  "organizationRef": "00000000-0000-4000-8000-000000000001",
+  "release": "3.1.2.23",
+  "snapshot": "synthetic-2025",
+  "start": 202501,
+  "stop": 202501,
+  "employees": [
+    {
+      "person": "P1",
+      "department": "A",
+      "contract": "C1",
+      "refs": {
+        "00000000-0000-4000-8000-000000000002": {
+          "contract": "C1",
+          "department": "A"
+        }
+      },
+      "ledger": {
+        "mode": "taxes",
+        "birthYear": 1990,
+        "opening": {
+          "tax": 0,
+          "taxable": 0,
+          "basic": 0,
+          "unused": 0
+        },
+        "months": [
+          {
+            "month": 202501,
+            "regime": "company",
+            "basic": false,
+            "status": "ordinary",
+            "employmentChange": false
+          }
+        ]
+      }
+    }
+  ],
+  "requiredMetrics": [
+    "gross",
+    "opv",
+    "vosms",
+    "ipn",
+    "net",
+    "opvr",
+    "oppv",
+    "oosms",
+    "so",
+    "sn",
+    "gross_plus_employer"
+  ]
+}
