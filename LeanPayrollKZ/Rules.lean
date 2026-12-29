@@ -1,3 +1,4 @@
+import LeanPayrollKZ.MixedControl
 import LeanPayrollKZ.ExistingBase
 import LeanPayrollKZ.FilingDossier
 import LeanPayrollKZ.StatementBook
@@ -117,6 +118,9 @@ def evaluate (calculate : Json → Json) (op : String) (j : Json) : Except Strin
   | "serviceCutoff" => do
     Domain.serviceCutoff (← j.getObjVal? "terms") (← Domain.nat j "cutoff")
     return toJson true
+  | "mixedSupplement" => Domain.Mixed.supplement j
+  | "mixedSummary" => Domain.Mixed.summarize j
+  | "mixedControl" => Domain.Mixed.control j
   | "formLedger" => Domain.formLedger j
   | "coverage" => Domain.coverage j
   | "controlAmounts" => Domain.controlAmounts j

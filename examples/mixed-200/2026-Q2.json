@@ -1,0 +1,314 @@
+{
+  "taxpayerCode": "990140000017",
+  "taxpayerNameRu": "ТОО Пример",
+  "taxpayerType": "UL",
+  "creatorCode": "990140000017",
+  "creatorType": "UL",
+  "creatorNameRu": "ТОО Пример",
+  "headTaxpayerCode": "900101300017",
+  "ogdCodeByLocation": "6001",
+  "ogdCodeByResidence": "6001",
+  "revisionUid": "00000000-0000-4000-8000-000000000001",
+  "declarationTypes": [
+    "NEXT_PRIORITY"
+  ],
+  "periodValue": 2,
+  "fnoYear": 2026,
+  "fnoContent": {
+    "commonInfo": {
+      "_9": "A",
+      "_11": false,
+      "_10": {
+        "_1": 1,
+        "_2": 1,
+        "_3": 1,
+        "_4": null,
+        "_5": null,
+        "_6": null
+      },
+      "selectedApplications": [
+        "application_01",
+        "application_02"
+      ],
+      "_13": 0,
+      "_14": 0,
+      "_15": 0,
+      "_7": null
+    },
+    "taxpayerResponsibility": {
+      "isResponsible": true,
+      "fullNameOfHead": "Тест",
+      "fullNameOfAuthorizedPerson": "",
+      "fullNameOfEmployeeWhoAcceptedDeclaration": "",
+      "declarationIncomingNumber": "",
+      "beneficiaryOfIPNAndSocialTaxCode": "",
+      "beneficiaryOfSocialPaymentsCode": "",
+      "declarationDate": null,
+      "declarationReceiptDate": null,
+      "postmarkDate": null
+    },
+    "application_01": {
+      "_008": {
+        "I": 264000,
+        "II": 264000,
+        "III": 264000,
+        "total": 792000
+      },
+      "_007": {
+        "I": 0,
+        "II": 0,
+        "III": 150000,
+        "total": 150000
+      },
+      "_006": 448800,
+      "_005": 382800,
+      "_004": 4039200,
+      "_003": {
+        "I": 26400,
+        "II": 26400,
+        "III": 26400,
+        "total": 79200
+      },
+      "_001": {
+        "E": 0,
+        "I": 300000,
+        "II": 300000,
+        "III": 300000,
+        "total": 900000,
+        "A": null,
+        "B": null,
+        "C": null,
+        "D": null
+      },
+      "_002": null,
+      "_009": {
+        "I": null,
+        "II": null,
+        "III": null,
+        "total": null
+      },
+      "_010": {
+        "I": null,
+        "II": null,
+        "III": null,
+        "total": null
+      },
+      "_011": {
+        "I": null,
+        "II": null,
+        "III": null,
+        "total": null
+      },
+      "_012": {
+        "I": null,
+        "II": null,
+        "III": null,
+        "total": null
+      },
+      "_013": {
+        "I": null,
+        "II": null,
+        "III": null
+      },
+      "_014": {
+        "I": null,
+        "II": null,
+        "III": null
+      },
+      "_015": {
+        "I": null,
+        "II": null,
+        "III": null
+      },
+      "_016": {
+        "I": null,
+        "II": null,
+        "III": null,
+        "total": null
+      },
+      "_017": {
+        "I": null,
+        "II": null,
+        "III": null,
+        "total": null
+      },
+      "_018": {
+        "I": null,
+        "II": null,
+        "III": null,
+        "total": null
+      },
+      "_019": {
+        "I": null,
+        "II": null,
+        "III": null,
+        "total": null
+      },
+      "_020": {
+        "I": null,
+        "II": null,
+        "III": null,
+        "total": null
+      },
+      "_021": {
+        "I": null,
+        "II": null,
+        "III": null,
+        "total": null
+      }
+    },
+    "calculatedIndicators": {
+      "_013": {
+        "I": 10500,
+        "II": 10500,
+        "III": 10500,
+        "total": 31500
+      },
+      "_011": {
+        "I": 6000,
+        "II": 6000,
+        "III": 6000,
+        "total": 18000
+      },
+      "_010": {
+        "I": 9000,
+        "II": 9000,
+        "III": 9000,
+        "total": 27000
+      },
+      "_008": {
+        "I": 13500,
+        "II": 13500,
+        "III": 13500,
+        "total": 40500
+      },
+      "_005": {
+        "I": 15840,
+        "II": 15840,
+        "III": 15840,
+        "total": 47520
+      },
+      "_003": {
+        "I": 0,
+        "II": 0,
+        "III": 0,
+        "total": 0
+      },
+      "_002": {
+        "I": 0,
+        "II": 0,
+        "III": 15000,
+        "total": 15000
+      },
+      "_001": {
+        "I": 0,
+        "II": 0,
+        "III": 13200,
+        "total": 13200
+      },
+      "_004": {
+        "I": null,
+        "II": null,
+        "III": null,
+        "total": null
+      },
+      "_006": {
+        "I": null,
+        "II": null,
+        "III": null,
+        "total": null
+      },
+      "_007": {
+        "I": null,
+        "II": null,
+        "III": null,
+        "total": null
+      },
+      "_009": {
+        "I": null,
+        "II": null,
+        "III": null,
+        "total": null
+      },
+      "_012": {
+        "I": null,
+        "II": null,
+        "III": null,
+        "total": null
+      },
+      "_014": {
+        "I": null,
+        "II": null,
+        "III": null,
+        "total": null
+      },
+      "_015": {
+        "I": null,
+        "II": null,
+        "III": null,
+        "total": null
+      }
+    },
+    "application_02": [
+      {
+        "B": "Тест",
+        "C": "850101400011",
+        "D": "UZ",
+        "E": "UZ",
+        "F": "001",
+        "G": {
+          "G1": "01",
+          "G2": "42",
+          "G3": "01.01.2026"
+        },
+        "H": "1050",
+        "X": 0,
+        "Y": 0,
+        "O": 0,
+        "V": 0,
+        "N": 20,
+        "index": 0,
+        "A": "000001",
+        "I": "",
+        "J": "",
+        "K": "",
+        "P": "",
+        "T": "",
+        "L": null,
+        "M": null,
+        "Q": null,
+        "R": null,
+        "S": null,
+        "U": null,
+        "W": null,
+        "Z": null,
+        "AA": null,
+        "AB": null,
+        "AC": null,
+        "AD": null,
+        "AE": null,
+        "AF": null,
+        "AG": null,
+        "AH": null,
+        "AI": null
+      }
+    ],
+    "type": "fno200",
+    "application_03": [],
+    "application_04": [],
+    "application_05": [],
+    "application_06": []
+  },
+  "periodType": "QUARTER",
+  "currencyCode": "KZT",
+  "taxpayerNameKk": "",
+  "creatorNameKk": "",
+  "noticeNumber": "",
+  "taxpayerNameEn": "",
+  "taxpayerNameQq": "",
+  "creatorNameEn": "",
+  "creatorNameQq": "",
+  "noticeDate": null,
+  "taxpayerRnn": null,
+  "taxpayerCategories": []
+}

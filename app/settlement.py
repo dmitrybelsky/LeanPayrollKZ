@@ -334,7 +334,7 @@ def advance_plan(data, period):
     return dict(plan, sha256=pin)
 
 
-def settle(data, advance_period=None):
+def settle(data, advance_period=None, *, filing_inputs=None):
     require(
         isinstance(data, dict)
         and set(data) - {"forms", "funds", "leaves", "advanceFiling"}
@@ -401,7 +401,15 @@ def settle(data, advance_period=None):
         r["warnings"].append("advanceFilingReview")
     r["forms"] = [
         build_form(
-            f, data["asOf"], reg, rows, data["opening"], projected, versions, plan
+            f,
+            data["asOf"],
+            reg,
+            rows,
+            data["opening"],
+            projected,
+            versions,
+            plan,
+            evidence=filing_inputs,
         )
         for f in data.get("forms", [])
     ]

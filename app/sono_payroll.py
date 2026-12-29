@@ -16,11 +16,11 @@ def insert(row, key, value):
     row[key] = str(value)
 
 
-def fill(doc, path, advance_period=None):
+def fill(doc, path, advance_period=None, *, evidence=None):
     quarter = legal_form(doc)
     require(quarter[:4] < "2026", "edition695RequiresIsna")
     data = decode(path.read_bytes())
-    r = settle(data, advance_period)
+    r = settle(data, advance_period, filing_inputs=evidence)
     h = doc["forms"]["00"][0]["fields"]
     request = next((req for req in data.get("forms", []) if req["quarter"] == quarter), {})
     require(

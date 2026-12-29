@@ -69,6 +69,7 @@ def reconcile_data(
     additions=(),
     observations=None,
     advance_period=None,
+    settled=None,
 ):
     c = doc["fnoContent"]
     require(
@@ -98,7 +99,12 @@ def reconcile_data(
     except (ValueError, KeyError, TypeError, AttributeError) as exc:
         source_issues.append(str(exc) if isinstance(exc, ValueError) else "incompleteSource")
     f, warnings, ledger = payroll_form(
-        doc, quarter, data, allocated=plan is not None, advance_period=advance_period
+        doc,
+        quarter,
+        data,
+        allocated=plan is not None,
+        advance_period=advance_period,
+        settled=settled,
     )
     if doc["fnoYear"] == 2027:
         warnings.append("transitional2027Using2026Layout")
@@ -204,11 +210,11 @@ def compare_content(
     elif any(p["form"] == "200.06" for p in f["persons"]):
         warnings.append("singleRegisterReview")
     for line, numbers in f["lines"].items():
-        if line == "200.01.001.E":
+        if line.startswith("200.01.001."):
             compare(
-                dict(line=line, slot="E"),
+                dict(line=line, slot=line[-1]),
                 numbers,
-                c.get("application_01", {}).get("_001", {}).get("E"),
+                c.get("application_01", {}).get("_001", {}).get(line[-1]),
             )
             continue
         _, code, n = line.split(".")
@@ -224,7 +230,7 @@ def compare_content(
             line = "200." + code + "." + k[1:]
             values = cell if isinstance(cell, dict) else {"value": cell}
             for slot, amount in values.items():
-                if slot == "E" and line + ".E" in f["lines"]:
+                if line + "." + slot in f["lines"]:
                     continue
                 if amount is not None and (
                     line not in f["lines"] or slot not in (*MONTHS, "total", "value")
@@ -240,7 +246,9 @@ def compare_content(
     )
     for line, unit, rows in groups:
         for index, row in enumerate(rows, 1):
-            status = person_status(line, row, ledger and ledger.get("advancePlan"))
+            status = person_status(
+                line, row, ledger and ledger.get("advancePlan"), legacy=legacy
+            )
             require(valid_id(row.get("C", "")), "missingPersonKey")
             key = line, row["C"], status, unit
             if key in actual:

@@ -36,3 +36,5 @@ runs/
 !examples/advance-org/*.csv
 !examples/advance-org/*.xml
 !examples/advance-org/period/*.csv
+!examples/mixed-200/*.csv
+!examples/mixed-200/*.xml

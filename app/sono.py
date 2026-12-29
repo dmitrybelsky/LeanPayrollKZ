@@ -58,11 +58,12 @@ def main():
             isinstance(doc, dict) and args.revision in (None, doc["revision"]), "revisionMismatch"
         )
         warnings = []
+        evidence = {}
         if args.payroll:
             from sono_payroll import fill
 
             require(not strict, "expectedJsonForPayroll")
-            warnings = fill(doc, args.payroll, args.advance_period)
+            warnings = fill(doc, args.payroll, args.advance_period, evidence=evidence)
         doc = normalize(doc, errors, strict)
         warnings.extend(periods(doc, errors))
         report = dict(
@@ -84,6 +85,16 @@ def main():
             report["template"] = execute(doc, args.package, errors, args.typenp_u)
             if report["template"]["unresolved"]:
                 warnings.append("unresolvedRules")
+            if (
+                args.payroll
+                and doc["quarter"].startswith("2025-")
+                and doc["revision"] == 142
+            ):
+                from mixed_scope import from_sono
+
+                report["scopeControl"] = from_sono(
+                    doc, evidence[doc["quarter"]], errors, report["template"]
+                )
         if args.zup:
             from sono_compare import compare
 

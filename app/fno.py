@@ -115,6 +115,7 @@ def build_form(
     versions=(),
     advance_plan=None,
     initial_advances=False,
+    evidence=None,
 ):
     scope = window(request, as_of)
     year, q, months, last, start, annual = (
@@ -189,19 +190,19 @@ def build_form(
             ],
             initialAdvances=initial_advances,
         )
-    totals = rule(
-        "formLedger",
-        dict(
-            year=year,
-            quarter=q,
-            annual=annual,
-            **{k: request[k] for k in ("liquidation",) if k in request},
-            months=months,
-            obligations=obligations,
-            events=movements,
-            **extra,
-        ),
+    ledger = dict(
+        year=year,
+        quarter=q,
+        annual=annual,
+        **{k: request[k] for k in ("liquidation",) if k in request},
+        months=months,
+        obligations=obligations,
+        events=movements,
+        **extra,
     )
+    if evidence is not None:
+        evidence[request["quarter"]] = ledger
+    totals = rule("formLedger", ledger)
     warnings = set(totals["warnings"])
     service_payments = totals["servicePayments"]
     lines = totals["lines"]

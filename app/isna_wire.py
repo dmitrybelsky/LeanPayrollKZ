@@ -45,16 +45,22 @@ def prepare(doc, transitional):
     return f"{year}-Q{q}"
 
 
-def person_status(code, row, advance_period):
+def person_status(code, row, advance_period, *, legacy=False):
     if code == "200.05":
         return row["D"]
-    if advance_period and code == "200.02" and row.get("H") == "1050":
+    if (
+        advance_period
+        and code == "200.02"
+        and row.get("I" if legacy else "H") == "1050"
+    ):
         return "1050"
     return None
 
 
-def payroll_form(doc, quarter, data, *, allocated=False, advance_period=None):
-    r = settle(data, advance_period)
+def payroll_form(
+    doc, quarter, data, *, allocated=False, advance_period=None, settled=None
+):
+    r = settled if settled is not None else settle(data, advance_period)
     require(r["organization"] == doc["taxpayerCode"], "organizationMismatch")
     f = next((v for v in r["forms"] if v["quarter"] == quarter), None)
     require(f, "missingPayrollQuarter")
