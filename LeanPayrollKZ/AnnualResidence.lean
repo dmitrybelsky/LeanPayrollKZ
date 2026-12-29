@@ -123,6 +123,7 @@ private def annualLine (controls : PayControls) (calculate : Json → Json) (sou
   let deduction ← nat r "deduction"
   let mut acc : AnnualAct := {income := 0}
   let mut fees : Std.TreeMap Nat Nat := {}
+  let mut dated := #[]
   let mut acts := #[]
   for row in actual do
     if row.getObjValD "person" != toJson person then continue
@@ -130,6 +131,8 @@ private def annualLine (controls : PayControls) (calculate : Json → Json) (sou
       if (← nat a "signedOn")/10000 != year then continue
       let x ← priceAct a payments proofs resident
       let ym := (← nat a "signedOn")/100
+      let socialFee ← if resident then pure x.income else nat a "gross"
+      dated := dated.push (← nat a "signedOn", ← str a "document", socialFee)
       fees := fees.insert ym (fees.getD ym 0+x.income)
       acc := ⟨acc.income+x.income,acc.raw+x.raw,acc.reversed+x.reversed,acc.refunded+x.refunded,
               acc.ordinary+x.ordinary,acc.unpaid+x.unpaid⟩
@@ -139,7 +142,7 @@ private def annualLine (controls : PayControls) (calculate : Json → Json) (sou
   let joint := has r "payroll"
   ensure ((!acts.isEmpty || joint) && deduction ≤ acc.income && (← nat r "otherIpn") == acc.ordinary) "annualCoverage"
   ensure (!joint || (other == 0 && deduction == 0)) "annualDoubleBase"
-  let report ← if joint then replayPayroll controls actual calculate source r fees else pure Json.null
+  let report ← if joint then replayPayroll controls actual calculate source r fees dated else pure Json.null
   let adjusted := report.getObjValD "target"
   let taxable ← opt adjusted "taxable" (acc.income-deduction)
   ensure (resident || (other == 0 && deduction == 0)) "annualNonresidentBase"

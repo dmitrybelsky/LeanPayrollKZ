@@ -269,21 +269,30 @@ structure ServicePart where
 
 -- Apply monthly caps once to payroll and fees. Only the service portion
 -- of social insurance is withheld from the worker.
+-- Dated coverage restricts contribution bases, never the gross cash entitlement.
+structure InsuredIncome where
+  wage : Nat
+  fee : Nat
+  hazardous : Nat
+
 def addServices (r : Rules) (s : Slip) (c : Coverage) (x : Services)
-    (nonresident := false) (treaty : Option TreatyResult := none) (serviceExempt := 0) :
+    (nonresident := false) (treaty : Option TreatyResult := none) (serviceExempt := 0)
+    (insured : Option InsuredIncome := none) :
     Except String (Slip × ServicePart) := do
   if !x.independent || x.review.trim.isEmpty || x.fee == 0 ||
       x.socialLimit?.any (fun z => !["shared","separate"].contains z) then throw "contractReview"
   let total := s.gross + x.fee
+  let eligible := insured.getD ⟨s.gross,x.fee,0⟩
+  let covered := eligible.wage + eligible.fee
   let health := (if r.legacy then 10 else 20)*r.mzp - c.otherHealthBase
-  let p ← if c.pension then payment r (min total (50*r.mzp)) 10 else pure 0
-  let v ← if c.health then payment r (min total health * 2) 100 .medical else pure 0
+  let p ← if c.pension then payment r (min covered (50*r.mzp)) 10 else pure 0
+  let v ← if c.health then payment r (min covered health * 2) 100 .medical else pure 0
   let opv := p - s.opv
   let vosms := v - s.vosms
-  let base := x.fee - opv
+  let base := eligible.fee - opv
   -- Rules 229 §§7,10-1 limit the assessment base. Apply §14 only afterwards.
   let ceiling := 7*r.mzp
-  let wageBase := if c.social then socialBase (s.gross - s.opv) r.mzp else 0
+  let wageBase := if c.social then socialBase (eligible.wage - s.opv) r.mzp else 0
   let soBase := if !c.social || r.year < 2025 then 0
                 else if r.legacy then socialBase base r.mzp else min base ceiling
   let sharedBase := min soBase (ceiling - wageBase)

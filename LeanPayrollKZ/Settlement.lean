@@ -116,7 +116,7 @@ def assessIncome (r : Rules) (prev : Opening) (period : String) (birthYear sched
   let opv ← if !c.pension then pure 0 else pensionDue r b.pension
   let vosms ← if !c.health then pure 0 else payment r (capBase b.health healthCap * 2) 100 .medical
   let soRate := if r.year < 2025 then 35 else 50
-  let base := if contract && !r.legacy then capBase (gross - opv) (7*r.mzp)
+  let base := if contract && !r.legacy then capBase (b.social - opv) (7*r.mzp)
               else socialBase (b.social - opvForSO.getD opv) r.mzp
   let so ← if !c.social || (contract && r.year < 2025) then pure 0
            else payment r (base * soRate) 1000 .social

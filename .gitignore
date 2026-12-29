@@ -30,3 +30,4 @@ runs/
 !examples/zup-cash-profiles/*.csv
 !examples/zup-annual/*.csv
 !examples/zup-wage-advances/*.csv
+!examples/zup-coverage/*.csv

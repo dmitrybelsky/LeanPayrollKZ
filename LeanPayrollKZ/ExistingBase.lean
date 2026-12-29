@@ -415,13 +415,23 @@ private def replay (calculate : Json → Json) (j : Json) : R Json := do
   let actDetail ← opt (scope.getObjValD "unified") "actDetail" false
   let result ← if has j "components" then componentCheck actDetail result actual (← rows j "components") else pure result
   let advances ← rows j "advanceLedger"
+  let mut income := #[]
   for a in advances do
-    if (← nat a "remaining") > 0 || (← nat a "unallocatedIpn") > 0 then
+    if has a "recognition" then
+      let entry := a.getObjValD "recognition"
+      let ym := (← nat entry "date") / 100
+      if months.contains ym then income := income.push entry
+      let late ← rows entry "subsequent"
+      let code := if late.isEmpty then "advanceIncomeTaxReview" else "advanceAfterIncomeReview"
+      warnings := warnings.push (obj [("person",a.getObjValD "person"),("advance",a.getObjValD "id"),
+        ("warning",toJson code)])
+    else if has a "expiryReview" || (← nat a "remaining") > 0 || (← nat a "unallocatedIpn") > 0 then
       let deadline ← nat a "deadline"
       let code := if deadline != 0 && asOf ≥ deadline then "advanceDeadlineReview" else "advanceBalanceReview"
       warnings := warnings.push (obj [("person",a.getObjValD "person"),("advance",a.getObjValD "id"),
         ("warning",toJson code)])
   let result := if advances.isEmpty then result else result.setObjVal! "fxAdvances" (toJson advances)
+  let result := if income.isEmpty then result else result.setObjVal! "advanceIncome" (toJson income)
   let byMonth ← cashMonths cashReports
   let result := if cashReports.isEmpty then result else result.mergeObj (obj [
     ("treatyCash",toJson cashReports),("cashDifferences",toJson cashDifferences),

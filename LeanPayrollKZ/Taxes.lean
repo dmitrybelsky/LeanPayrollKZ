@@ -589,7 +589,7 @@ private def pricePortions (parts : List ActRelief) (s : Slip) (service : Option 
   return (result,service.map (fun f => {f with taxable := base, ipn := tax}))
 
 private def assessMonth (m : TaxMonth) (birth : Nat) (prev : Opening) (used : Credits)
-    (extras : Earnings := {}) : Except String Assessment := do
+    (extras : Earnings := {}) (insured : Option InsuredIncome := none) : Except String Assessment := do
   let r := rulesFor m.month true
   if !supportedYear r.year || m.month%100 < 1 || m.month%100 > 12 then throw "unsupportedPeriod"
   let contract := m.regime == "contract"
@@ -670,6 +670,17 @@ private def assessMonth (m : TaxMonth) (birth : Nat) (prev : Opening) (used : Cr
   let harmful := m.hazardous?.getD 0
   if harmful > m.gross then throw "invalidHazardousBase"
   if harmful > 0 && (m.evidence?.getD "").trim.isEmpty then throw "missingEvidence"
+  let (objects, harmful) ← match insured with
+    | none => pure (objects, harmful)
+    | some b => do
+      if objects.isSome || m.status != "ordinary" || m.crossBorder?.isNone ||
+          m.sector?.isSome || m.expenses?.isSome || m.otherHealthBase?.isSome ||
+          m.targetNet?.isSome || m.payMix?.isSome || reclassified || b.hazardous > harmful ||
+          b.hazardous > b.wage || b.wage > (if contract then 0 else gross) ||
+          b.fee > (if contract then gross else (fee.map (·.fee)).getD 0) then
+        throw "annualInsuranceScope"
+      let n := if contract then b.fee else b.wage
+      pure (some ⟨n,n,n,n⟩,b.hazardous)
   let oppv ← if !c.professional then pure 0 else payment r (harmful * 5) 100
   let claims ← claimRoom m r used extras.medicalRelief
   if m.services?.isSome && m.regime != "company" then throw "contractReview"
@@ -723,7 +734,7 @@ private def assessMonth (m : TaxMonth) (birth : Nat) (prev : Opening) (used : Cr
         | none, _ => pure none
         | some z, some border => treatyDecision {border with treaty? := some z} m.month true
         | _, _ => throw "treatyReview"
-      let (combined, part) ← addServices r s c x nonresident serviceTreaty serviceExempt
+      let (combined, part) ← addServices r s c x nonresident serviceTreaty serviceExempt insured
       pure (combined, some part)
   let (s,services) ← match reliefs with
     | none => pure (s,services)
@@ -837,7 +848,8 @@ private def paymentMatrix (m : TaxMonth) (birth : Nat) (a : Assessment) (extras 
   if (lines.map (·.amount)).sum != a.slip.gross then throw "matrixMismatch"
   matrixResult m.month lines.reverse
 
-def assessTaxes (q : TaxLedger) (advances : List Nat := []) : Except String Json := do
+def assessTaxes (q : TaxLedger) (advances : List Nat := [])
+    (insurance : Std.TreeMap Nat InsuredIncome := {}) : Except String Json := do
   if q.mode != "taxes" then throw "invalidInput"
   let some first := q.months.head? | throw "missingMonth"
   if q.months.any (fun m => m.regime != first.regime) then throw "mixedRegimes"
@@ -919,7 +931,7 @@ def assessTaxes (q : TaxLedger) (advances : List Nat := []) : Except String Json
     let freeze := changedYear && profile == "nonresident"
     let taxableOpening := if freeze then {prev with basic := 0, unused := 0} else prev
     let currentCredits := if freeze then {} else used
-    let a ← assessMonth m q.birthYear taxableOpening currentCredits extras
+    let a ← assessMonth m q.birthYear taxableOpening currentCredits extras insurance[m.month]?
     let a := if freeze then
         {a with credits := used, slip := {a.slip with closing :=
           {a.slip.closing with basic := prev.basic, unused := prev.unused}}}

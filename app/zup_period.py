@@ -335,6 +335,80 @@ def annual_details(writer, result):
                             ],
                         ]
                     )
+    segments = [
+        (x["person"], part)
+        for x in records
+        for m in x["payroll"]["months"]
+        for part in m.get("coverageSlices", [])
+    ]
+    if segments:
+        writer.writerow(
+            [
+                "Интервалы страхования",
+                "С",
+                "По",
+                "Статус",
+                "Основание",
+                "Подтверждено",
+                "Покрытие",
+                "Зарплата, тг",
+                "В том числе вредные условия, тг",
+                "ГПХ, тг",
+                "Акты",
+            ]
+        )
+        for person, part in segments:
+            writer.writerow(
+                [
+                    identifier(person),
+                    part["first"],
+                    part["last"],
+                    part["social"],
+                    identifier(part["document"]),
+                    part["confirmedOn"],
+                    "Да" if part["covered"] else "Нет",
+                    amount(part["wage"]),
+                    amount(part.get("hazardous", 0)),
+                    amount(part["services"]),
+                    ", ".join(map(identifier, part["acts"])),
+                ]
+            )
+    if result.get("advanceIncome"):
+        writer.writerow(
+            [
+                "Признание дохода по авансу",
+                "Договор",
+                "Аванс",
+                "Дата",
+                "Валюта",
+                "Масштаб",
+                "Единиц на дату срока",
+                "Курс выдачи, код",
+                "Доход, тг",
+                "Возвращено после, тг",
+                "Зачтено после, тг",
+                "Осталось, тг",
+                "Последующие операции",
+                "Основание",
+            ]
+        )
+        for entry in result["advanceIncome"]:
+            writer.writerow(
+                [
+                    *[identifier(entry[k]) for k in ("person", "contract", "advance")],
+                    entry["date"],
+                    entry["currency"],
+                    entry["scale"],
+                    entry["foreignNet"],
+                    identifier(entry["rate"]),
+                    *[
+                        amount(entry[k])
+                        for k in ("income", "returnedAfter", "offsetAfter", "openBook")
+                    ],
+                    ", ".join(map(identifier, entry["subsequent"])),
+                    identifier(entry["evidence"]),
+                ]
+            )
     if result.get("fxAdvances"):
         writer.writerow(
             [

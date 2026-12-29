@@ -1,4 +1,5 @@
 import LeanPayrollKZ.CashProfiles
+import LeanPayrollKZ.Taxes
 
 namespace Payroll.Domain.Existing
 open Lean
@@ -62,8 +63,64 @@ private def reported (controls : PayControls) (actual : Array Json) (person peri
     total ← combine total source 1
   return total
 
+private structure Slice where
+  first : Nat
+  last : Nat
+  social : String
+  wage : Nat
+  hazardous? : Option Nat
+  document : String
+  citizenship? : Option String
+  confirmedOn : Nat
+  deriving FromJson, ToJson
+
+-- A month has a single ceiling for each fund. Select eligible earnings
+-- before computing any caps, minimum bases or rounded contributions.
+private def sliceBases (m r : Json) (slices : Array Slice) (dated : Array (Nat × String × Nat)) :
+    R (Json × InsuredIncome × Json) := do
+  let ym ← nat m "month"
+  let mut start := ym*100+1
+  let mut border := m.getObjValD "crossBorder"
+  let mut bases : InsuredIncome := ⟨0,0,0⟩
+  let mut wage := 0
+  let mut harm := 0
+  let mut fees := 0
+  let mut audit := #[]
+  for x in slices do
+    ensure (x.first == start && x.last ≥ start && x.last/100 == ym && validDate x.last &&
+      validDate x.confirmedOn && x.confirmedOn ≤ (← nat r "confirmedOn")) "annualSliceDates"
+    start := x.last+1
+    if border == Json.null then
+      border := obj [("citizenship",toJson x.citizenship?),("workCountry",toJson "KZ")]
+    if let some code := x.citizenship? then
+      ensure (toJson code == border.getObjValD "citizenship") "annualCitizenship"
+    let candidate := border.mergeObj (obj [("tax",r.getObjValD "tax"),("taxProof",r.getObjValD "document"),
+      ("social",toJson x.social),("socialProof",toJson x.document)])
+    let c ← foreignCoverage (← fromJson? candidate) {}
+    let harmful := x.hazardous?.getD 0
+    ensure (harmful ≤ x.wage) "annualSliceAmounts"
+    let acts := dated.filter fun (day,_,_) => x.first ≤ day && day ≤ x.last
+    let fee := (acts.toList.map (·.2.2)).sum
+    wage := wage+x.wage
+    harm := harm+harmful
+    fees := fees+fee
+    if c.social then
+      border := candidate
+      bases := ⟨bases.wage+x.wage,bases.fee+fee,bases.hazardous+harmful⟩
+    else if audit.isEmpty then border := candidate
+    audit := audit.push ((toJson x).mergeObj (obj [("covered",toJson c.social),
+      ("services",toJson fee),("acts",toJson (acts.map (·.2.1)))]))
+  ensure (!validDate start) "annualSliceDates"
+  let gross ← if has m "contracts" then do pure (← (← rows m "contracts").mapM (nat · "gross")).sum
+    else nat m "gross"
+  let contract := (← str m "regime") == "contract"
+  let service ← if contract then pure gross else opt (m.getObjValD "services") "fee" (0 : Nat)
+  ensure (wage == (if contract then 0 else gross) && fees == service &&
+    harm == (← opt m "hazardous" (0 : Nat))) "annualSliceAmounts"
+  return (border,bases,toJson audit)
+
 def replayPayroll (controls : PayControls) (actual : Array Json) (calculate : Json → Json) (source : OriginalLedger) (r : Json)
-    (fees : Std.TreeMap Nat Nat) : R Json := do
+    (fees : Std.TreeMap Nat Nat) (dated : Array (Nat × String × Nat)) : R Json := do
   let year ← nat r "year"
   let policy := r.getObjValD "payroll"
   let basic ← field policy "basicMonths" (α := List Nat)
@@ -82,6 +139,15 @@ def replayPayroll (controls : PayControls) (actual : Array Json) (calculate : Js
     for ym in [lo:hi+1] do
       ensure (!coverage.contains ym) "annualCoverageOverlap"
       coverage := coverage.insert ym proof
+  let mut slices : Std.TreeMap Nat (Array Slice) := {}
+  for raw in ← opt policy "coverageSlices" ([] : List Json) do
+    let x ← fromJson? (α := Slice) raw
+    let ym := x.first/100
+    ensure (toJson x == raw && validDate x.first && ym/100 == year) "annualSliceDates"
+    ensure (!coverage.contains ym) "annualCoverageOverlap"
+    slices := slices.insert ym ((slices.getD ym #[]).push x)
+  let mut insurance : Std.TreeMap Nat InsuredIncome := {}
+  let mut audits : Std.TreeMap Nat Json := {}
   let mut inputs := #[]
   let mut old := #[]
   let mut seen : Std.HashSet Nat := {}
@@ -99,19 +165,25 @@ def replayPayroll (controls : PayControls) (actual : Array Json) (calculate : Js
       else if has proof "citizenship" then
         ensure (proof.getObjValD "citizenship" == border.getObjValD "citizenship") "annualCitizenship"
       border := border.mergeObj (obj [("social",proof.getObjValD "social"),("socialProof",proof.getObjValD "document")])
-    if border != Json.null then
-      let x := border
-      let x ← if resident then without x ["treaty"] else pure x
-      next := next.setObjVal! "crossBorder" (x.mergeObj (obj [("tax",toJson tax),("taxProof",r.getObjValD "document")]))
-    else ensure resident "annualBorderRequired"
     if let some fee := fees[ym]? then
       if resident then
         if has m "services" then
           next := next.setObjVal! "services" ((m.getObjValD "services").setObjVal! "fee" (toJson fee))
         else next := next.setObjVal! "gross" (toJson fee)
+    if let some parts := slices[ym]? then
+      let (chosen,eligible,detail) ← sliceBases next r parts dated
+      border := chosen
+      insurance := insurance.insert ym eligible
+      audits := audits.insert ym detail
+      next := next.setObjVal! "matrix" (toJson false)
+    if border != Json.null then
+      let x := border
+      let x ← if resident then without x ["treaty"] else pure x
+      next := next.setObjVal! "crossBorder" (x.mergeObj (obj [("tax",toJson tax),("taxProof",r.getObjValD "document")]))
+    else ensure resident "annualBorderRequired"
     inputs := inputs.push next
     old := old.push a
-  ensure (coverage.keys.all seen.contains) "annualCoverageMonths"
+  ensure (coverage.keys.all seen.contains && slices.keys.all seen.contains) "annualCoverageMonths"
   ensure (!inputs.isEmpty && basic.all seen.contains) "annualPayrollMonths"
   let first := ((← rows ledger "months").headD Json.null)
   let opening := ledger.getObjValD "opening"
@@ -120,7 +192,11 @@ def replayPayroll (controls : PayControls) (actual : Array Json) (calculate : Js
     ensure (!has ledger "credits" && !has ledger "aidOpening") "annualOpening"
   let request := obj [("mode",toJson "taxes"),("birthYear",ledger.getObjValD "birthYear"),
     ("opening",toJson (⟨0,0,0,0⟩ : Opening)),("months",toJson inputs)]
-  let run := calculate request
+  let run ← if insurance.isEmpty then pure (calculate request) else do
+    let q ← fromJson? (α := TaxLedger) (← supplyContracts request)
+    match assessTaxes q [] insurance with
+    | .ok result => pure result
+    | .error reason => throw ("annualPayroll " ++ reason)
   if has run "error" then throw ("annualPayroll " ++ (← str run "error"))
   let target ← rows run "months"
   ensure (target.length == inputs.size) "annualPayrollMonths"
@@ -138,9 +214,12 @@ def replayPayroll (controls : PayControls) (actual : Array Json) (calculate : Js
     before ← combine before x 1
     after ← combine after y 1
     let border := m.getObjValD "crossBorder"
-    months := months.push (obj [("month",toJson ym),("zup",zup),("againstZup",← combine y zup (-1)),("social",border.getObjValD "social"),
+    let entry := obj [("month",toJson ym),("zup",zup),("againstZup",← combine y zup (-1)),("social",border.getObjValD "social"),
       ("socialProof",border.getObjValD "socialProof"),("original",x),("target",y),
-      ("delta",← combine y x (-1)),("warnings",b.getObjValD "warnings")])
+      ("delta",← combine y x (-1)),("warnings",b.getObjValD "warnings")]
+    months := months.push (if let some detail := audits[ym]? then
+      entry.mergeObj (obj [("social",toJson "split"),("socialProof",Json.null),("coverageSlices",detail)])
+      else entry)
   return obj [("zup",control),("againstZup",← combine after control (-1)),("original",before),("target",after),("delta",← combine after before (-1)),("months",toJson months)]
 
 end Payroll.Domain.Existing

@@ -29,7 +29,7 @@ private def readQuotes (u : Json) (asOf : Nat) : R Quotes := do
     ensure (q.currency.length == 3 && q.currency.toList.all Char.isUpper && q.currency != "KZT" &&
       q.nominal > 0 && q.numerator > 0 && q.denominator > 0 && !q.source.trim.isEmpty &&
       !q.id.trim.isEmpty && ["book","market","official"].contains q.kind &&
-      validDate q.date && q.date ≤ asOf && toJson q == raw) "invalidQuote"
+      (validDate q.date || (q.date == 20221230 && q.kind == "market")) && q.date ≤ asOf && toJson q == raw) "invalidQuote"
     ensure (!result.contains key && !ids.contains q.id) "duplicateQuote"
     result := result.insert key q
     ids := ids.insert q.id
@@ -45,9 +45,9 @@ private structure FxAct where
 
 private def paymentRate (quotes : Quotes) (currency : String) (d : Nat) : R Quote := do
   let (kind,day) ← if d < 20260101 then do
-      let some prior := (allDates.filter (fun t => t < d && dayNorm t 5 40 > 0)).getLast?
-        | throw "noPriorWorkday"
-      pure ("market",prior)
+      -- 30 December 2022 was the last Friday before the calendar starts.
+      let prior := (allDates.filter (fun t => t < d && dayNorm t 5 40 > 0)).getLast?
+      pure ("market",prior.getD 20221230)
     else pure ("official",d)
   let some q := quotes[(currency,kind,day)]? | throw ("missingQuote " ++ currency ++ " " ++ toString day)
   return q
@@ -73,6 +73,57 @@ private structure Advance where
   restored : Nat := 0
   allocatedTax : Nat := 0
   events : Array Json := #[]
+
+private def residentAtExpiry (u head : Json) (due : Nat) : R Bool := do
+  for r in ← opt u "annualResidence" ([] : List Json) do
+    if r.getObjValD "person" == head.getObjValD "person" && r.getObjValD "year" == toJson (due/10000) then
+      return r.getObjValD "tax" == toJson "resident"
+  for r in ← opt u "residencePeriods" ([] : List Json) do
+    if r.getObjValD "person" == head.getObjValD "person" &&
+        (← nat r "first") ≤ due && due ≤ (← nat r "last") then
+      return r.getObjValD "tax" == toJson "resident"
+  return false
+
+private def recognizeAdvance (u : Json) (lot : Advance) (head : Json) (asOf : Nat) : R Json := do
+  let due := lot.deadline
+  if due < 20250101 || due > min asOf 20261231 then return head
+  let mut closed := 0
+  let mut late := #[]
+  for ev in lot.events do
+    -- A signed act discharges the obligation even if booked later.
+    if (← opt ev "signedOn" (← nat ev "date")) ≤ due then
+      closed := closed + (← nat ev "foreignNet")
+    else late := late.push ev
+  if closed == lot.units then return head
+  let contracts ← opt u "advanceContracts" ([] : List Json)
+  let some policy := contracts.find? (fun x => ["person","contract"].all fun k =>
+    x.getObjValD k == head.getObjValD k) | throw "advanceContract"
+  if ← residentAtExpiry u head due then return head.setObjVal! "expiryReview" (toJson "resident")
+  if lot.tax != 0 then return head.setObjVal! "expiryReview" (toJson "priorTax")
+  if (← opt policy "expiryBasis" "review") != "ordinary" then
+    return head.setObjVal! "expiryReview" (toJson "basis")
+  let evidence ← payText policy "expiryEvidence"
+  let amount ← nat lot.issue "amount"
+  let value := fun n => lot.quote.convert n lot.scale
+  let income := amount - value closed
+  -- Allocate historical value cumulatively. A late return changes the
+  -- open balance and FX result, never the original recognition event.
+  let mut cursor := closed
+  let mut returned := 0
+  for ev in late do
+    let n ← nat ev "foreignNet"
+    if (← str ev "kind") == "return" then returned := returned + (value (cursor+n) - value cursor)
+    cursor := cursor+n
+  let openBook := amount - value cursor
+  ensure (openBook + lot.settled + lot.restored == amount) "advanceConservation"
+  let entry := obj [("advance",head.getObjValD "id"),("person",head.getObjValD "person"),
+    ("contract",head.getObjValD "contract"),("date",toJson due),
+    ("currency",head.getObjValD "currency"),("scale",toJson lot.scale),
+    ("foreignNet",toJson (lot.units-closed)),("income",toJson income),
+    ("rate",toJson lot.quote.id),("evidence",toJson evidence),
+    ("returnedAfter",toJson returned),("offsetAfter",toJson (income-returned-openBook)),
+    ("openBook",toJson openBook),("subsequent",toJson (late.map (·.getObjValD "id")))]
+  return head.setObjVal! "recognition" entry
 
 private structure Offset where
   quote : Quote
@@ -119,7 +170,7 @@ private def advances (j u : Json) (asOf : Nat) (payments : List Json) (quotes : 
     let tax ← str policy "tax"
     let n ← nat e "foreignNet"
     let amount ← nat e "amount"
-    ensure (validDate day && day ≤ asOf && [2025,2026].contains (day/10000) && minute < 1440 &&
+    ensure (validDate day && day ≤ asOf && (20250101 ≤ day || tax == "nonresident") && day ≤ 20261231 && minute < 1440 &&
       n > 0 && amount > 0 && (← str e "currency") == code && [1,10,100,1000].contains scale &&
       ["resident","nonresident"].contains tax) "advanceScope"
     let kind ← str e "kind"
@@ -158,6 +209,7 @@ private def advances (j u : Json) (asOf : Nat) (payments : List Json) (quotes : 
       let event := stamp.mergeObj (obj [("kind",toJson "offset"),("act",toJson doc),
         ("document",toJson evidence),("advanceRef",toJson ref),("sent",toJson sent),
         ("prepaidIpn",toJson allocated)])
+      let event := if sent < 20250101 then event.setObjVal! "signedOn" (toJson signed) else event
       lots := lots.insert ref {lot with
         applied := lot.applied+n, settled := lot.settled+amount,
         allocatedTax := lot.allocatedTax+allocated, events := lot.events.push event}
@@ -169,6 +221,8 @@ private def advances (j u : Json) (asOf : Nat) (payments : List Json) (quotes : 
     ensure (lot.settled+lot.restored ≤ amount && (left > 0 || lot.settled+lot.restored == amount)) "advanceConservation"
     let head := obj (["id","document","operation","person","contract","date","currency","ipn"].map
       fun k => (k,lot.issue.getObjValD k))
+    let mut head := head
+    head ← recognizeAdvance u lot head asOf
     reports := reports.push (head.mergeObj (obj [("rate",toJson lot.quote),("issued",toJson lot.units),
       ("scale",toJson lot.scale),("paid",toJson amount),("deadline",toJson lot.deadline),
       ("applied",toJson lot.applied),("returned",toJson lot.returned),("remaining",toJson left),
