@@ -409,6 +409,85 @@ def annual_details(writer, result):
                     identifier(entry["evidence"]),
                 ]
             )
+    if result.get("advanceTax"):
+        writer.writerow(
+            [
+                "Налоговая оценка аванса",
+                "Договор",
+                "Аванс",
+                "Дата дохода",
+                "Основание",
+                "Дата курса",
+                "Курс, код",
+                "Историческая оценка, тг",
+                "Доход, тг",
+                "ИПН, тг",
+                "Удержано, тг",
+                "Доход после пересчёта, тг",
+                "ИПН после пересчёта, тг",
+                "Излишне удержано, тг",
+                "Не удержано, тг",
+                "Нужно решение",
+            ]
+        )
+        for x in result["advanceTax"]:
+            writer.writerow(
+                [
+                    *[identifier(x[k]) for k in ("person", "contract", "advance")],
+                    x["date"],
+                    identifier(x["document"]),
+                    x["quote"]["date"],
+                    identifier(x["rate"]),
+                    *[
+                        amount(x[k])
+                        for k in (
+                            "book",
+                            "income",
+                            "ipn",
+                            "withheld",
+                            "correctedIncome",
+                            "correctedIpn",
+                            "overWithheld",
+                            "shortfall",
+                        )
+                    ],
+                    "Да" if x["pending"] else "Нет",
+                ]
+            )
+        writer.writerow(
+            [
+                "Изменение ИПН",
+                "Аванс",
+                "Дата операции",
+                "Операция",
+                "Решение",
+                "Документ",
+                "Изменение дохода, тг",
+                "Изменение ИПН, тг",
+                "Акт",
+                "ИПН в расчёте акта, тг",
+                "Общее изменение с актом, тг",
+            ]
+        )
+        for x in result["advanceTax"]:
+            for e in x["changes"]:
+                writer.writerow(
+                    [
+                        identifier(x["person"]),
+                        identifier(x["advance"]),
+                        e["date"],
+                        identifier(e["event"]),
+                        e["action"],
+                        identifier(e["document"]) if "document" in e else "",
+                        amount(e["incomeDelta"]),
+                        amount(e["ipnDelta"]),
+                        identifier(e["act"]) if "act" in e else "",
+                        *[
+                            amount(e[k]) if k in e else ""
+                            for k in ("actIpn", "netIpnImpact")
+                        ],
+                    ]
+                )
     if result.get("fxAdvances"):
         writer.writerow(
             [
@@ -874,6 +953,33 @@ def protocol(result):
     return "\ufeff" + output.getvalue()
 
 
+def advance_forms(report, version):
+    from form_control import HEADER, cells, template
+
+    identifier(report["organization"])
+    for form in report["forms"]:
+        for item in form["persons"]:
+            identifier(item["person"])
+    if version == "effective":
+        return template(report)
+    start = template(dict(report, forms=report["initial"]))
+    if version == "initial":
+        return start
+    stream = io.StringIO(newline="")
+    writer = csv.writer(stream, delimiter=";")
+    if version == "history":
+        stream.write(start)
+    else:
+        writer.writerow(HEADER)
+    for f in report["additional"]:
+        for (quarter, *tail), value in sorted(cells(f).items()):
+            if value:
+                writer.writerow(
+                    [report["organization"], quarter, f["edition"], 1, *tail, value]
+                )
+    return stream.getvalue()
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("folder", type=Path)
@@ -898,6 +1004,12 @@ def main():
     out = p.add_mutually_exclusive_group()
     out.add_argument("--details", action="store_true")
     out.add_argument("--csv", action="store_true")
+    out.add_argument(
+        "--advance-200",
+        choices=("initial", "effective", "additional", "history"),
+        help="Selected FNO cells for overdue advances only",
+    )
+    p.add_argument("--advance-control", nargs=2, metavar=("CSV_OR_XLSX", "SHA256"))
     args = p.parse_args()
     try:
         data = load(args.folder, args.first, args.last, args.pin, args.last_month)
@@ -925,6 +1037,19 @@ def main():
         if "error" in reply:
             raise ValueError(reply["error"])
         result = dict(reply["result"], sha256=args.pin, priorSHA256=args.prior_pin)
+        if args.advance_200 or args.advance_control:
+            form = result.get("advance200")
+            if not form or form["blocked"]:
+                raise ValueError("advanceDecisionRequired")
+        if args.advance_control:
+            from form_control import reconcile
+
+            if args.advance_200:
+                raise ValueError("separateAdvanceExportAndControl")
+            path, digest = args.advance_control
+            reconcile(form, Path(path), digest)
+            if form["status"] == "different":
+                result["status"] = "different"
         if args.verify_report:
             previous, expected = args.verify_report
             raw = Path(previous).read_bytes()
@@ -934,7 +1059,9 @@ def main():
             if json.dumps(stored, sort_keys=True) != json.dumps(result, sort_keys=True):
                 raise ValueError("reportMismatch")
             result["restored"] = True
-        if args.csv:
+        if args.advance_200:
+            print(advance_forms(form, args.advance_200), end="")
+        elif args.csv:
             print(protocol(result), end="")
         else:
             print(json.dumps(result, ensure_ascii=False, sort_keys=True))

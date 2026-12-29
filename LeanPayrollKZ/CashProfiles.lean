@@ -113,7 +113,7 @@ def prepareCashProfiles (j scope : Json) (asOf : Nat) : R Json := do
 def preserveCashProfiles (a b : Json) : R Unit := do
   let old := a.getObjValD "unified"
   let now := b.getObjValD "unified"
-  for k in ["residencePeriods","fxRates","annualResidence","advanceContracts"] do
+  for k in ["residencePeriods","fxRates","annualResidence","advanceContracts","advanceTax","advanceCorrections"] do
     let current ← opt now k ([] : List Json)
     for r in ← opt old k ([] : List Json) do
       ensure (current.contains r) "changedCashEvidence"

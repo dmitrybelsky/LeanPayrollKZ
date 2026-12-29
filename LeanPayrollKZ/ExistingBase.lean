@@ -1,4 +1,5 @@
 import LeanPayrollKZ.AnnualResidence
+import LeanPayrollKZ.AdvanceTax
 import LeanPayrollKZ.CashProfiles
 import LeanPayrollKZ.WritBank
 import LeanPayrollKZ.AverageRegisters
@@ -416,11 +417,14 @@ private def replay (calculate : Json → Json) (j : Json) : R Json := do
   let result ← if has j "components" then componentCheck actDetail result actual (← rows j "components") else pure result
   let advances ← rows j "advanceLedger"
   let mut income := #[]
+  let assessments ← reviseAdvances (scope.getObjValD "unified") advances cashReports asOf
   for a in advances do
     if has a "recognition" then
       let entry := a.getObjValD "recognition"
       let ym := (← nat entry "date") / 100
       if months.contains ym then income := income.push entry
+      if has a "assessment" then
+        ensure (months.contains ym) "advanceTaxPeriod"
       let late ← rows entry "subsequent"
       let code := if late.isEmpty then "advanceIncomeTaxReview" else "advanceAfterIncomeReview"
       warnings := warnings.push (obj [("person",a.getObjValD "person"),("advance",a.getObjValD "id"),
@@ -432,6 +436,13 @@ private def replay (calculate : Json → Json) (j : Json) : R Json := do
         ("warning",toJson code)])
   let result := if advances.isEmpty then result else result.setObjVal! "fxAdvances" (toJson advances)
   let result := if income.isEmpty then result else result.setObjVal! "advanceIncome" (toJson income)
+  let result ← if assessments.isEmpty then pure result else do
+    let partialQuarter := assessments.any fun t =>
+      let ym := ((nat t "date").toOption.getD 0)/100
+      !months.contains (ym + (3-ym%3)%3)
+    let incomplete := partialQuarter || income.size != assessments.size || advances.any (has · "expiryReview")
+    let forms ← advanceDeclaration org assessments incomplete
+    pure (result.mergeObj (obj [("advanceTax",toJson assessments),("advance200",forms)]))
   let byMonth ← cashMonths cashReports
   let result := if cashReports.isEmpty then result else result.mergeObj (obj [
     ("treatyCash",toJson cashReports),("cashDifferences",toJson cashDifferences),

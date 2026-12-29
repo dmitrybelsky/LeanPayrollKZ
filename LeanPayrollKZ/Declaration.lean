@@ -55,6 +55,11 @@ private def detailCols (form : String) (year : Nat) :=
   (if form == "200.02" then (if year ≥ 2026 then "O R S V AE AF AG AH AI" else "P T U Z AI AJ AK AL AM")
    else if year ≥ 2026 then "H K L O W X Y Z AA" else "H K L Q Z AA AB AC AD").splitOn " "
 
+-- Nonresident contributions use the same edition mapping as the full ledger.
+def nonresidentIncomeColumns (year : Nat) : List String :=
+  let accrual := detailCols "200.02" year
+  [accrual[0]!,accrual[3]!] ++ (cashCols "200.02" year).take 2
+
 def formAccrual (j : Json) : R Json := do
   let year ← nat j "year"
   let form ← str j "form"

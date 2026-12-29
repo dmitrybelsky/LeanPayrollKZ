@@ -84,17 +84,69 @@ private def residentAtExpiry (u head : Json) (due : Nat) : R Bool := do
       return r.getObjValD "tax" == toJson "resident"
   return false
 
-private def recognizeAdvance (u : Json) (lot : Advance) (head : Json) (asOf : Nat) : R Json := do
-  let due := lot.deadline
-  if due < 20250101 || due > min asOf 20261231 then return head
+private structure TaxDecision where
+  advance : String
+  document : String
+  approvedBy : String
+  confirmedOn : Nat
+  timing : String
+  valuation : String
+  rate : String
+  treatment : String
+  withheld : Nat
+  withholdingProof? : Option String
+  deriving FromJson, ToJson
+
+private def priceExpiry (terms : TaxDecision) (entry : Json) (lot : Advance)
+    (quotes : Quotes) (asOf : Nat) : R Json := do
+  let day ← nat entry "date"
+  ensure (terms.treatment == "standard20" && !terms.document.trim.isEmpty &&
+    !terms.approvedBy.trim.isEmpty && validDate terms.confirmedOn &&
+    day ≤ terms.confirmedOn && terms.confirmedOn ≤ asOf) "advanceTaxDecision"
+  let q ← match terms.valuation with
+    | "recognition" => paymentRate quotes lot.quote.currency day
+    | "issue" => pure lot.quote
+    | _ => throw "advanceTaxValuation"
+  ensure (q.id == terms.rate) "advanceTaxRate"
+  let book ← nat entry "income"
+  let units ← nat entry "foreignNet"
+  let income := if terms.valuation == "issue" then book else q.convert units lot.scale
+  let tax := roundRatio income 5
+  ensure (terms.withheld ≤ tax && (terms.withheld > 0) == terms.withholdingProof?.isSome &&
+    terms.withholdingProof?.all (fun s => !s.trim.isEmpty)) "advanceTaxWithheld"
+  return (toJson terms).mergeObj (obj [("person",entry.getObjValD "person"),
+    ("contract",entry.getObjValD "contract"),("date",toJson day),("quote",toJson q),
+    ("book",toJson book),("income",toJson income),("ipn",toJson tax),
+    ("foreignNet",entry.getObjValD "foreignNet"),("scale",toJson lot.scale)])
+
+-- Reprice the residual, preserving the historical rounding tail on issue basis.
+def residualValue (tax : Json) (issued remaining : Nat) : R Nat := do
+  let q ← field tax "quote" (α := Quote)
+  let scale ← nat tax "scale"
+  if (← str tax "valuation") == "issue" then
+    return q.convert issued scale - q.convert (issued-remaining) scale
+  return q.convert remaining scale
+
+private def recognizeAdvance (u : Json) (lot : Advance) (head : Json) (asOf : Nat)
+    (timing : String) : R Json := do
+  if lot.deadline < 20250101 || lot.deadline > min asOf 20261231 then return head
+  let cutoff := if timing == "workingExpiry" then
+      (allDates.find? fun d => d ≥ lot.deadline && dayNorm d 5 40 > 0).getD 0
+    else lot.deadline
+  -- Recognition the day after expiry does not extend the performance window.
+  let due := if timing == "followingDay" then civilNext cutoff else cutoff
+  ensure (validDate due && due ≤ min asOf 20261231) "advanceTaxPeriod"
   let mut closed := 0
   let mut late := #[]
   for ev in lot.events do
     -- A signed act discharges the obligation even if booked later.
-    if (← opt ev "signedOn" (← nat ev "date")) ≤ due then
+    if (← opt ev "signedOn" (← nat ev "date")) ≤ cutoff then
       closed := closed + (← nat ev "foreignNet")
     else late := late.push ev
-  if closed == lot.units then return head
+  if closed == lot.units then
+    if timing == "workingExpiry" && cutoff > lot.deadline then
+      return head.setObjVal! "settledBy" (toJson cutoff)
+    return head
   let contracts ← opt u "advanceContracts" ([] : List Json)
   let some policy := contracts.find? (fun x => ["person","contract"].all fun k =>
     x.getObjValD k == head.getObjValD k) | throw "advanceContract"
@@ -214,6 +266,12 @@ private def advances (j u : Json) (asOf : Nat) (payments : List Json) (quotes : 
         applied := lot.applied+n, settled := lot.settled+amount,
         allocatedTax := lot.allocatedTax+allocated, events := lot.events.push event}
       offsets := offsets.insert id ⟨lot.quote,historic,event⟩
+  let mut decisions : Std.TreeMap String TaxDecision := {}
+  for raw in ← opt u "advanceTax" ([] : List Json) do
+    let x ← fromJson? (α := TaxDecision) raw
+    ensure (toJson x == raw && !decisions.contains x.advance &&
+      ["expiry","followingDay","workingExpiry"].contains x.timing) "advanceTaxDecision"
+    decisions := decisions.insert x.advance x
   let mut reports := #[]
   for (_,lot) in lots do
     let left := lot.units-lot.returned-lot.applied
@@ -222,13 +280,25 @@ private def advances (j u : Json) (asOf : Nat) (payments : List Json) (quotes : 
     let head := obj (["id","document","operation","person","contract","date","currency","ipn"].map
       fun k => (k,lot.issue.getObjValD k))
     let mut head := head
-    head ← recognizeAdvance u lot head asOf
+    let key ← str head "id"
+    let timing := (decisions[key]?.map (·.timing)).getD "expiry"
+    head ← recognizeAdvance u lot head asOf timing
+    if let some x := decisions[key]? then
+      if has head "settledBy" then
+        let zero := obj [("date",head.getObjValD "settledBy"),("income",toJson 0),("foreignNet",toJson 0)]
+        discard (priceExpiry x zero lot quotes asOf)
+      else
+        ensure (has head "recognition") "advanceTaxScope"
+        let tax ← priceExpiry x (head.getObjValD "recognition") lot quotes asOf
+        head := head.setObjVal! "assessment" tax
+      decisions := decisions.erase key
     reports := reports.push (head.mergeObj (obj [("rate",toJson lot.quote),("issued",toJson lot.units),
       ("scale",toJson lot.scale),("paid",toJson amount),("deadline",toJson lot.deadline),
       ("applied",toJson lot.applied),("returned",toJson lot.returned),("remaining",toJson left),
       ("settled",toJson lot.settled),("refunded",toJson lot.refunded),
       ("remainingBook",toJson (amount-lot.settled-lot.restored)),("unallocatedIpn",toJson (lot.tax-lot.allocatedTax)),
       ("fxDifference",toJson ((lot.restored : Int)-lot.refunded)),("events",toJson lot.events)]))
+  ensure decisions.isEmpty "advanceTaxScope"
   return (offsets,reports)
 
 def priceCash (j u : Json) (asOf : Nat) (payments : List Json) : R (List Json × Array Json) := do

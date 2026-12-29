@@ -31,3 +31,5 @@ runs/
 !examples/zup-annual/*.csv
 !examples/zup-wage-advances/*.csv
 !examples/zup-coverage/*.csv
+!examples/zup-advance-tax/*.csv
+!examples/zup-check/advance-tax-*.csv
