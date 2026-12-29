@@ -1,3 +1,4 @@
+import LeanPayrollKZ.ZupEpf
 import LeanPayrollKZ.SonoBinding
 import LeanPayrollKZ.Strict200
 import LeanPayrollKZ.IsnaEvidence
@@ -125,6 +126,7 @@ def evaluate (calculate : Json → Json) (op : String) (j : Json) : Except Strin
   | "mixedSummary" => Domain.Mixed.summarize j
   | "strictQuarter" => Domain.Strict200.quarter j
   | "isnaEvidence25" => Domain.IsnaEvidence.audit j
+  | "zupEpf" => Domain.ZupEpf.inspectPacket j
   | "strictAnnual" => Domain.Strict200.annual j
   | "mixedControl" => Domain.Mixed.control j
   | "formLedger" => Domain.formLedger j
