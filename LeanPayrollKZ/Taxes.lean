@@ -1083,7 +1083,7 @@ def assessTaxes (q : TaxLedger) (advances : List Nat := []) : Except String Json
     else if !debt.isEmpty && !dismissed then throw "unresolvedOrder"
     if let some shares := m.contracts? then
       if m.regime != "company" || m.segments?.isSome || m.services?.isSome ||
-          m.crossBorder?.isSome || m.expenses?.isSome || m.earnings?.isSome ||
+          m.expenses?.isSome || m.earnings?.isSome ||
           m.targetNet?.isSome || m.familyClaim?.isSome then throw "contractScope"
       detail := detail.setObjVal! "allocations" (← allocatePay shares a.slip
         m.month (m.hazardous?.getD 0) a.oppv advance distribution)

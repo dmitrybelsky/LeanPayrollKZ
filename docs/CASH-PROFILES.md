@@ -1,5 +1,7 @@
 # ГПХ за 2025–2026 годы. Сертификаты, смена резидентства и валюта
 
+[Годовой перерасчёт зарплаты и социальных платежей, валютные авансы по ГПХ за 2025–2026 годы](WAGE-ADVANCES.md)
+
 [Годовая переквалификация резидентства, валютная база и сторно ИПН по ГПХ](ANNUAL-RESIDENCE.md)
 
 [Локальный пример](../examples/zup-cash-profiles) · [Опись](../examples/zup-check/profiles-inventory.json) · [Эталон](../examples/zup-check/profiles-expected.json) · [Частичные выплаты и возвраты](TREATY-CASH.md)

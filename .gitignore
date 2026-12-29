@@ -29,3 +29,4 @@ runs/
 !examples/zup-treaty-cash/*.csv
 !examples/zup-cash-profiles/*.csv
 !examples/zup-annual/*.csv
+!examples/zup-wage-advances/*.csv

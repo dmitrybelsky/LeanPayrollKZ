@@ -105,14 +105,15 @@ def prepareCashProfiles (j scope : Json) (asOf : Nat) : R Json := do
   let raw ← rows events "payments"
   for e in raw do
     ensure (!has e "cashResidence" && !has e "cashFx") "derivedCashField"
-  let payments ← priceCash j policy asOf raw
+  let (payments,advances) ← priceCash j policy asOf raw
   let payments ← assignResidence payments (← opt events "ipnAdjustments" ([] : List Json)) people approved
+  let j := j.setObjVal! "advanceLedger" (toJson advances)
   return j.setObjVal! "events" (events.setObjVal! "payments" (toJson payments))
 
 def preserveCashProfiles (a b : Json) : R Unit := do
   let old := a.getObjValD "unified"
   let now := b.getObjValD "unified"
-  for k in ["residencePeriods","fxRates","annualResidence"] do
+  for k in ["residencePeriods","fxRates","annualResidence","advanceContracts"] do
     let current ← opt now k ([] : List Json)
     for r in ← opt old k ([] : List Json) do
       ensure (current.contains r) "changedCashEvidence"

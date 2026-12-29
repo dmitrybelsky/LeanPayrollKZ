@@ -104,7 +104,7 @@ private def paidByKey (events scope : Json) (asOf : Nat) : R (Std.TreeMap Key In
 
 private def amended (events scope : Json) (asOf : Nat) : R (Std.TreeMap Key Int) := do
   let extra := if has scope "unified" && has events "ipnAdjustments" then 1 else 0
-  ensure ((← events.getObj?).size == 2+extra && has events "payments" && has events "adjustments") "eventFields"
+  ensure ((← events.getObj?).size == 2+extra+(if has scope "unified" && has events "fxAdvances" then 1 else 0) && has events "payments" && has events "adjustments") "eventFields"
   let codes ← opt scope "codes" ([] : List Json)
   let mut known : Std.HashSet String := {}
   let mut changes : Std.TreeMap Key Int := {}
@@ -251,6 +251,12 @@ private def cashMonths (reports : Array Json) : R Json := do
       if has e "fx" then
         let delta ← field (e.getObjValD "fx") "difference" (α := Int)
         line := line.setObjVal! "fxDifference" (toJson ((← opt line "fxDifference" (0 : Int))+delta))
+      let proof := (e.getObjValD "fx").getObjValD "advance"
+      if has proof "advanceRef" then
+        line := line.setObjVal! "advanceApplied" (toJson ((← opt line "advanceApplied" (0 : Nat))+(← nat proof "amount")))
+        line := line.setObjVal! "prepaidIpn" (toJson ((← opt line "prepaidIpn" (0 : Nat))+(← nat proof "prepaidIpn")))
+      if has line "advanceApplied" then
+        line := line.setObjVal! "directPaid" (toJson ((← field line "paid" (α := Int))-(← nat line "advanceApplied")))
       months := months.insert ym line
   return toJson months.values
 
@@ -290,6 +296,7 @@ private def replay (calculate : Json → Json) (j : Json) : R Json := do
   let mut cashReports := #[]
   let mut cashDifferences := #[]
   let mut bankOrders := #[]
+  let mut sources : Std.TreeMap String OriginalLedger := {}
   let mut people : Std.HashSet String := {}
   let mut totals := obj []
   for profile in ← rows j "profiles" do
@@ -320,6 +327,7 @@ private def replay (calculate : Json → Json) (j : Json) : R Json := do
     let result := calculate (ledger.setObjVal! "months" (toJson taxInputs))
     if has result "error" then throw ("taxes " ++ (← str result "error"))
     let assessed ← rows result "months"
+    sources := sources.insert person ⟨ledger.setObjVal! "months" (toJson taxInputs),assessed⟩
     ensure (assessed.length == inputs.size) "taxPeriods"
     for item in assessed, input in inputs do
       let ym ← nat item "month"
@@ -406,12 +414,20 @@ private def replay (calculate : Json → Json) (j : Json) : R Json := do
     ("fields",j.getObjValD "fields"),("labels",toJson metrics),("core",toJson metrics),("trip",Json.arr #[])])
   let actDetail ← opt (scope.getObjValD "unified") "actDetail" false
   let result ← if has j "components" then componentCheck actDetail result actual (← rows j "components") else pure result
+  let advances ← rows j "advanceLedger"
+  for a in advances do
+    if (← nat a "remaining") > 0 || (← nat a "unallocatedIpn") > 0 then
+      let deadline ← nat a "deadline"
+      let code := if deadline != 0 && asOf ≥ deadline then "advanceDeadlineReview" else "advanceBalanceReview"
+      warnings := warnings.push (obj [("person",a.getObjValD "person"),("advance",a.getObjValD "id"),
+        ("warning",toJson code)])
+  let result := if advances.isEmpty then result else result.setObjVal! "fxAdvances" (toJson advances)
   let byMonth ← cashMonths cashReports
   let result := if cashReports.isEmpty then result else result.mergeObj (obj [
     ("treatyCash",toJson cashReports),("cashDifferences",toJson cashDifferences),
     ("treatyCashMonths",byMonth)])
   let result := if cashDifferences.isEmpty then result else result.setObjVal! "status" (toJson "different")
-  let (result,annualWarnings) ← reconcileYears j scope result actual warnings first last stop asOf
+  let (result,annualWarnings) ← reconcileYears calculate sources j scope result actual warnings first last stop asOf
   let result ← verifyAverages calculate j scope result
   let (result,remainingWarnings) ← checkBank j scope bankOrders result annualWarnings
   let verdict ← str result "status"
@@ -436,6 +452,9 @@ private def deltaReport (prior current old now : Json) : R (Array Json) := do
   let before ← opt (prior.getObjValD "events") "ipnAdjustments" ([] : List Json)
   let after ← opt (current.getObjValD "events") "ipnAdjustments" ([] : List Json)
   ensure (after.take before.length == before) "adjustmentHistory"
+  let oldAdvances ← opt (prior.getObjValD "events") "fxAdvances" ([] : List Json)
+  let newAdvances ← opt (current.getObjValD "events") "fxAdvances" ([] : List Json)
+  ensure (newAdvances.take oldAdvances.length == oldAdvances) "advanceHistory"
   checkFlowHistory prior current
   preserveRegisters prior current
   preserveBank prior current

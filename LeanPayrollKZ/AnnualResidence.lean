@@ -1,4 +1,4 @@
-import LeanPayrollKZ.CashProfiles
+import LeanPayrollKZ.AnnualPayroll
 
 namespace Payroll.Domain.Existing
 open Lean
@@ -77,7 +77,8 @@ private def priceAct (a : Json) (payments proofs : ById) (resident : Bool) : R A
   let gross ← nat a "gross"
   if !has a "cashTax" then
     ensure ((← field a "balance" : Int) == 0) "annualUnsettledAct"
-    let income ← if resident then pure gross else nat a "taxable"
+    let exempt := (a.getObjValD "treaty").getObjValD "exempt" == toJson true
+    let income := if !resident && exempt then 0 else gross
     return {income, ordinary := ← nat a "ipn"}
   let ledger := a.getObjValD "cashTax"
   let mut line : AnnualAct := {income := gross, unpaid := ← nat ledger "remainingGross"}
@@ -99,7 +100,7 @@ private def priceAct (a : Json) (payments proofs : ById) (resident : Bool) : R A
   return {line with income := ← foreignIncome a payments proofs}
 
 -- Keep the original payroll intact. A reversal cancels a payment, not the signed act.
-private def annualLine (r : Json) (actual : Array Json) (payments proofs : ById)
+private def annualLine (controls : PayControls) (calculate : Json → Json) (source : OriginalLedger) (r : Json) (actual : Array Json) (payments proofs : ById)
     (year asOf : Nat) : R Json := do
   let person ← payText r "person"
   let confirmed ← nat r "confirmedOn"
@@ -121,38 +122,49 @@ private def annualLine (r : Json) (actual : Array Json) (payments proofs : ById)
   let other ← nat r "otherBase"
   let deduction ← nat r "deduction"
   let mut acc : AnnualAct := {income := 0}
+  let mut fees : Std.TreeMap Nat Nat := {}
   let mut acts := #[]
   for row in actual do
     if row.getObjValD "person" != toJson person then continue
     for a in ← opt row "acts" ([] : List Json) do
       if (← nat a "signedOn")/10000 != year then continue
       let x ← priceAct a payments proofs resident
+      let ym := (← nat a "signedOn")/100
+      fees := fees.insert ym (fees.getD ym 0+x.income)
       acc := ⟨acc.income+x.income,acc.raw+x.raw,acc.reversed+x.reversed,acc.refunded+x.refunded,
               acc.ordinary+x.ordinary,acc.unpaid+x.unpaid⟩
       acts := acts.push (obj [("act",a.getObjValD "document"),("income",toJson x.income),
         ("originalIpn",a.getObjValD "ipn"),("withheld",toJson (x.raw+x.ordinary)),
         ("reversed",toJson x.reversed),("refunded",toJson x.refunded),("remainingGross",toJson x.unpaid)])
-  ensure (!acts.isEmpty && deduction ≤ acc.income && (← nat r "otherIpn") == acc.ordinary) "annualCoverage"
-  let taxable := acc.income-deduction
+  let joint := has r "payroll"
+  ensure ((!acts.isEmpty || joint) && deduction ≤ acc.income && (← nat r "otherIpn") == acc.ordinary) "annualCoverage"
+  ensure (!joint || (other == 0 && deduction == 0)) "annualDoubleBase"
+  let report ← if joint then replayPayroll controls actual calculate source r fees else pure Json.null
+  let adjusted := report.getObjValD "target"
+  let taxable ← opt adjusted "taxable" (acc.income-deduction)
   ensure (resident || (other == 0 && deduction == 0)) "annualNonresidentBase"
-  let target := if resident then
+  let target ← if joint then nat adjusted "ipn" else pure (if resident then
       residentTaxFor (year*100+12) (other+taxable) - residentTaxFor (year*100+12) other
-    else roundRatio taxable 5
-  let withheld := acc.raw+acc.ordinary
+    else roundRatio taxable 5)
+  let wage ← opt (report.getObjValD "zup") "wageIpn" (0 : Int)
+  let withheld := wage+acc.raw+acc.ordinary
   let net := (withheld : Int)-acc.reversed-acc.refunded
   ensure (net ≥ 0) "annualWithholding"
   let delta := (target : Int)-net
   let meta := obj (["person","year","tax","basis","document","confirmedOn","approvedBy","baseEvidence",
     "otherBase","deduction"].map fun k => (k,r.getObjValD k))
+  let meta := if joint then meta.setObjVal! "payroll" report else meta
   return meta.mergeObj (obj [("days",toJson days),("acts",toJson acts),("taxable",toJson taxable),
     ("targetIpn",toJson target),("withheld",toJson withheld),("reversed",toJson acc.reversed),
     ("refunded",toJson acc.refunded),("netWithheld",toJson net),("remainingGross",toJson acc.unpaid),
     ("delta",toJson delta),("additional",toJson delta.toNat),("refund",toJson (-delta).toNat)])
 
-def reconcileYears (j scope result : Json) (actual : Array Json) (warnings : Array Json)
+def reconcileYears (calculate : Json → Json) (sources : Std.TreeMap String OriginalLedger) (j scope result : Json) (actual : Array Json) (warnings : Array Json)
     (first last stop asOf : Nat) : R (Json × Array Json) := do
   let decisions ← opt (scope.getObjValD "unified") "annualResidence" ([] : List Json)
   if decisions.isEmpty then return (result,warnings)
+  let mut controls : PayControls := {}
+  for c in ← rows j "external" do controls := controls.insert (← payKey c) c
   let mut payments : Std.TreeMap String Json := {}
   for e in ← rows (j.getObjValD "events") "payments" do
     payments := payments.insert (← payText e "id") e
@@ -171,8 +183,14 @@ def reconcileYears (j scope result : Json) (actual : Array Json) (warnings : Arr
     let y ← nat r "year"
     ensure ([2025,2026].contains y && first ≤ y && (y < last || (y == last && stop == 12)) &&
       !lines.contains (y,person)) "annualScope"
-    let line ← annualLine r actual payments proofs y asOf
+    let some source := sources[person]? | throw "annualCoverage"
+    let line ← annualLine controls calculate source r actual payments proofs y asOf
     lines := lines.insert (y,person) line
+    if has line "payroll" then
+      let payroll := line.getObjValD "payroll"
+      let changes ← rows payroll "months"
+      if changes.any (fun m => m.getObjValD "original" != m.getObjValD "target") then
+        flags := flags.push (obj [("person",toJson person),("year",toJson y),("warning",toJson "annualPayrollReview")])
     if line.getObjValD "delta" != toJson 0 || (← nat line "remainingGross") > 0 then
       flags := flags.push (obj [("person",toJson person),("year",toJson y),("warning",toJson "annualIpnReview")])
   return (result.setObjVal! "annualResidence" (toJson lines.values),flags)

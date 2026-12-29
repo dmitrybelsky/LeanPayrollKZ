@@ -275,6 +275,170 @@ def quarter(path, pin):
     )
 
 
+def annual_details(writer, result):
+    metrics = {
+        "gross": "Начислено",
+        "taxable": "База ИПН",
+        "basic_deduction": "Вычет",
+        "wageIpn": "ИПН зарплата",
+        "serviceIpn": "ИПН ГПХ",
+        "ipn": "ИПН всего",
+        "opv": "ОПВ",
+        "opvr": "ОПВР",
+        "oppv": "ОППВ",
+        "vosms": "ВОСМС",
+        "oosms": "ООСМС",
+        "so": "СО по зарплате",
+        "serviceSo": "СО по ГПХ",
+        "sn": "СН",
+        "employeeSocial": "За счёт физлица",
+        "employer": "За счёт работодателя",
+    }
+    records = [x for x in result.get("annualResidence", []) if "payroll" in x]
+    if records:
+        writer.writerow(
+            [
+                "Перерасчёт зарплаты и социальных платежей",
+                "Период",
+                "Страхование",
+                "Основание",
+                "Показатель",
+                "ЗУП, тг",
+                "Lean исходно, тг",
+                "После пересчёта, тг",
+                "Изменение, тг",
+                "После пересчёта минус ЗУП, тг",
+            ]
+        )
+        for x in records:
+            p = x["payroll"]
+            for m in [*p["months"], p]:
+                for k, label in metrics.items():
+                    writer.writerow(
+                        [
+                            identifier(x["person"]),
+                            m.get("month", x["year"]),
+                            m.get("social") or "",
+                            identifier(m["socialProof"])
+                            if m.get("socialProof")
+                            else "",
+                            label,
+                            *[
+                                amount(m[source][k])
+                                for source in (
+                                    "zup",
+                                    "original",
+                                    "target",
+                                    "delta",
+                                    "againstZup",
+                                )
+                            ],
+                        ]
+                    )
+    if result.get("fxAdvances"):
+        writer.writerow(
+            [
+                "Валютные авансы",
+                "Договор",
+                "Аванс",
+                "Операция банка",
+                "Дата",
+                "Курс на дату",
+                "Источник",
+                "Контрольная дата",
+                "Валюта",
+                "Масштаб",
+                "Выдано, мал. ед.",
+                "Возвращено, мал. ед.",
+                "Зачтено, мал. ед.",
+                "Остаток, мал. ед.",
+                "Выдано, тг",
+                "Возвращено, тг",
+                "Зачтено, тг",
+                "Остаток, тг",
+                "Курсовая разница, тг",
+                "ИПН при выдаче, тг",
+                "Нераспределённый ИПН, тг",
+            ]
+        )
+        for a in result["fxAdvances"]:
+            writer.writerow(
+                [
+                    *[
+                        identifier(a[k])
+                        for k in ("person", "contract", "id", "operation")
+                    ],
+                    a["date"],
+                    a["rate"]["date"],
+                    identifier(a["rate"]["source"]),
+                    a["deadline"] or "",
+                    a["currency"],
+                    a["scale"],
+                    *[a[k] for k in ("issued", "returned", "applied", "remaining")],
+                    *[
+                        amount(a[k])
+                        for k in (
+                            "paid",
+                            "refunded",
+                            "settled",
+                            "remainingBook",
+                            "fxDifference",
+                            "ipn",
+                            "unallocatedIpn",
+                        )
+                    ],
+                ]
+            )
+        writer.writerow(
+            [
+                "Аванс",
+                "Движение",
+                "Дата",
+                "Вид",
+                "Акт",
+                "Документ",
+                "В малых единицах",
+                "Эквивалент, тг",
+                "По исходному курсу, тг",
+                "Ранее удержано, тг",
+            ]
+        )
+        for a in result["fxAdvances"]:
+            for e in a["events"]:
+                writer.writerow(
+                    [
+                        identifier(a["id"]),
+                        identifier(e["id"]),
+                        e["date"],
+                        e["kind"],
+                        identifier(e["act"]) if "act" in e else "",
+                        identifier(e["document"]),
+                        e["foreignNet"],
+                        amount(e["amount"]),
+                        amount(e["historical"]),
+                        amount(e.get("prepaidIpn", 0)),
+                    ]
+                )
+        writer.writerow(
+            [
+                "Месяц зачёта",
+                "В том числе зачтено, тг",
+                "Выплаты без зачёта, тг",
+                "ИПН при выдаче зачтённой части, тг",
+            ]
+        )
+        for m in result.get("treatyCashMonths", []):
+            if "advanceApplied" in m:
+                writer.writerow(
+                    [
+                        m["month"],
+                        amount(m["advanceApplied"]),
+                        amount(m["directPaid"]),
+                        amount(m["prepaidIpn"]),
+                    ]
+                )
+
+
 def protocol(result):
     output = io.StringIO(newline="")
     writer = csv.writer(output, delimiter=";")
@@ -314,7 +478,9 @@ def protocol(result):
                 "Основание",
                 "Документ",
                 "Дней в окне",
-                "База ГПХ, тг",
+                "База ИПН, тг"
+                if any("payroll" in x for x in result["annualResidence"])
+                else "База ГПХ, тг",
                 "ИПН по итогу, тг",
                 "Удержано, тг",
                 "Сторно ИПН, тг",
@@ -352,6 +518,7 @@ def protocol(result):
                     ],
                 ]
             )
+    annual_details(writer, result)
     if "treatyCash" in result:
         writer.writerow(
             [

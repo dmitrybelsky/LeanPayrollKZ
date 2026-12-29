@@ -57,7 +57,127 @@ private structure FxCredit where
   rate : Quote
   remaining : Nat
 
-def priceCash (j u : Json) (asOf : Nat) (payments : List Json) : R (List Json) := do
+-- A wire exists independently of a signed act. An offset consumes its
+-- remaining foreign units, carrying the wire's valuation into settlement.
+private structure Advance where
+  issue : Json
+  quote : Quote
+  scale : Nat
+  units : Nat
+  tax : Nat
+  deadline : Nat
+  applied : Nat := 0
+  returned : Nat := 0
+  settled : Nat := 0
+  refunded : Nat := 0
+  restored : Nat := 0
+  allocatedTax : Nat := 0
+  events : Array Json := #[]
+
+private structure Offset where
+  quote : Quote
+  amount : Nat
+  proof : Json
+
+private def advances (j u : Json) (asOf : Nat) (payments : List Json) (quotes : Quotes)
+    (agreements : Std.TreeMap String FxAct) (terms : Std.TreeMap String Json) :
+    R (Std.TreeMap String Offset × Array Json) := do
+  let contracts ← indexLines (← opt u "advanceContracts" ([] : List Json)) ["person","contract"]
+  let raw := j.getObjValD "events"
+  let mut ordered := #[]
+  let mut ids : Std.HashSet String := {}
+  let mut operations : Std.HashSet String := {}
+  for r in ← opt raw "ipnAdjustments" ([] : List Json) do ids := ids.insert (← payText r "id")
+  for p in payments do
+    ids := ids.insert (← payText p "id")
+    operations := operations.insert (← payText p "operation")
+    if has p "advanceRef" then
+      ensure ((← str p "kind") == "credit" && has p "gross" &&
+        !["original","refundOf","reissueOf"].any (has p)) "advanceOffset"
+      ordered := ordered.push (((← nat p "date"),(← nat p "minute"),(← str p "id")),p)
+    else ensure (!has p "offsetDocument") "advanceOffset"
+  for e in ← opt raw "fxAdvances" ([] : List Json) do
+    let id ← payText e "id"
+    let op ← payText e "operation"
+    discard (payText e "document")
+    ensure (!ids.contains id && !operations.contains op) "duplicateAdvance"
+    ids := ids.insert id
+    operations := operations.insert op
+    ensure (["advance","return"].contains (← str e "kind") &&
+      (← e.getObj?).size == (if has e "original" then 13 else 12) && !has e "advanceRef") "advanceFields"
+    ordered := ordered.push (((← nat e "date"),(← nat e "minute"),id),e)
+  let mut lots : Std.TreeMap String Advance := {}
+  let mut offsets : Std.TreeMap String Offset := {}
+  for ((day,minute,id),e) in ordered.toList.mergeSort (fun a b => compare a.1 b.1 != .gt) do
+    let who ← payText e "person"
+    let contract ← payText e "contract"
+    let some policy := contracts[[who,contract]]? | throw "advanceContract"
+    discard (payText policy "document")
+    discard (payText policy "approvedBy")
+    let scale ← nat policy "scale"
+    let code ← payText policy "currency"
+    let tax ← str policy "tax"
+    let n ← nat e "foreignNet"
+    let amount ← nat e "amount"
+    ensure (validDate day && day ≤ asOf && [2025,2026].contains (day/10000) && minute < 1440 &&
+      n > 0 && amount > 0 && (← str e "currency") == code && [1,10,100,1000].contains scale &&
+      ["resident","nonresident"].contains tax) "advanceScope"
+    let kind ← str e "kind"
+    if kind == "advance" then
+      let q ← paymentRate quotes code day
+      ensure (!has e "original" && q.convert n scale == amount) "advanceTransfer"
+      let due := if tax == "resident" then 0 else anniversary day (if day < 20260101 then 24 else 12)
+      lots := lots.insert id {issue := e, quote := q, scale, units := n, tax := ← nat e "ipn", deadline := due}
+      continue
+    let ref ← payText e (if kind == "return" then "original" else "advanceRef")
+    let some lot := lots[ref]? | throw "unknownAdvance"
+    let sent ← nat lot.issue "date"
+    let used := lot.applied+lot.returned
+    ensure (lot.issue.getObjValD "person" == toJson who && lot.issue.getObjValD "contract" == toJson contract &&
+      sent*1440+(← nat lot.issue "minute") < day*1440+minute && used+n ≤ lot.units) "advanceCapacity"
+    let historic := lot.quote.convert (used+n) scale - lot.quote.convert used scale
+    let stamp := obj [("id",toJson id),("date",toJson day),("minute",toJson minute),
+      ("foreignNet",toJson n),("amount",toJson amount),("historical",toJson historic)]
+    if kind == "return" then
+      let q ← paymentRate quotes code day
+      ensure (q.convert n scale == amount && (← nat e "ipn") == 0) "advanceReturn"
+      let event := stamp.mergeObj (obj [("kind",toJson "return"),("rate",toJson q),
+        ("difference",toJson ((historic : Int)-amount)),("document",e.getObjValD "document")])
+      lots := lots.insert ref {lot with
+        returned := lot.returned+n, restored := lot.restored+historic,
+        refunded := lot.refunded+amount, events := lot.events.push event}
+    else
+      let doc ← payText e "act"
+      let evidence ← payText e "offsetDocument"
+      let some agreement := agreements[doc]? | throw "advanceAct"
+      let signed ← nat ((terms.getD doc Json.null).getObjValD "act") "signedOn"
+      ensure (sent < signed && signed ≤ day && agreement.scale == scale &&
+        agreement.book.currency == code && amount == historic) "advanceOffset"
+      let allocated := roundRatio (lot.tax*(lot.applied+n)) lot.units - lot.allocatedTax
+      ensure (allocated ≤ (← nat e "ipn")) "advanceTaxReview"
+      let event := stamp.mergeObj (obj [("kind",toJson "offset"),("act",toJson doc),
+        ("document",toJson evidence),("advanceRef",toJson ref),("sent",toJson sent),
+        ("prepaidIpn",toJson allocated)])
+      lots := lots.insert ref {lot with
+        applied := lot.applied+n, settled := lot.settled+amount,
+        allocatedTax := lot.allocatedTax+allocated, events := lot.events.push event}
+      offsets := offsets.insert id ⟨lot.quote,historic,event⟩
+  let mut reports := #[]
+  for (_,lot) in lots do
+    let left := lot.units-lot.returned-lot.applied
+    let amount ← nat lot.issue "amount"
+    ensure (lot.settled+lot.restored ≤ amount && (left > 0 || lot.settled+lot.restored == amount)) "advanceConservation"
+    let head := obj (["id","document","operation","person","contract","date","currency","ipn"].map
+      fun k => (k,lot.issue.getObjValD k))
+    reports := reports.push (head.mergeObj (obj [("rate",toJson lot.quote),("issued",toJson lot.units),
+      ("scale",toJson lot.scale),("paid",toJson amount),("deadline",toJson lot.deadline),
+      ("applied",toJson lot.applied),("returned",toJson lot.returned),("remaining",toJson left),
+      ("settled",toJson lot.settled),("refunded",toJson lot.refunded),
+      ("remainingBook",toJson (amount-lot.settled-lot.restored)),("unallocatedIpn",toJson (lot.tax-lot.allocatedTax)),
+      ("fxDifference",toJson ((lot.restored : Int)-lot.refunded)),("events",toJson lot.events)]))
+  return (offsets,reports)
+
+def priceCash (j u : Json) (asOf : Nat) (payments : List Json) : R (List Json × Array Json) := do
   let quotes ← readQuotes u asOf
   let mut agreements : Std.TreeMap String FxAct := {}
   let services ← opt u "services" ([] : List Json)
@@ -89,6 +209,7 @@ def priceCash (j u : Json) (asOf : Nat) (payments : List Json) : R (List Json) :
         pure (some q)
       else pure none
     agreements := agreements.insert doc {fee,minor,scale,book,recognition}
+  let (offsets,reports) ← advances j u asOf payments quotes agreements terms
   let mut ordered := #[]
   for e in payments do
     let doc ← opt e "act" ""
@@ -124,9 +245,9 @@ def priceCash (j u : Json) (asOf : Nat) (payments : List Json) : R (List Json) :
       agreements := agreements.insert doc {a with used := a.used-units}
       continue
     ensure ((← str e "currency") == a.book.currency && validDate day && day ≤ asOf) "fxCurrency"
-    let q ← paymentRate quotes a.book.currency day
+    let q ← if let some offset := offsets[id]? then pure offset.quote else paymentRate quotes a.book.currency day
     let net ← nat e "foreignNet"
-    let transfer := q.convert net a.scale
+    let transfer := (offsets[id]?.map (·.amount)).getD (q.convert net a.scale)
     let isReturn := (← str e "kind") == "return"
     if isReturn || has e "reissueOf" then
       ensure (net > 0 && transfer > 0 && transfer == (← nat e "amount") &&
@@ -163,6 +284,7 @@ def priceCash (j u : Json) (asOf : Nat) (payments : List Json) : R (List Json) :
     let fx := (toJson q).mergeObj (obj [("foreignGross",toJson gross),("foreignNet",toJson net),
       ("scale",toJson a.scale),("bookRate",toJson a.book.id),("book",toJson book),
       ("value",toJson value),("difference",toJson ((value : Int)-book))])
+    let fx := if let some offset := offsets[id]? then fx.setObjVal! "advance" offset.proof else fx
     let fx := match a.recognition with
       | none => fx
       | some r =>
@@ -174,6 +296,6 @@ def priceCash (j u : Json) (asOf : Nat) (payments : List Json) : R (List Json) :
   for e in payments do
     if (← opt e "currency" "KZT") == "KZT" then
       ensure (!credits.contains (← opt e "original" "") && !returns.contains (← opt e "reissueOf" "")) "fxCurrency"
-  return payments.map (fun e => result.getD ((str e "id").toOption.getD "") e)
+  return (payments.map (fun e => result.getD ((str e "id").toOption.getD "") e),reports)
 
 end Payroll.Domain.Existing
