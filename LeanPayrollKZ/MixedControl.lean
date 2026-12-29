@@ -31,7 +31,7 @@ private structure Entry where
 private def entry (o : Json) (i : Nat) (origin : String) (values : Array Int) : R Entry := do
   return ⟨← str o "person", ← str o "category", ← str o "form", i, origin, values⟩
 
-private def ordinaryBase (r : Json) (ym : Nat) : R Nat := do
+def ordinaryBase (r : Json) (ym : Nat) : R Nat := do
   let rules := rulesFor ym true
   return snBase ((← nat r "gross") - (← nat r "opv") - (← nat r "vosms")) rules.mrp false
 

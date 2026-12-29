@@ -167,7 +167,20 @@ def quarter (q : Json) : R Json := do
   for item in ← rows q "local" do
     checks := checks.push (test (← str item "line") "local:months"
       (← nat item "total") ((← field item "months" : List Nat).sum))
-  return ← report checks
+  let out ← report checks
+  if !old then return out
+  -- 2025 ISNA sheet 02 G18 lists the dictionary, not an E/I compatibility test.
+  -- Keep substantive questions separate from the literal workbook result.
+  let mut reviews := []
+  for r in ← rows q "02" do
+    if !has r "incomeCode" then continue
+    let code ← str r "incomeCode"
+    let some n := code.toNat? | throw "incomeDictionary25"
+    ensure (code == toString n && 1010 ≤ n && n ≤ 1340 && n % 10 == 0) "incomeDictionary25"
+    if (← field r "resident" : Bool) then
+      let issue := if n == 1200 then "residentEmployment1200" else "residentIncomeNeedsBasis"
+      reviews := issue :: reviews
+  return out.setObjVal! "incomeReviews" (toJson reviews.eraseDups)
 
 -- Supplemental annual bridge, never substituted for an official quarterly check.
 def annual (j : Json) : R Json := do

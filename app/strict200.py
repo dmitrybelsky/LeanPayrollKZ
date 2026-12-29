@@ -174,6 +174,9 @@ def native(raw):
                 [k for k, t in layout.items() if t == "amount"],
                 "N" if code == "02" else "G",
             )
+            if code == "02":
+                for person, row in zip(j[code], people, strict=True):
+                    person["incomeCode"] = row["I"]
         return (
             source["taxpayerCode"],
             j,
@@ -250,6 +253,14 @@ def native(raw):
 
 
 def audit(args):
+    docs = {}
+    if args.payroll or args.advance_period:
+        require(
+            args.payroll
+            and args.year == 2025
+            and all(f.suffix == ".json" for f in args.files),
+            "requiresISNA2025Year",
+        )
     statements = {}
     inputs = {}
     organizations = set()
@@ -261,6 +272,8 @@ def audit(args):
         require(q not in inputs, "duplicateQuarter")
         if args.require_all_sections:
             require(row["sections"] == [f"0{i}" for i in range(7)], "missingSections")
+        if args.payroll:
+            docs[q] = read(raw)
         inputs[q] = j
         organizations.add(org)
         statements[q] = dict(
@@ -281,7 +294,7 @@ def audit(args):
                 dict(year=year, **rule("strictAnnual", dict(year=year, quarters=qs)))
             )
     packages = [q["sono"] for q in result if q["sono"] is not None]
-    return dict(
+    report = dict(
         quarters=result,
         annual=annual,
         unit="tiyn",
@@ -292,10 +305,20 @@ def audit(args):
         filingVerified=False,
     )
 
+    if args.payroll:
+        from isna_evidence import evidence
+
+        proof = evidence(args, next(iter(organizations)), docs, inputs)
+        report["evidence"] = proof
+        report["localPassed"] &= proof["ledgerPassed"] and not proof["issues"]
+    return report
+
 
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--package", type=Path)
+    parser.add_argument("--payroll", type=Path)
+    parser.add_argument("--advance-period", nargs=2, metavar=("ZUP_FOLDER", "SHA256"))
     parser.add_argument("--typenp-u", action="store_true")
     parser.add_argument("files", type=Path, nargs="+")
     parser.add_argument("--require-all-sections", action="store_true")
