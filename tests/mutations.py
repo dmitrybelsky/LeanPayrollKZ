@@ -1,6 +1,7 @@
 """Run isolated variants through Lean without editing the checkout."""
 import json
 import os
+import shutil
 import subprocess
 import tempfile
 from pathlib import Path
@@ -59,6 +60,8 @@ def main():
     source = "\n".join(modules.values())
     data = (ROOT / "examples/2026-12.json").read_text()
     with tempfile.TemporaryDirectory() as temp:
+        # elan resolves the toolchain from the compiler's cwd, including nested overlays.
+        shutil.copyfile(ROOT / "lean-toolchain", Path(temp) / "lean-toolchain")
         check_benefits(temp)
         subprocess.run(["lake", "build", "payroll"], cwd=ROOT, check=True)
         # Preserve private declarations and module initializers. Compile only the
