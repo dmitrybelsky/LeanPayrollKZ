@@ -28,7 +28,7 @@ private def discover (o : Json) : R Json := do
   return obj [("entity",toJson entity),("table",toJson table),("fields",mapping),
     ("selector",toJson selector),("scoped",toJson hasScope)]
 
-private def uuid (s : String) : Bool :=
+def uuid (s : String) : Bool :=
   let parts := s.splitOn "-"
   parts.map String.length == [8,4,4,4,12] && s != "00000000-0000-0000-0000-000000000000" &&
     parts.all (fun t => t.toList.all (fun c => "0123456789abcdefABCDEF".contains c))

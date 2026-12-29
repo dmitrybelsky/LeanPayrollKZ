@@ -27,7 +27,7 @@ class Staging:
         )
         db.execute("""CREATE TABLE items(
             source INTEGER, ref TEXT, line INTEGER, active INTEGER, flags INTEGER,
-            payload TEXT, identity TEXT, UNIQUE(source,ref,line), UNIQUE(source,identity))""")
+            payload TEXT, identity TEXT, month INTEGER, UNIQUE(source,ref,line), UNIQUE(source,identity))""")
 
     def insert(self, frame):
         idx = frame["source"]
@@ -61,10 +61,11 @@ class Staging:
                     flags,
                     json.dumps(row, ensure_ascii=False) if order else None,
                     identity,
+                    frame.get("month"),
                 )
 
         try:
-            self.db.executemany("INSERT INTO items VALUES(?,?,?,?,?,?,?)", records())
+            self.db.executemany("INSERT INTO items VALUES(?,?,?,?,?,?,?,?)", records())
         except sqlite3.IntegrityError as exc:
             raise ValueError("epfDuplicateRow") from exc
 
