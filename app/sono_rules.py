@@ -7,11 +7,11 @@ and message ID so that it can be looked up in the corresponding localisation.
 import re
 from collections import Counter
 from datetime import date, datetime
-from lean_bridge import rule as evaluate
 from decimal import Decimal as D
 from functools import lru_cache
 
 from cash import require
+from lean_bridge import rule as evaluate
 from sono_checks import valid_id
 from sono_schema import package, schema
 from sono_wire import SCHEMA
@@ -38,7 +38,8 @@ class Parser:
     def take(self, expected=None):
         token = self.tokens[self.i]
         require(
-            expected is None or expected == token, "invalidRule " + str(expected) + " got " + token
+            expected is None or expected == token,
+            "invalidRule " + str(expected) + " got " + token,
         )
         self.i += 1
         return token
@@ -160,7 +161,9 @@ class Scope:
         code = path[9:11]
         flag = path.split(".")[1][13:]
         field = args[1][1].split(".")[1][13:] if name.endswith("pagesum") else None
-        return self.aggregate(code, self.index if code == self.code else None, field, flag)
+        return self.aggregate(
+            code, self.index if code == self.code else None, field, flag
+        )
 
     def bind(self, node):
         """Resolve names and preserve deferred lookup errors in inactive branches."""
@@ -217,6 +220,108 @@ def evaluate_batch(batch, inventory, errors):
     batch.clear()
 
 
+def referenced_fields(ast):
+    if not isinstance(ast, tuple):
+        return
+    if ast[0] == "ref":
+        yield ast[1]
+    else:
+        for child in ast:
+            yield from referenced_fields(child)
+
+
+def sum_signature(ast, page):
+    """Only a straight sum of three named monthly cells in one section."""
+    condition, expr, no = ast
+    if condition or no or expr[0] != "+" or expr[1][0] != "+":
+        return None
+    signature = []
+    for term in [expr[1][1], expr[1][2], expr[2]]:
+        if term[0] != "ref":
+            return None
+        scope, key = term[1].split(".")
+        if scope not in ("page", page) or not key.startswith(
+            "field_" + page[5:11] + "_"
+        ):
+            return None
+        signature.append(key)
+    return tuple(signature)
+
+
+def binding_entries(rules, parsed, unbound):
+    fields = {p: set(spec["fields"]) | set(spec["row"]) for p, spec in SCHEMA.items()}
+    live = {}
+    for i, (rule, ast) in enumerate(zip(rules, parsed, strict=True), 1):
+        target = rule.get("field")
+        page, key = target.split(".")
+        if (
+            rule.get("type") != "CALC"
+            or key not in fields.get(page, ())
+            or not key.endswith("_4")
+        ):
+            continue
+        keys = tuple(key[:-1] + m for m in "123")
+        if sum_signature(ast, page) == keys and set(keys) <= fields[page]:
+            live[keys] = dict(id=i, target=target)
+    for item in unbound:
+        i = item["id"]
+        page, key = item["target"].split(".")
+        section = [p for p in fields if p[:11] == page[:11]]
+        ast = parsed[i - 1]
+        missing = set()
+        for path in referenced_fields(ast):
+            scope, ref = path.split(".", 1)
+            if scope == "formula":
+                continue
+            candidates = section if scope in ("page", "row") else [scope]
+            if not any(ref in fields.get(p, ()) for p in candidates):
+                missing.add(path)
+        entry = dict(
+            item,
+            kind=rules[i - 1].get("type"),
+            pageExists=page in fields,
+            sameSectionTargets=[p + "." + key for p in section if key in fields[p]],
+            missingOperands=sorted(missing),
+        )
+        match = live.get(sum_signature(ast, page))
+        if match and entry["kind"] == "CALC":
+            entry["equivalent"] = match
+        yield entry
+
+
+def radio_inputs(root, doc, parsed, conflicts):
+    # Bind the real disabled CALCs for diagnostics only. No mutation of the XML.
+    scope = Scope(doc, True)
+    scope.code, scope.index, scope.block, scope.row = "00", 0, doc["forms"]["00"][0], {}
+    header = scope.block["fields"]
+    ids = [item["id"] for item in conflicts]
+    controls = []
+    for item in conflicts:
+        page, key = item["target"].split(".")
+        control = root.find(
+            f".//sheet[@pageName='{page}']/fields/radioButton[@fieldName='{key}']"
+        )
+        require(control is not None, "missingRadio")
+        controls.append(control.attrib)
+    return dict(
+        ids=ids,
+        controls=controls,
+        left=header.get("Struct1") == "1",
+        right=header.get("Struct2") == "1",
+        branch="03" in doc["forms"],
+        items=[
+            {
+                k: scope.bind(node)
+                for k, node in zip(
+                    ("condition", "yes", "no"), parsed[i - 1], strict=True
+                )
+                if node is not None
+            }
+            for i in ids
+        ],
+    )
+
+
 def execute(doc, path, errors, typenp_u):
     root = package(path, doc["revision"])
     require(schema(root) == SCHEMA, "catalogueMismatch")
@@ -236,14 +341,19 @@ def execute(doc, path, errors, typenp_u):
     scope = Scope(doc, typenp_u)
     batch = []
     inventory["typeNpUConfirmed"] = typenp_u
+    parsed = []
     for i, rule in enumerate(rules, 1):
         target = rule.get("field")
         typ = rule.get("type")
         ast = Parser(rule.findtext("script").strip()).statement()
+        parsed.append(ast)
         inventory["compiled"] += 1
         page, key = target.split(".")
         code = page[9:11]
-        if page not in SCHEMA or key not in SCHEMA[page]["fields"] | SCHEMA[page]["row"]:
+        if (
+            page not in SCHEMA
+            or key not in SCHEMA[page]["fields"] | SCHEMA[page]["row"]
+        ):
             inventory["unbound"].append(dict(id=i, target=target))
             continue
         # Both legacy expressions independently set mutually exclusive radio
@@ -272,4 +382,13 @@ def execute(doc, path, errors, typenp_u):
                     evaluate_batch(batch, inventory, errors)
     evaluate_batch(batch, inventory, errors)
     scope.aggregate.cache_clear()
+    if doc["revision"] == 142:
+        inventory["bindingAudit"] = evaluate(
+            "sonoBinding",
+            dict(
+                revision=142,
+                radio=radio_inputs(root, doc, parsed, inventory["radioConflicts"]),
+                entries=list(binding_entries(rules, parsed, inventory["unbound"])),
+            ),
+        )
     return inventory

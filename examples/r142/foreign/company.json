@@ -1,0 +1,491 @@
+{
+  "register": {
+    "organization": "990140000017",
+    "employees": [
+      {
+        "person": "800101300006",
+        "department": "D",
+        "contract": "CA",
+        "ledger": {
+          "mode": "taxes",
+          "birthYear": 1990,
+          "opening": {
+            "tax": 0,
+            "taxable": 0,
+            "basic": 0,
+            "unused": 0
+          },
+          "months": [
+            {
+              "month": 202501,
+              "gross": 30000000,
+              "regime": "company",
+              "status": "ordinary",
+              "basic": false,
+              "employmentChange": false,
+              "crossBorder": {
+                "citizenship": "KG",
+                "tax": "resident",
+                "social": "eaeu",
+                "workCountry": "KZ",
+                "taxProof": "KGR",
+                "socialProof": "KGS"
+              }
+            },
+            {
+              "month": 202502,
+              "gross": 30000000,
+              "regime": "company",
+              "status": "ordinary",
+              "basic": false,
+              "employmentChange": false,
+              "crossBorder": {
+                "citizenship": "KG",
+                "tax": "resident",
+                "social": "eaeu",
+                "workCountry": "KZ",
+                "taxProof": "KGR",
+                "socialProof": "KGS"
+              }
+            },
+            {
+              "month": 202503,
+              "gross": 30000000,
+              "regime": "company",
+              "status": "ordinary",
+              "basic": false,
+              "employmentChange": false,
+              "crossBorder": {
+                "citizenship": "KG",
+                "tax": "resident",
+                "social": "eaeu",
+                "workCountry": "KZ",
+                "taxProof": "KGR",
+                "socialProof": "KGS"
+              }
+            },
+            {
+              "month": 202504,
+              "gross": 30000000,
+              "regime": "company",
+              "status": "ordinary",
+              "basic": false,
+              "employmentChange": false,
+              "crossBorder": {
+                "citizenship": "KG",
+                "tax": "resident",
+                "social": "eaeu",
+                "workCountry": "KZ",
+                "taxProof": "KGR",
+                "socialProof": "KGS"
+              }
+            },
+            {
+              "month": 202505,
+              "gross": 30000000,
+              "regime": "company",
+              "status": "ordinary",
+              "basic": false,
+              "employmentChange": false,
+              "crossBorder": {
+                "citizenship": "KG",
+                "tax": "resident",
+                "social": "eaeu",
+                "workCountry": "KZ",
+                "taxProof": "KGR",
+                "socialProof": "KGS"
+              }
+            },
+            {
+              "month": 202506,
+              "gross": 30000000,
+              "regime": "company",
+              "status": "ordinary",
+              "basic": false,
+              "employmentChange": false,
+              "crossBorder": {
+                "citizenship": "KG",
+                "tax": "resident",
+                "social": "eaeu",
+                "workCountry": "KZ",
+                "taxProof": "KGR",
+                "socialProof": "KGS"
+              }
+            },
+            {
+              "month": 202507,
+              "gross": 30000000,
+              "regime": "company",
+              "status": "ordinary",
+              "basic": false,
+              "employmentChange": false,
+              "crossBorder": {
+                "citizenship": "KG",
+                "tax": "resident",
+                "social": "eaeu",
+                "workCountry": "KZ",
+                "taxProof": "KGR",
+                "socialProof": "KGS"
+              }
+            },
+            {
+              "month": 202508,
+              "gross": 30000000,
+              "regime": "company",
+              "status": "ordinary",
+              "basic": false,
+              "employmentChange": false,
+              "crossBorder": {
+                "citizenship": "KG",
+                "tax": "resident",
+                "social": "eaeu",
+                "workCountry": "KZ",
+                "taxProof": "KGR",
+                "socialProof": "KGS"
+              }
+            },
+            {
+              "month": 202509,
+              "gross": 30000000,
+              "regime": "company",
+              "status": "ordinary",
+              "basic": false,
+              "employmentChange": false,
+              "crossBorder": {
+                "citizenship": "KG",
+                "tax": "resident",
+                "social": "eaeu",
+                "workCountry": "KZ",
+                "taxProof": "KGR",
+                "socialProof": "KGS"
+              }
+            },
+            {
+              "month": 202510,
+              "gross": 30000000,
+              "regime": "company",
+              "status": "ordinary",
+              "basic": false,
+              "employmentChange": false,
+              "crossBorder": {
+                "citizenship": "KG",
+                "tax": "resident",
+                "social": "eaeu",
+                "workCountry": "KZ",
+                "taxProof": "KGR",
+                "socialProof": "KGS"
+              }
+            },
+            {
+              "month": 202511,
+              "gross": 30000000,
+              "regime": "company",
+              "status": "ordinary",
+              "basic": false,
+              "employmentChange": false,
+              "crossBorder": {
+                "citizenship": "KG",
+                "tax": "resident",
+                "social": "eaeu",
+                "workCountry": "KZ",
+                "taxProof": "KGR",
+                "socialProof": "KGS"
+              }
+            },
+            {
+              "month": 202512,
+              "gross": 30000000,
+              "regime": "company",
+              "status": "ordinary",
+              "basic": false,
+              "employmentChange": false,
+              "crossBorder": {
+                "citizenship": "KG",
+                "tax": "resident",
+                "social": "eaeu",
+                "workCountry": "KZ",
+                "taxProof": "KGR",
+                "socialProof": "KGS"
+              }
+            },
+            {
+              "month": 202601,
+              "gross": 30000000,
+              "regime": "company",
+              "status": "ordinary",
+              "basic": false,
+              "employmentChange": false,
+              "crossBorder": {
+                "citizenship": "KG",
+                "tax": "resident",
+                "social": "eaeu",
+                "workCountry": "KZ",
+                "taxProof": "KGR",
+                "socialProof": "KGS"
+              }
+            },
+            {
+              "month": 202602,
+              "gross": 30000000,
+              "regime": "company",
+              "status": "ordinary",
+              "basic": false,
+              "employmentChange": false,
+              "crossBorder": {
+                "citizenship": "KG",
+                "tax": "resident",
+                "social": "eaeu",
+                "workCountry": "KZ",
+                "taxProof": "KGR",
+                "socialProof": "KGS"
+              }
+            },
+            {
+              "month": 202603,
+              "gross": 30000000,
+              "regime": "company",
+              "status": "ordinary",
+              "basic": false,
+              "employmentChange": false,
+              "crossBorder": {
+                "citizenship": "KG",
+                "tax": "resident",
+                "social": "eaeu",
+                "workCountry": "KZ",
+                "taxProof": "KGR",
+                "socialProof": "KGS"
+              }
+            },
+            {
+              "month": 202604,
+              "gross": 30000000,
+              "regime": "company",
+              "status": "ordinary",
+              "basic": false,
+              "employmentChange": false,
+              "crossBorder": {
+                "citizenship": "KG",
+                "tax": "resident",
+                "social": "eaeu",
+                "workCountry": "KZ",
+                "taxProof": "KGR",
+                "socialProof": "KGS"
+              }
+            },
+            {
+              "month": 202605,
+              "gross": 30000000,
+              "regime": "company",
+              "status": "ordinary",
+              "basic": false,
+              "employmentChange": false,
+              "crossBorder": {
+                "citizenship": "KG",
+                "tax": "resident",
+                "social": "eaeu",
+                "workCountry": "KZ",
+                "taxProof": "KGR",
+                "socialProof": "KGS"
+              }
+            },
+            {
+              "month": 202606,
+              "gross": 30000000,
+              "regime": "company",
+              "status": "ordinary",
+              "basic": false,
+              "employmentChange": false,
+              "crossBorder": {
+                "citizenship": "KG",
+                "tax": "resident",
+                "social": "eaeu",
+                "workCountry": "KZ",
+                "taxProof": "KGR",
+                "socialProof": "KGS"
+              }
+            },
+            {
+              "month": 202607,
+              "gross": 30000000,
+              "regime": "company",
+              "status": "ordinary",
+              "basic": false,
+              "employmentChange": false,
+              "crossBorder": {
+                "citizenship": "KG",
+                "tax": "resident",
+                "social": "eaeu",
+                "workCountry": "KZ",
+                "taxProof": "KGR",
+                "socialProof": "KGS"
+              }
+            },
+            {
+              "month": 202608,
+              "gross": 30000000,
+              "regime": "company",
+              "status": "ordinary",
+              "basic": false,
+              "employmentChange": false,
+              "crossBorder": {
+                "citizenship": "KG",
+                "tax": "resident",
+                "social": "eaeu",
+                "workCountry": "KZ",
+                "taxProof": "KGR",
+                "socialProof": "KGS"
+              }
+            },
+            {
+              "month": 202609,
+              "gross": 30000000,
+              "regime": "company",
+              "status": "ordinary",
+              "basic": false,
+              "employmentChange": false,
+              "crossBorder": {
+                "citizenship": "KG",
+                "tax": "resident",
+                "social": "eaeu",
+                "workCountry": "KZ",
+                "taxProof": "KGR",
+                "socialProof": "KGS"
+              }
+            },
+            {
+              "month": 202610,
+              "gross": 30000000,
+              "regime": "company",
+              "status": "ordinary",
+              "basic": false,
+              "employmentChange": false,
+              "crossBorder": {
+                "citizenship": "KG",
+                "tax": "resident",
+                "social": "eaeu",
+                "workCountry": "KZ",
+                "taxProof": "KGR",
+                "socialProof": "KGS"
+              }
+            },
+            {
+              "month": 202611,
+              "gross": 30000000,
+              "regime": "company",
+              "status": "ordinary",
+              "basic": false,
+              "employmentChange": false,
+              "crossBorder": {
+                "citizenship": "KG",
+                "tax": "resident",
+                "social": "eaeu",
+                "workCountry": "KZ",
+                "taxProof": "KGR",
+                "socialProof": "KGS"
+              }
+            },
+            {
+              "month": 202612,
+              "gross": 30000000,
+              "regime": "company",
+              "status": "ordinary",
+              "basic": false,
+              "employmentChange": false,
+              "crossBorder": {
+                "citizenship": "KG",
+                "tax": "resident",
+                "social": "eaeu",
+                "workCountry": "KZ",
+                "taxProof": "KGR",
+                "socialProof": "KGS"
+              }
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "asOf": 20261231,
+  "opening": [],
+  "events": [
+    {
+      "id": "2025salary",
+      "kind": "payment",
+      "person": "800101300006",
+      "period": "2025-06",
+      "date": 20250625,
+      "amount": 11880000,
+      "ipn": 1320000,
+      "opv": 1500000,
+      "paidIncome": 15000000
+    },
+    {
+      "id": "2026salary",
+      "kind": "payment",
+      "person": "800101300006",
+      "period": "2026-06",
+      "date": 20260625,
+      "amount": 11880000,
+      "ipn": 1320000,
+      "opv": 1500000,
+      "paidIncome": 15000000
+    }
+  ],
+  "corrections": [],
+  "forms": [
+    {
+      "quarter": "2025-Q1",
+      "confirmed": true
+    },
+    {
+      "quarter": "2025-Q2",
+      "confirmed": true
+    },
+    {
+      "quarter": "2025-Q3",
+      "confirmed": true
+    },
+    {
+      "quarter": "2025-Q4",
+      "confirmed": true
+    },
+    {
+      "quarter": "2026-Q1",
+      "confirmed": true
+    },
+    {
+      "quarter": "2026-Q2",
+      "confirmed": true
+    },
+    {
+      "quarter": "2026-Q3",
+      "confirmed": true
+    },
+    {
+      "quarter": "2026-Q4",
+      "confirmed": true
+    }
+  ],
+  "advanceFiling": {
+    "base": "DEMO",
+    "snapshot": "S1",
+    "revision": 1,
+    "document": "RECON",
+    "approvedBy": "M",
+    "excludedFromPayroll": true,
+    "placements": [
+      {
+        "advance": "2023",
+        "classification": "obligation",
+        "cash": "recognition",
+        "basis": "guide-2023"
+      },
+      {
+        "advance": "2024",
+        "classification": "obligation",
+        "cash": "recognition",
+        "basis": "guide-2024"
+      }
+    ]
+  }
+}

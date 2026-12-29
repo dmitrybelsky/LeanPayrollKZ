@@ -152,6 +152,7 @@ def supplement (j : Json) : R Json := do
   ensure (months.length == 3) "invalidQuarter"
   let mut monthly : Array (Array Nat) := Array.replicate 3 (Array.replicate 7 0)
   let mut owners : Std.TreeMap String (Nat × Nat × Nat) := {}
+  let mut resident02 : Std.TreeMap String (Nat × Nat × Nat × Nat) := {}
   let mut wages := 0
   for o in ← rows j "obligations" do
     let label ← str o "period"
@@ -174,6 +175,10 @@ def supplement (j : Json) : R Json := do
     let (v,x,y) := owners.getD person (0,0,0)
     owners := owners.insert person (v+health,x+base,y+tax)
     if !months.contains label then continue
+    if year == 2025 && o.getObjValD "form" == toJson "200.02" &&
+        (t.getObjValD "crossBorder").getObjValD "tax" == toJson "resident" then
+      let (a,b,c,z) := resident02.getD person (0,0,0,0)
+      resident02 := resident02.insert person (a+health,b+base,c+tax,z+(← nat r "basic_deduction"))
     wages := wages + gross
     let pension := if (← nat r "opv") == 0 then 0 else capBase gross (50*rules.mzp)
     let employer := if (← nat r "opvr") == 0 then 0 else max rules.mzp (capBase gross (50*rules.mzp))
@@ -192,7 +197,11 @@ def supplement (j : Json) : R Json := do
   let detail := owners.toList.map fun (person,(v,x,y)) =>
     (person,obj [(paid,toJson (roundRatio v 100)),(income,toJson (roundRatio x 100)),
       (assessed,toJson (roundRatio y 100))])
-  return obj [("lines",extra),("annual",obj detail),("advance",if year == 2025 then obj [("AM",toJson 0),("AH",toJson 0)] else obj [])]
+  let workers := resident02.toList.map fun (person,(health,base,tax,deduction)) =>
+    let values := obj [("AE",toJson (roundRatio health 100)),("AG",toJson (roundRatio base 100)),
+      ("AH",toJson (roundRatio tax 100))]
+    (person,if deduction == 0 then values else values.setObjVal! "W" (toJson (roundRatio deduction 100)))
+  return obj [("resident02",obj workers),("lines",extra),("annual",obj detail),("advance",if year == 2025 then obj [("AM",toJson 0),("AH",toJson 0)] else obj [])]
 
 end Payroll.Domain.Mixed
 

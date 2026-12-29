@@ -150,6 +150,41 @@ def legacy(raw, args):
 
 def native(raw):
     source = read(raw)
+    if source.get("fnoYear") == 2025:
+        from isna25 import TABLES, verify
+
+        verify(source)
+        c = source["fnoContent"]
+        q = "2025-Q" + str(source["periodValue"])
+        j = request(q, False)
+        section(j, "00", c["calculatedIndicators"])
+        section(j, "01", c["application_01"])
+        for code, layout in TABLES.items():
+            people = c["application_" + code][1:]
+            persons(
+                j,
+                code,
+                [
+                    {
+                        ("H_" + k[1] if k in ("H1", "H2", "H3") else k): v
+                        for k, v in r.items()
+                    }
+                    for r in people
+                ],
+                [k for k, t in layout.items() if t == "amount"],
+                "N" if code == "02" else "G",
+            )
+        return (
+            source["taxpayerCode"],
+            j,
+            dict(
+                quarter=q,
+                sono=None,
+                format="ISNA2025",
+                sections=["00"]
+                + sorted(a[-2:] for a in c["commonInfo"]["selectedApplications"]),
+            ),
+        )
     doc = deepcopy(source)
     q = prepare(doc, False)
     require(

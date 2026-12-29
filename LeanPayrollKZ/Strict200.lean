@@ -67,6 +67,8 @@ private def requiredFields (q : Json) (old : Bool) : R (Array Json) := do
           else keys := keys ++ ["D","F","G"]
           if p.contains "P" then keys := keys ++ ["I","Z","AB","AH"]
           if p.contains "J" then keys := keys ++ ["K","L"]
+          if p.contains "V" then keys := "W" :: keys
+          if p.contains "X" then keys := "Y" :: keys
         else
           keys := keys ++ ["C","D","E","F","G1","G2","G3","H","O","V","X","N"]
           if !p.contains "L" then keys := "Y" :: keys

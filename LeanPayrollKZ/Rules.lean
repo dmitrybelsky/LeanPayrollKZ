@@ -1,3 +1,4 @@
+import LeanPayrollKZ.SonoBinding
 import LeanPayrollKZ.Strict200
 import LeanPayrollKZ.MixedControl
 import LeanPayrollKZ.ExistingBase
@@ -178,6 +179,8 @@ def evaluate (calculate : Json → Json) (op : String) (j : Json) : Except Strin
   | "absenceConflict" => Domain.absenceConflict j
   | "chainMatch" => Domain.chainMatch j
   | "zupMatch" => Domain.zupMatch j
+  | "sonoBinding" => Domain.SonoBinding.audit j
+  | "clientSummary25" => Domain.SonoBinding.clientSummary j
   | "sonoEval" => Domain.sonoEval j
   | "sonoPeriod" => Domain.sonoPeriod j
   | "dispatchPolicy" => Domain.dispatchPolicy j
