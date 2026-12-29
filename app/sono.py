@@ -46,8 +46,10 @@ def main():
     parser.add_argument("--payroll", type=Path)
     parser.add_argument("--typenp-u", action="store_true")
     parser.add_argument("--revision", type=int, choices=[141, 142])
+    parser.add_argument("--advance-period", nargs=2, metavar=("ZUP_FOLDER", "SHA256"))
     args = parser.parse_args()
     try:
+        require(not args.advance_period or args.payroll, "advanceRequiresPayroll")
         raw = sys.stdin.buffer.read()
         errors = []
         strict = not raw.lstrip().startswith(b"{")
@@ -60,7 +62,7 @@ def main():
             from sono_payroll import fill
 
             require(not strict, "expectedJsonForPayroll")
-            warnings = fill(doc, args.payroll)
+            warnings = fill(doc, args.payroll, args.advance_period)
         doc = normalize(doc, errors, strict)
         warnings.extend(periods(doc, errors))
         report = dict(

@@ -224,6 +224,7 @@ def formLedger (j : Json) : R Json := do
   -- Track components by source across partial payments, including prior quarters.
   let mut recognized : Std.HashMap (Nat × String) Int := {}
   let mut monthly : Monthly := {}
+  let mut fees := 0
   for code in ["200.00.001","200.00.002","200.00.008","200.01.007"] do
     monthly := monthly.insert code #[0,0,0]
   for o in sources do
@@ -240,6 +241,9 @@ def formLedger (j : Json) : R Json := do
     if carried || p < start then continue
     let m ← o.getObjVal? "terms"
     serviceCutoff m cutoff
+    if has j "advanceEntries" && p ≥ initial then
+      if m.getObjValD "regime" == toJson "contract" then fees := fees + (← nat r "gross")
+      else if has r "services" then fees := fees + (← nat (r.getObjValD "services") "fee")
     warnings := (← opt r "warnings" ([] : List String)) ++ warnings
     if (← str m "regime") != "company" || ["sector","services","crossBorder"].any (has m) ||
         r.getObjValD "expenses" != Json.null && r.getObjValD "expenses" != toJson 0 && r.getObjValD "expenses" != Json.arr #[] then
@@ -252,6 +256,28 @@ def formLedger (j : Json) : R Json := do
     persons ← addColumns persons form name (← str o "category") (result.getObjValD "detail")
     persons ← addColumns persons form name "2" (result.getObjValD "services")
     if detail && has r "services" && !has o "parts" then mask := (form,name)::mask
+  -- Already wired advances affect the return only. Do not create another
+  -- payment, wage obligation, social base or outstanding cash balance.
+  let mut seen : Std.HashSet String := {}
+  for a in ← opt j "advanceEntries" ([] : List Json) do
+    let id ← str a "advance"
+    ensure (!seen.contains id) "duplicateAdvancePlacement"
+    seen := seen.insert id
+    let d ← nat a "date"
+    ensure (validDate d && d ≤ cutoff && months.contains (monthKey (d/100))) "advanceQuarterMismatch"
+    let original ← opt j "initialAdvances" false
+    let income ← nat a (if original then "income" else "correctedIncome")
+    let ipn ← nat a (if original then "ipn" else "correctedIpn")
+    ensure (a.getObjValD "treatment" == toJson "standard20" &&
+      a.getObjValD "incomeCode" == toJson "1050") "advanceClassification"
+    let decision := a.getObjValD "placement"
+    if (← str decision "classification") == "gph" then fees := fees + income
+    let paid := if (← str decision "cash") == "reported" then 0 else income
+    let cells := obj [("200.01.001",toJson income),("200.01.003",toJson ipn),
+      ("200.01.007",toJson paid),("200.01.008",toJson income),("200.00.001",toJson ipn)]
+    monthly ← addMonthly monthly (months.idxOf (monthKey (d/100))) cells
+    let cols := (nonresidentIncomeColumns year).zip ([income,ipn,paid,ipn].map toJson)
+    persons ← addColumns persons "200.02" (← str a "person") "1050" (obj cols)
   for e in ← rows j "events" do
     let i ← nat e "source"
     let some o := sources[i]? | throw "missingObligation"
@@ -318,11 +344,20 @@ def formLedger (j : Json) : R Json := do
   if !mask.isEmpty then warnings := "splitPaymentReview"::warnings
   let mut details := #[]
   for ((form,name,cat),amounts) in persons.toList do
-    let hidden := if mask.contains (form,name) then debtCol form year :: cashCols form year else []
+    let hidden := if cat != "1050" && mask.contains (form,name) then debtCol form year :: cashCols form year else []
     let columns := obj ((← pairs amounts).filter fun x => !hidden.contains x.1)
-    details := details.push (obj [("form",toJson form),("person",toJson name),("category",toJson cat),("columns",columns)])
+    let row := obj [("form",toJson form),("person",toJson name),("category",toJson cat),("columns",columns)]
+    -- Rate is an attribute of the row. It must not be rounded as tiyn or
+    -- included in an additive amendment when a second lot is recognized.
+    let item := if cat == "1050" then
+        row.mergeObj (obj [("incomeCode",toJson cat),
+          ("attributes",obj [(if year ≥ 2026 then "N" else "O",toJson 20)])])
+      else row
+    details := details.push item
   let raw := obj (monthly.toList.map fun (k,v) => (k,toJson v))
   let totals ← formTotals (obj [("year",toJson year),("monthly",raw),("before",toJson before),("outstanding",toJson after)])
+  let totals := if has j "advanceEntries" then totals.setObjVal! "lines"
+    ((totals.getObjValD "lines").setObjVal! "200.01.001.E" (toJson (roundRatio fees 100))) else totals
   return totals.mergeObj (obj [("persons",toJson details),("servicePayments",toJson payments),
     ("warnings",toJson warnings.eraseDups)])
 

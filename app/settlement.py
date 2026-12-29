@@ -314,13 +314,35 @@ def check_recovery_limits(corrections, events, replay, versions):
     )
 
 
-def settle(data):
+def advance_plan(data, period):
+    from zup_period import load
+
+    require(
+        data.get("forms") and all("liquidation" not in f for f in data["forms"]),
+        "advanceRequiresQuarter",
+    )
+    folder, pin = period
+    source = load(Path(folder), 2025, 2026, pin)
+    source["filingRequest"] = dict(
+        organization=data["register"]["organization"],
+        asOf=data["asOf"],
+        movementIds=[e["id"] for e in data["events"]],
+        quarters=[f["quarter"] for f in data["forms"]],
+        policy=data["advanceFiling"],
+    )
+    plan = rule("existingBase", source)["advancePlan"]
+    return dict(plan, sha256=pin)
+
+
+def settle(data, advance_period=None):
     require(
         isinstance(data, dict)
-        and set(data) - {"forms", "funds", "leaves"}
+        and set(data) - {"forms", "funds", "leaves", "advanceFiling"}
         == {"register", "asOf", "opening", "events", "corrections"},
         "invalidRequest",
     )
+    require(("advanceFiling" in data) == bool(advance_period), "advanceSourceRequired")
+    plan = advance_plan(data, advance_period) if advance_period else None
     day(data["asOf"])
     seen, duplicates = {}, []
     events = documents(data["events"], data["asOf"], seen, duplicates)
@@ -374,8 +396,13 @@ def settle(data):
         if any(i["overdue"] or i["penaltyDebt"] for i in f["items"]):
             r["warnings"].append("fundArrears")
     reconcile_remittances(r)
+    if plan:
+        r["advancePlan"] = plan
+        r["warnings"].append("advanceFilingReview")
     r["forms"] = [
-        build_form(f, data["asOf"], reg, rows, data["opening"], projected, versions)
+        build_form(
+            f, data["asOf"], reg, rows, data["opening"], projected, versions, plan
+        )
         for f in data.get("forms", [])
     ]
     require(len(set(f["quarter"] for f in r["forms"])) == len(r["forms"]), "duplicateQuarter")
@@ -393,7 +420,7 @@ def settle(data):
         r["warnings"].append("incompleteCorrectionHistory")
     r["adjustments"] = []
     for request, f in zip(data.get("forms", []), r["forms"], strict=True):
-        if versions or len(projected) != len(prior_events):
+        if plan or versions or len(projected) != len(prior_events):
             prior = build_form(
                 request,
                 data["asOf"],
@@ -402,7 +429,11 @@ def settle(data):
                 data["opening"],
                 prior_events,
                 versions,
+                plan,
+                initial_advances=True,
             )
+            if plan:
+                r.setdefault("initialForms", []).append(prior)
             r["adjustments"].extend(
                 compare(*route_deltas(cells(f), cells(prior), versions))
             )
@@ -416,6 +447,7 @@ def main():
     parser.add_argument("--journal", type=Path)
     parser.add_argument("--fno", type=Path)
     parser.add_argument("--fno-pin")
+    parser.add_argument("--advance-period", nargs=2, metavar=("ZUP_FOLDER", "SHA256"))
     group = parser.add_mutually_exclusive_group()
     group.add_argument("--additional", action="store_true")
     group.add_argument("--template", action="store_true")
@@ -426,6 +458,7 @@ def main():
             (not args.additional and args.fno_pin is None) or args.fno, "requiresFno"
         )
         data = decode(sys.stdin.read())
+        require(not (args.journal and args.advance_period), "conflictingOptions")
         if args.journal:
             require(
                 not args.fno and (not (args.template or args.html) or data["action"] == "read"),
@@ -433,7 +466,7 @@ def main():
             )
             r = journal(args.journal, data, settle)
         else:
-            r = settle(data)
+            r = settle(data, args.advance_period)
         if args.fno:
             require(not args.template, "conflictingOptions")
             reconcile(r, args.fno, args.fno_pin)

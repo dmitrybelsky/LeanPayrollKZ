@@ -1,0 +1,49 @@
+{
+  "taxpayerCode": "990140000017",
+  "taxpayerNameRu": "ТОО Пример",
+  "taxpayerType": "UL",
+  "creatorCode": "990140000017",
+  "creatorType": "UL",
+  "creatorNameRu": "ТОО Пример",
+  "headTaxpayerCode": "900101300017",
+  "ogdCodeByLocation": "6001",
+  "ogdCodeByResidence": "6001",
+  "revisionUid": "00000000-0000-4000-8000-000000000001",
+  "declarationTypes": [
+    "NEXT_PRIORITY"
+  ],
+  "periodValue": 2,
+  "fnoYear": 2026,
+  "fnoContent": {
+    "commonInfo": {
+      "_9": "A",
+      "_11": false,
+      "_10": {
+        "_1": 1,
+        "_2": 1,
+        "_3": 1
+      }
+    },
+    "taxpayerResponsibility": {
+      "isResponsible": true,
+      "fullNameOfHead": "Тест"
+    },
+    "application_01": {},
+    "calculatedIndicators": {},
+    "application_02": [
+      {
+        "B": "Тест",
+        "C": "850101400011",
+        "D": "UZ",
+        "E": "UZ",
+        "F": "001",
+        "G": {
+          "G1": "01",
+          "G2": "42",
+          "G3": "01.01.2026"
+        },
+        "H": "1050"
+      }
+    ]
+  }
+}

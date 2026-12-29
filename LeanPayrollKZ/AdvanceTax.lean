@@ -167,4 +167,67 @@ def advanceDeclaration (org : String) (taxes : Array Json) (incomplete : Bool) :
     output := output.setObjVal! v (toJson forms)
   return output
 
+-- Only the replayed advance records are authoritative. Never add the
+-- displayed totals of the stand-alone control to a company declaration.
+def organizationPlan (result request events : Json) : R Json := do
+  let scope := result.getObjValD "scope"
+  let policy := request.getObjValD "policy"
+  ensure (scope.getObjValD "organization" == request.getObjValD "organization" &&
+    scope.getObjValD "asOf" == request.getObjValD "asOf" &&
+    ["base","snapshot","revision"].all (fun k => scope.getObjValD k == policy.getObjValD k))
+    "advanceOrganizationScope"
+  discard (payText policy "document")
+  discard (payText policy "approvedBy")
+  ensure (policy.getObjValD "excludedFromPayroll" == toJson true) "advanceAlreadyIncluded"
+  ensure (result.getObjValD "status" != toJson "different" &&
+    (result.getObjValD "advance200").getObjValD "blocked" == toJson false) "advanceDecisionRequired"
+  let quarters ← field request "quarters" (α := List String)
+  let restricted ← opt policy "restrictedQuarters" ([] : List String)
+  let movements ← field request "movementIds" (α := List String)
+  ensure (restricted.all quarters.contains && quarters.all (fun q =>
+    q.startsWith "2025-Q" || q.startsWith "2026-Q")) "advanceQuarterMissing"
+  ensure ((← policy.getObj?).size == (if has policy "restrictedQuarters" then 8 else 7))
+    "advanceOrganizationScope"
+  let mut placements : Std.TreeMap String Json := {}
+  for p in ← rows policy "placements" do
+    let id ← payText p "advance"
+    ensure (!placements.contains id) "duplicateAdvancePlacement"
+    placements := placements.insert id p
+  let mut entries := #[]
+  let advances ← rows result "fxAdvances"
+  -- Return bank references are available only on the original transfer.
+  for wire in ← rows events "fxAdvances" do
+    for k in ["id","operation"] do
+      ensure (!movements.contains (← str wire k)) "advancePaymentDuplicate"
+  for t in ← rows result "advanceTax" do
+    let id ← payText t "advance"
+    let some p := placements[id]? | throw "missingAdvancePlacement"
+    placements := placements.erase id
+    let day ← nat t "date"
+    let tag := toString (day/10000) ++ "-Q" ++ toString ((day/100%100+2)/3)
+    ensure (quarters.contains tag) "advanceQuarterMissing"
+    if restricted.contains tag && t.getObjValD "correctedIncome" != t.getObjValD "income" then
+      throw "advanceCorrectionRestricted"
+    discard (payText p "basis")
+    let cash ← str p "cash"
+    ensure (["obligation","gph"].contains (← str p "classification") &&
+      ["recognition","reported"].contains cash &&
+      (cash == "reported") == has p "paymentEvidence") "advanceClassification"
+    if cash == "reported" then discard (payText p "paymentEvidence")
+    ensure ((← p.getObj?).size == (if cash == "reported" then 5 else 4)) "advanceClassification"
+    let some source := advances.find? (fun a => a.getObjValD "id" == toJson id)
+      | throw "advanceTaxScope"
+    let deadline ← nat source "deadline"
+    let (cutoff,recognition) ← expiryWindow deadline (← str t "timing")
+    ensure (day == recognition) "advanceTaxPeriod"
+    let delta := Int.ofNat (← nat t "income") - Int.ofNat (← nat t "book")
+    entries := entries.push (t.mergeObj (obj [("quarter",toJson tag),("placement",p),
+      ("calendarExpiry",toJson deadline),("performanceThrough",toJson cutoff),
+      ("issueQuote",source.getObjValD "rate"),("valuationDelta",toJson delta),
+      ("incomeCode",toJson "1050")]))
+  ensure placements.isEmpty "unknownAdvancePlacement"
+  return obj [("entries",toJson entries),("scope",scope),("restrictedQuarters",toJson restricted),
+    ("document",policy.getObjValD "document"),
+    ("approvedBy",policy.getObjValD "approvedBy")]
+
 end Payroll.Domain.Existing

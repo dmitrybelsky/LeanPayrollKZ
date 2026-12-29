@@ -89,7 +89,11 @@ def reconcile(report, path, pin=None):
             re.fullmatch(r"0|[1-9][0-9]{0,4}", rev) and re.fullmatch(pattern, value),
             f"invalidControl row {n}",
         )
-        categories = {"200.02": ("1", "2"), "200.05": ("1", "2"), "200.06": ("EP",)}
+        categories = {
+            "200.02": ("1", "2", "1050"),
+            "200.05": ("1", "2"),
+            "200.06": ("EP",),
+        }
         if line in categories:
             require(person and category in categories[line], f"invalidCategory row {n}")
         else:
@@ -129,6 +133,8 @@ def reconcile(report, path, pin=None):
         )
     differences = compare(expected, actual)
     blocked = {x["quarter"] for x in differences if x["delta"] is None}
+    restricted = report.get("advancePlan", {}).get("restrictedQuarters", [])
+    blocked.update(x["quarter"] for x in differences if x["quarter"] in restricted)
     if negative:
         report["warnings"].append("negativeRevisionReview")
         report["status"] = "review"

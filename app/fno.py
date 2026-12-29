@@ -105,7 +105,17 @@ def statement_columns(form, year, values):
         yield key, values[key]
 
 
-def build_form(request, as_of, reg, rows, opening, events, versions=()):
+def build_form(
+    request,
+    as_of,
+    reg,
+    rows,
+    opening,
+    events,
+    versions=(),
+    advance_plan=None,
+    initial_advances=False,
+):
     scope = window(request, as_of)
     year, q, months, last, start, annual = (
         scope[k] for k in ("year", "quarter", "months", "last", "start", "annual")
@@ -171,6 +181,14 @@ def build_form(request, as_of, reg, rows, opening, events, versions=()):
         key = e["person"], e["period"]
         require(key in ids, "missingObligation")
         movements.append(dict(e, source=ids[key]))
+    extra = {}
+    if advance_plan:
+        extra = dict(
+            advanceEntries=[
+                a for a in advance_plan["entries"] if a["quarter"] == request["quarter"]
+            ],
+            initialAdvances=initial_advances,
+        )
     totals = rule(
         "formLedger",
         dict(
@@ -181,6 +199,7 @@ def build_form(request, as_of, reg, rows, opening, events, versions=()):
             months=months,
             obligations=obligations,
             events=movements,
+            **extra,
         ),
     )
     warnings = set(totals["warnings"])

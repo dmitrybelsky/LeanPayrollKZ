@@ -1,0 +1,307 @@
+[
+  {
+    "person": "P",
+    "ledger": {
+      "mode": "taxes",
+      "birthYear": 1990,
+      "months": [
+        {
+          "month": 202501,
+          "regime": "company",
+          "status": "ordinary",
+          "basic": false,
+          "employmentChange": false
+        },
+        {
+          "month": 202502,
+          "regime": "company",
+          "status": "ordinary",
+          "basic": false,
+          "employmentChange": false
+        },
+        {
+          "month": 202503,
+          "regime": "company",
+          "status": "ordinary",
+          "basic": false,
+          "employmentChange": false
+        },
+        {
+          "month": 202504,
+          "regime": "company",
+          "status": "ordinary",
+          "basic": false,
+          "employmentChange": false
+        },
+        {
+          "month": 202505,
+          "regime": "company",
+          "status": "ordinary",
+          "basic": false,
+          "employmentChange": false
+        },
+        {
+          "month": 202506,
+          "regime": "company",
+          "status": "ordinary",
+          "basic": false,
+          "employmentChange": false,
+          "hazardous": 10000000,
+          "evidence": "HAZ",
+          "hazardBases": [
+            {
+              "contract": "C",
+              "amount": 10000000,
+              "evidence": "LIST2025"
+            }
+          ],
+          "collection": {
+            "evidence": "DEC",
+            "excluded": 7515000,
+            "protected": [
+              {
+                "contract": "X2025",
+                "document": "Z2025",
+                "amount": 7515000,
+                "basis": "BASIS"
+              }
+            ],
+            "orders": [
+              {
+                "id": "WR2025",
+                "document": "ORDER2025",
+                "kind": "other",
+                "bp": 1000,
+                "transferred": 3127500,
+                "transferRef": "TR2025"
+              }
+            ]
+          }
+        },
+        {
+          "month": 202507,
+          "regime": "company",
+          "status": "ordinary",
+          "basic": false,
+          "employmentChange": false
+        },
+        {
+          "month": 202508,
+          "regime": "company",
+          "status": "ordinary",
+          "basic": false,
+          "employmentChange": false
+        },
+        {
+          "month": 202509,
+          "regime": "company",
+          "status": "ordinary",
+          "basic": false,
+          "employmentChange": false
+        },
+        {
+          "month": 202510,
+          "regime": "company",
+          "status": "ordinary",
+          "basic": false,
+          "employmentChange": false
+        },
+        {
+          "month": 202511,
+          "regime": "company",
+          "status": "ordinary",
+          "basic": false,
+          "employmentChange": false
+        },
+        {
+          "month": 202512,
+          "regime": "company",
+          "status": "ordinary",
+          "basic": false,
+          "employmentChange": false
+        },
+        {
+          "month": 202601,
+          "regime": "company",
+          "status": "ordinary",
+          "basic": false,
+          "employmentChange": false
+        },
+        {
+          "month": 202602,
+          "regime": "company",
+          "status": "ordinary",
+          "basic": false,
+          "employmentChange": false
+        },
+        {
+          "month": 202603,
+          "regime": "company",
+          "status": "ordinary",
+          "basic": false,
+          "employmentChange": false
+        },
+        {
+          "month": 202604,
+          "regime": "company",
+          "status": "ordinary",
+          "basic": false,
+          "employmentChange": false
+        },
+        {
+          "month": 202605,
+          "regime": "company",
+          "status": "ordinary",
+          "basic": false,
+          "employmentChange": false
+        },
+        {
+          "month": 202606,
+          "regime": "company",
+          "status": "ordinary",
+          "basic": false,
+          "employmentChange": false,
+          "hazardous": 10000000,
+          "evidence": "HAZ",
+          "hazardBases": [
+            {
+              "contract": "C",
+              "amount": 10000000,
+              "evidence": "LIST2026"
+            }
+          ],
+          "collection": {
+            "evidence": "DEC",
+            "excluded": 7515000,
+            "protected": [
+              {
+                "contract": "X2026",
+                "document": "Z2026",
+                "amount": 7515000,
+                "basis": "BASIS"
+              }
+            ],
+            "orders": [
+              {
+                "id": "WR2026",
+                "document": "ORDER2026",
+                "kind": "other",
+                "bp": 1000,
+                "transferred": 3127500,
+                "transferRef": "TR2026"
+              }
+            ]
+          }
+        },
+        {
+          "month": 202607,
+          "regime": "company",
+          "status": "ordinary",
+          "basic": false,
+          "employmentChange": false
+        },
+        {
+          "month": 202608,
+          "regime": "company",
+          "status": "ordinary",
+          "basic": false,
+          "employmentChange": false
+        },
+        {
+          "month": 202609,
+          "regime": "company",
+          "status": "ordinary",
+          "basic": false,
+          "employmentChange": false
+        },
+        {
+          "month": 202610,
+          "regime": "company",
+          "status": "ordinary",
+          "basic": false,
+          "employmentChange": false
+        },
+        {
+          "month": 202611,
+          "regime": "company",
+          "status": "ordinary",
+          "basic": false,
+          "employmentChange": false
+        },
+        {
+          "month": 202612,
+          "regime": "company",
+          "status": "ordinary",
+          "basic": false,
+          "employmentChange": false
+        }
+      ],
+      "opening": {
+        "tax": 0,
+        "taxable": 0,
+        "basic": 0,
+        "unused": 0
+      }
+    }
+  },
+  {
+    "person": "850101400011",
+    "ledger": {
+      "mode": "taxes",
+      "birthYear": 1990,
+      "months": [
+        {
+          "month": 202506,
+          "regime": "contract",
+          "status": "ordinary",
+          "basic": false,
+          "employmentChange": false,
+          "crossBorder": {
+            "tax": "nonresident",
+            "citizenship": "UZ",
+            "social": "temporary",
+            "workCountry": "KZ",
+            "taxProof": "residence",
+            "socialProof": "coverage"
+          }
+        }
+      ],
+      "opening": {
+        "tax": 0,
+        "taxable": 0,
+        "basic": 0,
+        "unused": 0
+      }
+    }
+  },
+  {
+    "person": "N2026",
+    "ledger": {
+      "mode": "taxes",
+      "birthYear": 1990,
+      "months": [
+        {
+          "month": 202606,
+          "regime": "company",
+          "status": "ordinary",
+          "basic": false,
+          "employmentChange": false,
+          "crossBorder": {
+            "tax": "nonresident",
+            "citizenship": "UZ",
+            "social": "temporary",
+            "workCountry": "KZ",
+            "taxProof": "residence",
+            "socialProof": "coverage"
+          }
+        }
+      ],
+      "opening": {
+        "tax": 0,
+        "taxable": 0,
+        "basic": 0,
+        "unused": 0
+      }
+    }
+  }
+]

@@ -533,6 +533,9 @@ private def quarters (j result : Json) : R Json := do
 
 def audit (calculate : Json → Json) (j : Json) : R Json := do
   let mut result ← replay calculate j
+  if has j "filingRequest" then
+    let plan ← organizationPlan result (j.getObjValD "filingRequest") (j.getObjValD "events")
+    result := result.setObjVal! "advancePlan" plan
   if has j "prior" then
     let prior := j.getObjValD "prior"
     let old ← replay calculate prior

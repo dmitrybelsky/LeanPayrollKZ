@@ -127,14 +127,21 @@ def residualValue (tax : Json) (issued remaining : Nat) : R Nat := do
     return q.convert issued scale - q.convert (issued-remaining) scale
   return q.convert remaining scale
 
+-- The extension of the performance window and the day income arises
+-- are independent decisions. Neither changes the original anniversary.
+def expiryWindow (deadline : Nat) (timing : String) : R (Nat × Nat) := do
+  let cutoff ← if ["workingExpiry","workingFollowingDay"].contains timing then do
+      let some d := allDates.find? fun d => d ≥ deadline && dayNorm d 5 40 > 0
+        | throw "advanceTaxPeriod"
+      pure d
+    else pure deadline
+  let following := ["followingDay","workingFollowingDay"].contains timing
+  return (cutoff, if following then civilNext cutoff else cutoff)
+
 private def recognizeAdvance (u : Json) (lot : Advance) (head : Json) (asOf : Nat)
     (timing : String) : R Json := do
   if lot.deadline < 20250101 || lot.deadline > min asOf 20261231 then return head
-  let cutoff := if timing == "workingExpiry" then
-      (allDates.find? fun d => d ≥ lot.deadline && dayNorm d 5 40 > 0).getD 0
-    else lot.deadline
-  -- Recognition the day after expiry does not extend the performance window.
-  let due := if timing == "followingDay" then civilNext cutoff else cutoff
+  let (cutoff,due) ← expiryWindow lot.deadline timing
   ensure (validDate due && due ≤ min asOf 20261231) "advanceTaxPeriod"
   let mut closed := 0
   let mut late := #[]
@@ -144,7 +151,7 @@ private def recognizeAdvance (u : Json) (lot : Advance) (head : Json) (asOf : Na
       closed := closed + (← nat ev "foreignNet")
     else late := late.push ev
   if closed == lot.units then
-    if timing == "workingExpiry" && cutoff > lot.deadline then
+    if cutoff > lot.deadline then
       return head.setObjVal! "settledBy" (toJson cutoff)
     return head
   let contracts ← opt u "advanceContracts" ([] : List Json)
@@ -270,7 +277,7 @@ private def advances (j u : Json) (asOf : Nat) (payments : List Json) (quotes : 
   for raw in ← opt u "advanceTax" ([] : List Json) do
     let x ← fromJson? (α := TaxDecision) raw
     ensure (toJson x == raw && !decisions.contains x.advance &&
-      ["expiry","followingDay","workingExpiry"].contains x.timing) "advanceTaxDecision"
+      ["expiry","followingDay","workingExpiry","workingFollowingDay"].contains x.timing) "advanceTaxDecision"
     decisions := decisions.insert x.advance x
   let mut reports := #[]
   for (_,lot) in lots do

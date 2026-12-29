@@ -45,8 +45,16 @@ def prepare(doc, transitional):
     return f"{year}-Q{q}"
 
 
-def payroll_form(doc, quarter, data, *, allocated=False):
-    r = settle(data)
+def person_status(code, row, advance_period):
+    if code == "200.05":
+        return row["D"]
+    if advance_period and code == "200.02" and row.get("H") == "1050":
+        return "1050"
+    return None
+
+
+def payroll_form(doc, quarter, data, *, allocated=False, advance_period=None):
+    r = settle(data, advance_period)
     require(r["organization"] == doc["taxpayerCode"], "organizationMismatch")
     f = next((v for v in r["forms"] if v["quarter"] == quarter), None)
     require(f, "missingPayrollQuarter")
@@ -64,12 +72,17 @@ def payroll_form(doc, quarter, data, *, allocated=False):
     return f, r["warnings"], r
 
 
-def fill(doc, quarter, path, gph_status):
-    f, warnings, _ = payroll_form(doc, quarter, decode(path.read_bytes()))
+def fill(doc, quarter, path, gph_status, advance_period=None):
+    f, warnings, _ = payroll_form(
+        doc, quarter, decode(path.read_bytes()), advance_period=advance_period
+    )
     gph_status, _ = resolve(doc, f, gph_status, warnings)
     require(gph_status != "12" or "gphJanuaryGap" not in warnings, "gphJanuaryGap")
     c = doc["fnoContent"]
     for line, value in f["lines"].items():
+        if line == "200.01.001.E":
+            put(c.setdefault("application_01", {}).setdefault("_001", {}), "E", value)
+            continue
         _, code, n = line.split(".")
         section = c.setdefault("calculatedIndicators" if code == "00" else "application_01", {})
         if isinstance(value, list):
@@ -90,7 +103,7 @@ def fill(doc, quarter, path, gph_status):
     remaining = {}
     for code, rows in people.items():
         for row in rows:
-            key = (code, row["C"], row["D"] if code == "200.05" else None)
+            key = (code, row["C"], person_status(code, row, advance_period))
             require(key not in remaining, "ambiguousPayrollPerson " + code)
             remaining[key] = row
     for item in f["persons"]:
@@ -99,10 +112,14 @@ def fill(doc, quarter, path, gph_status):
         if code == "200.05" and status == "2":
             require(gph_status, "gphStatusRequiresConfirmation")
             status = gph_status
-        key = (code, item["person"], status if code == "200.05" else None)
+        key = (
+            code,
+            item["person"],
+            status if code == "200.05" else item.get("incomeCode"),
+        )
         require(key in remaining, "missingPayrollPerson " + code)
         row = remaining.pop(key)
-        for col, amount in item["columns"].items():
+        for col, amount in (item["columns"] | item.get("attributes", {})).items():
             put(row, col, amount)
     require(not remaining, "unmappedPayrollRows")
     return warnings

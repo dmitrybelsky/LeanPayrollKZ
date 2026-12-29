@@ -37,8 +37,14 @@ def main():
     parser.add_argument("--allocations", type=Path)
     parser.add_argument("--require-all-sections", action="store_true")
     parser.add_argument("--transitional", action="store_true")
+    parser.add_argument("--advance-period", nargs=2, metavar=("ZUP_FOLDER", "SHA256"))
     args = parser.parse_args()
     try:
+        require(
+            not args.advance_period
+            or ((args.payroll or args.reconcile_payroll) and not args.allocations),
+            "advanceRequiresUnsplitPayroll",
+        )
         doc = read(sys.stdin.buffer.read())
         with_history = args.sono or args.zup_xml or args.previous or args.past_payroll
         require(
@@ -74,6 +80,7 @@ def main():
                 args.transitional,
                 plan,
                 require_all=args.require_all_sections,
+                advance_period=args.advance_period,
             )
             print(encode(result))
             return int(result["status"] != "matchedCells")
@@ -95,7 +102,9 @@ def main():
         quarter = prepare(doc, args.transitional)
         warnings = ["transitional2027Using2026Layout"] if doc["fnoYear"] == 2027 else []
         if args.payroll:
-            warnings.extend(fill(doc, quarter, args.payroll, args.gph_status))
+            warnings.extend(
+                fill(doc, quarter, args.payroll, args.gph_status, args.advance_period)
+            )
         check(doc)
         c = doc["fnoContent"]
         if any(row["D"] in ("2", "12") for row in c["application_05"]):

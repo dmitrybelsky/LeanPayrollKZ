@@ -16,11 +16,11 @@ def insert(row, key, value):
     row[key] = str(value)
 
 
-def fill(doc, path):
+def fill(doc, path, advance_period=None):
     quarter = legal_form(doc)
     require(quarter[:4] < "2026", "edition695RequiresIsna")
     data = decode(path.read_bytes())
-    r = settle(data)
+    r = settle(data, advance_period)
     h = doc["forms"]["00"][0]["fields"]
     request = next((req for req in data.get("forms", []) if req["quarter"] == quarter), {})
     require(
@@ -52,10 +52,15 @@ def fill(doc, path):
             for block in forms.get(code, [])
             for row in block.get("rows", [])
             if row.get("C") == item["person"]
+            and (
+                not advance_period
+                or code != "02"
+                or (str(row.get("I")) == "1050") == ("incomeCode" in item)
+            )
             and (code != "05" or str(row.get("D")) == item["category"])
         ]
         require(len(matches) == 1, "ambiguousOrMissingPayrollPerson " + code)
-        for col, n in item["columns"].items():
+        for col, n in (item["columns"] | item.get("attributes", {})).items():
             insert(matches[0], col, n)
     require(
         sum(len(b.get("rows", [])) for c in ("02", "05", "06") for b in forms.get(c, []))

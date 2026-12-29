@@ -11,7 +11,14 @@ from replay import decode
 from isna_allocations import allocate
 from sono_checks import valid_id
 from isna_layout import validate
-from isna_wire import MONTHS, check, check_zup_rows, payroll_form, prepare
+from isna_wire import (
+    MONTHS,
+    check,
+    check_zup_rows,
+    payroll_form,
+    prepare,
+    person_status,
+)
 
 
 def cell_text(value):
@@ -30,14 +37,38 @@ class MissingGphStatus(ValueError):
     pass
 
 
-def reconcile(doc, path, gph_status, transitional, plan=None, *, require_all=False):
+def reconcile(
+    doc,
+    path,
+    gph_status,
+    transitional,
+    plan=None,
+    *,
+    require_all=False,
+    advance_period=None,
+):
     return reconcile_data(
-        doc, decode(path.read_bytes()), gph_status, transitional, plan, require_all=require_all
+        doc,
+        decode(path.read_bytes()),
+        gph_status,
+        transitional,
+        plan,
+        advance_period=advance_period,
+        require_all=require_all,
     )
 
 
 def reconcile_data(
-    doc, data, gph_status, transitional, plan=None, *, require_all=False, additions=(), observations=None
+    doc,
+    data,
+    gph_status,
+    transitional,
+    plan=None,
+    *,
+    require_all=False,
+    additions=(),
+    observations=None,
+    advance_period=None,
 ):
     c = doc["fnoContent"]
     require(
@@ -66,7 +97,9 @@ def reconcile_data(
         check(deepcopy(doc))
     except (ValueError, KeyError, TypeError, AttributeError) as exc:
         source_issues.append(str(exc) if isinstance(exc, ValueError) else "incompleteSource")
-    f, warnings, ledger = payroll_form(doc, quarter, data, allocated=plan is not None)
+    f, warnings, ledger = payroll_form(
+        doc, quarter, data, allocated=plan is not None, advance_period=advance_period
+    )
     if doc["fnoYear"] == 2027:
         warnings.append("transitional2027Using2026Layout")
     if additions:
@@ -171,6 +204,13 @@ def compare_content(
     elif any(p["form"] == "200.06" for p in f["persons"]):
         warnings.append("singleRegisterReview")
     for line, numbers in f["lines"].items():
+        if line == "200.01.001.E":
+            compare(
+                dict(line=line, slot="E"),
+                numbers,
+                c.get("application_01", {}).get("_001", {}).get("E"),
+            )
+            continue
         _, code, n = line.split(".")
         section = c.get("calculatedIndicators" if code == "00" else "application_01", {})
         field = section.get("_" + n)
@@ -184,6 +224,8 @@ def compare_content(
             line = "200." + code + "." + k[1:]
             values = cell if isinstance(cell, dict) else {"value": cell}
             for slot, amount in values.items():
+                if slot == "E" and line + ".E" in f["lines"]:
+                    continue
                 if amount is not None and (
                     line not in f["lines"] or slot not in (*MONTHS, "total", "value")
                 ):
@@ -198,7 +240,7 @@ def compare_content(
     )
     for line, unit, rows in groups:
         for index, row in enumerate(rows, 1):
-            status = row.get("D") if line == "200.05" else None
+            status = person_status(line, row, ledger and ledger.get("advancePlan"))
             require(valid_id(row.get("C", "")), "missingPersonKey")
             key = line, row["C"], status, unit
             if key in actual:
@@ -207,7 +249,7 @@ def compare_content(
     used = set()
     for item in f["persons"]:
         line = item["form"]
-        status = item["category"] if line == "200.05" else None
+        status = item["category"] if line == "200.05" else item.get("incomeCode")
         if not legacy and status == "2":
             if not gph_status:
                 raise MissingGphStatus("gphStatusRequiresConfirmation")
@@ -238,7 +280,7 @@ def compare_content(
                 category_value(categories[item["person"], owner]),
                 source_category(row.get("D")),
             )
-        for col, value in item["columns"].items():
+        for col, value in (item["columns"] | item.get("attributes", {})).items():
             compare(
                 dict(line=line, row=index, status=status, slot=col), value, row.get(col)
             )
@@ -252,6 +294,7 @@ def compare_content(
         for col, value in row.items():
             if (
                 col not in item["columns"]
+                and col not in item.get("attributes", {})
                 and col != "index"
                 and value is not None
                 and type(value) not in (str, list, dict, bool)
