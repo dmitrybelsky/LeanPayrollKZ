@@ -1,0 +1,971 @@
+{
+  "original": {
+    "localPassed": false,
+    "filingVerified": false,
+    "quarters": [
+      {
+        "quarter": "2025-Q1",
+        "sections": [
+          "00",
+          "01"
+        ],
+        "sha256": "10a88eb452f6065265b0509b5817160ce80a3438f6efdf32be195c76b1d65e79",
+        "checks": 17,
+        "issues": [],
+        "sono": {
+          "evaluations": 272,
+          "unbound": 46,
+          "radioConflicts": 2,
+          "unresolved": 0,
+          "errors": [
+            219,
+            244,
+            553,
+            607,
+            652
+          ]
+        }
+      },
+      {
+        "quarter": "2025-Q2",
+        "sections": [
+          "00",
+          "01",
+          "02"
+        ],
+        "sha256": "22416b11bf175b51466d46b262d7ed187cbaef6eda9769cb178f7b101f72d5c1",
+        "checks": 21,
+        "issues": [
+          {
+            "source": "required:fields",
+            "passed": false,
+            "missing": [
+              "AH"
+            ],
+            "line": "02#1"
+          }
+        ],
+        "sono": {
+          "evaluations": 372,
+          "unbound": 46,
+          "radioConflicts": 2,
+          "unresolved": 0,
+          "errors": [
+            128,
+            168,
+            219,
+            244,
+            336,
+            553,
+            607,
+            652
+          ]
+        }
+      },
+      {
+        "quarter": "2025-Q3",
+        "sections": [
+          "00",
+          "01"
+        ],
+        "sha256": "4e31cea8b4c824a0fc481a68e3d81fafe5496e73fecb27bfeb937d6aa9df8a67",
+        "checks": 17,
+        "issues": [],
+        "sono": {
+          "evaluations": 272,
+          "unbound": 46,
+          "radioConflicts": 2,
+          "unresolved": 0,
+          "errors": [
+            219,
+            244,
+            553,
+            607,
+            652
+          ]
+        }
+      },
+      {
+        "quarter": "2025-Q4",
+        "sections": [
+          "00",
+          "01",
+          "05"
+        ],
+        "sha256": "48e19809fdb2d725c41b71dbbf72c98af25c45b6464d4a09af1ae64d307edaad",
+        "checks": 24,
+        "issues": [
+          {
+            "source": "KGD25:02.AG+05.X",
+            "relation": "eq",
+            "passed": false,
+            "line": "01.016",
+            "expected": 316800000,
+            "actual": 79200000
+          }
+        ],
+        "sono": {
+          "evaluations": 360,
+          "unbound": 46,
+          "radioConflicts": 2,
+          "unresolved": 0,
+          "errors": [
+            219,
+            244,
+            421,
+            553,
+            607,
+            652
+          ]
+        }
+      },
+      {
+        "quarter": "2026-Q1",
+        "sections": [
+          "00",
+          "01"
+        ],
+        "sha256": "0da84186edf1219d0b302e5b57b38af7dbc3176bfc75084597ab948326a634df",
+        "checks": 25,
+        "issues": [
+          {
+            "source": "required:fields",
+            "passed": false,
+            "missing": [
+              "01.009.I"
+            ],
+            "line": "I"
+          },
+          {
+            "source": "required:fields",
+            "passed": false,
+            "missing": [
+              "01.009.II"
+            ],
+            "line": "II"
+          },
+          {
+            "source": "required:fields",
+            "passed": false,
+            "missing": [
+              "01.009.III"
+            ],
+            "line": "III"
+          }
+        ],
+        "sono": null
+      },
+      {
+        "quarter": "2026-Q2",
+        "sections": [
+          "00",
+          "01",
+          "02"
+        ],
+        "sha256": "d26dc6aa9d88ee7ea94eb178ecf4fb816baf235ab724219a168e7c17c0bdd6a2",
+        "checks": 26,
+        "issues": [
+          {
+            "source": "required:fields",
+            "passed": false,
+            "missing": [
+              "01.009.I"
+            ],
+            "line": "I"
+          },
+          {
+            "source": "required:fields",
+            "passed": false,
+            "missing": [
+              "01.009.II"
+            ],
+            "line": "II"
+          },
+          {
+            "source": "required:fields",
+            "passed": false,
+            "missing": [
+              "01.009.III"
+            ],
+            "line": "III"
+          }
+        ],
+        "sono": null
+      },
+      {
+        "quarter": "2026-Q3",
+        "sections": [
+          "00",
+          "01"
+        ],
+        "sha256": "c4f9f68af60a69eeb15eb408d4ff1994a6cf653dcbb5503c181dfefd9d9b03db",
+        "checks": 25,
+        "issues": [
+          {
+            "source": "required:fields",
+            "passed": false,
+            "missing": [
+              "01.009.I"
+            ],
+            "line": "I"
+          },
+          {
+            "source": "required:fields",
+            "passed": false,
+            "missing": [
+              "01.009.II"
+            ],
+            "line": "II"
+          },
+          {
+            "source": "required:fields",
+            "passed": false,
+            "missing": [
+              "01.009.III"
+            ],
+            "line": "III"
+          }
+        ],
+        "sono": null
+      },
+      {
+        "quarter": "2026-Q4",
+        "sections": [
+          "00",
+          "01",
+          "05"
+        ],
+        "sha256": "1632608156fbe3da35e01fa0827e46ee600e806d7ec25882bbde9ff2e63bd1f9",
+        "checks": 26,
+        "issues": [
+          {
+            "source": "required:fields",
+            "passed": false,
+            "missing": [
+              "T",
+              "U",
+              "V"
+            ],
+            "line": "05#1"
+          },
+          {
+            "source": "required:fields",
+            "passed": false,
+            "missing": [
+              "01.019.I",
+              "01.017.I",
+              "01.011.I",
+              "01.010.I",
+              "01.009.I"
+            ],
+            "line": "I"
+          },
+          {
+            "source": "required:fields",
+            "passed": false,
+            "missing": [
+              "01.019.II",
+              "01.017.II",
+              "01.011.II",
+              "01.010.II",
+              "01.009.II"
+            ],
+            "line": "II"
+          },
+          {
+            "source": "required:fields",
+            "passed": false,
+            "missing": [
+              "01.019.III",
+              "01.017.III",
+              "01.011.III",
+              "01.010.III",
+              "01.009.III"
+            ],
+            "line": "III"
+          }
+        ],
+        "sono": null
+      }
+    ],
+    "annual": [
+      {
+        "year": 2025,
+        "passed": false,
+        "checks": [
+          {
+            "source": "year:02.AC+05.T",
+            "relation": "eq",
+            "passed": true,
+            "line": "00.001",
+            "expected": 2360000,
+            "actual": 2360000
+          },
+          {
+            "source": "year:02.AD+05.U",
+            "relation": "eq",
+            "passed": true,
+            "line": "00.002",
+            "expected": 1500000,
+            "actual": 1500000
+          },
+          {
+            "source": "year:02.AK+05.AB",
+            "relation": "eq",
+            "passed": true,
+            "line": "00.003",
+            "expected": 0,
+            "actual": 0
+          },
+          {
+            "source": "year:02.AJ+05.AA",
+            "relation": "eq",
+            "passed": true,
+            "line": "00.005",
+            "expected": 18648000,
+            "actual": 18648000
+          },
+          {
+            "source": "year:02.AI+05.Z",
+            "relation": "eq",
+            "passed": true,
+            "line": "00.008",
+            "expected": 16200000,
+            "actual": 16200000
+          },
+          {
+            "source": "year:02.AL+05.AC",
+            "relation": "eq",
+            "passed": true,
+            "line": "00.010",
+            "expected": 10800000,
+            "actual": 10800000
+          },
+          {
+            "source": "year:02.AE+05.V",
+            "relation": "eq",
+            "passed": true,
+            "line": "00.011",
+            "expected": 7200000,
+            "actual": 7200000
+          },
+          {
+            "source": "year:02.AM+05.AD",
+            "relation": "eq",
+            "passed": true,
+            "line": "00.013",
+            "expected": 9000000,
+            "actual": 9000000
+          },
+          {
+            "source": "year:02.P+05.H",
+            "relation": "eq",
+            "passed": true,
+            "line": "01.001",
+            "expected": 365200000,
+            "actual": 365200000
+          },
+          {
+            "source": "year:02.AB+05.S",
+            "relation": "eq",
+            "passed": true,
+            "line": "01.007",
+            "expected": 20200000,
+            "actual": 20200000
+          },
+          {
+            "source": "year:02.AG+05.X",
+            "relation": "eq",
+            "passed": false,
+            "line": "01.016",
+            "expected": 316800000,
+            "actual": 79200000
+          },
+          {
+            "source": "year:02.Z+05.Q",
+            "relation": "eq",
+            "passed": true,
+            "line": "01.003",
+            "expected": 32720000,
+            "actual": 32720000
+          }
+        ]
+      },
+      {
+        "year": 2026,
+        "passed": false,
+        "checks": [
+          {
+            "source": "year:02.Y+05.R",
+            "relation": "eq",
+            "passed": true,
+            "line": "00.001",
+            "expected": 1320000,
+            "actual": 1320000
+          },
+          {
+            "source": "year:02.Z+05.S",
+            "relation": "eq",
+            "passed": true,
+            "line": "00.002",
+            "expected": 1500000,
+            "actual": 1500000
+          },
+          {
+            "source": "year:02.AG+05.Y",
+            "relation": "eq",
+            "passed": true,
+            "line": "00.003",
+            "expected": 0,
+            "actual": 0
+          },
+          {
+            "source": "year:02.AF+05.X",
+            "relation": "eq",
+            "passed": true,
+            "line": "00.005",
+            "expected": 19008000,
+            "actual": 19008000
+          },
+          {
+            "source": "year:02.AE+05.W",
+            "relation": "eq",
+            "passed": true,
+            "line": "00.008",
+            "expected": 16200000,
+            "actual": 16200000
+          },
+          {
+            "source": "year:02.AH+05.Z",
+            "relation": "eq",
+            "passed": true,
+            "line": "00.010",
+            "expected": 10800000,
+            "actual": 10800000
+          },
+          {
+            "source": "year:02.AA+05.T",
+            "relation": "eq",
+            "passed": false,
+            "line": "00.011",
+            "expected": 0,
+            "actual": 7200000
+          },
+          {
+            "source": "year:02.AI+05.AA",
+            "relation": "eq",
+            "passed": true,
+            "line": "00.013",
+            "expected": 12600000,
+            "actual": 12600000
+          },
+          {
+            "source": "year:02.O+05.H",
+            "relation": "eq",
+            "passed": true,
+            "line": "01.001",
+            "expected": 360000000,
+            "actual": 360000000
+          },
+          {
+            "source": "year:02.X+05.Q",
+            "relation": "eq",
+            "passed": true,
+            "line": "01.007",
+            "expected": 15000000,
+            "actual": 15000000
+          },
+          {
+            "source": "year:02.V+05.O",
+            "relation": "eq",
+            "passed": true,
+            "line": "01.003",
+            "expected": 31680000,
+            "actual": 31680000
+          }
+        ]
+      }
+    ],
+    "ledgerCompared": 524,
+    "explained": 24,
+    "history": {
+      "sha256": "7c2551bd5db6267689a6c04979a5da058c5e6d2aa814648a5a66375d2fd35897",
+      "controls": 450,
+      "changes": 14,
+      "differences": []
+    }
+  },
+  "expanded": {
+    "localPassed": false,
+    "filingVerified": false,
+    "quarters": [
+      {
+        "quarter": "2025-Q1",
+        "sections": [
+          "00",
+          "01"
+        ],
+        "sha256": "ea2702712bf0ce4afff9db27d1e682692e2cabd440364dee24b47552ff52b07f",
+        "checks": 23,
+        "issues": [
+          {
+            "source": "KGD25:02.AG+05.X",
+            "relation": "eq",
+            "passed": false,
+            "line": "01.016",
+            "expected": 0,
+            "actual": 79200000
+          }
+        ],
+        "sono": {
+          "evaluations": 272,
+          "unbound": 46,
+          "radioConflicts": 2,
+          "unresolved": 0,
+          "errors": [
+            219,
+            244,
+            421,
+            553,
+            607,
+            652
+          ]
+        }
+      },
+      {
+        "quarter": "2025-Q2",
+        "sections": [
+          "00",
+          "01",
+          "02"
+        ],
+        "sha256": "9f458ad0efeccd6cb5070123d76a3ab3212c56aa95e588b79480bd538ca540e0",
+        "checks": 27,
+        "issues": [
+          {
+            "source": "KGD25:02.AG+05.X",
+            "relation": "eq",
+            "passed": false,
+            "line": "01.016",
+            "expected": 0,
+            "actual": 79200000
+          }
+        ],
+        "sono": {
+          "evaluations": 372,
+          "unbound": 46,
+          "radioConflicts": 2,
+          "unresolved": 0,
+          "errors": [
+            128,
+            168,
+            219,
+            244,
+            336,
+            421,
+            553,
+            607,
+            652
+          ]
+        }
+      },
+      {
+        "quarter": "2025-Q3",
+        "sections": [
+          "00",
+          "01"
+        ],
+        "sha256": "cead703c4e8a0ec815a0383e7aceeea2dbcff63f02448ecd1e1859ba61ec89ae",
+        "checks": 23,
+        "issues": [
+          {
+            "source": "KGD25:02.AG+05.X",
+            "relation": "eq",
+            "passed": false,
+            "line": "01.016",
+            "expected": 0,
+            "actual": 79200000
+          }
+        ],
+        "sono": {
+          "evaluations": 272,
+          "unbound": 46,
+          "radioConflicts": 2,
+          "unresolved": 0,
+          "errors": [
+            219,
+            244,
+            421,
+            553,
+            607,
+            652
+          ]
+        }
+      },
+      {
+        "quarter": "2025-Q4",
+        "sections": [
+          "00",
+          "01",
+          "05"
+        ],
+        "sha256": "48e19809fdb2d725c41b71dbbf72c98af25c45b6464d4a09af1ae64d307edaad",
+        "checks": 24,
+        "issues": [
+          {
+            "source": "KGD25:02.AG+05.X",
+            "relation": "eq",
+            "passed": false,
+            "line": "01.016",
+            "expected": 316800000,
+            "actual": 79200000
+          }
+        ],
+        "sono": {
+          "evaluations": 360,
+          "unbound": 46,
+          "radioConflicts": 2,
+          "unresolved": 0,
+          "errors": [
+            219,
+            244,
+            421,
+            553,
+            607,
+            652
+          ]
+        }
+      },
+      {
+        "quarter": "2026-Q1",
+        "sections": [
+          "00",
+          "01"
+        ],
+        "sha256": "ced7469ddee778694aee1fab4592a2bd147cbe062c4952d7c06147709a4a5ca8",
+        "checks": 38,
+        "issues": [],
+        "sono": null
+      },
+      {
+        "quarter": "2026-Q2",
+        "sections": [
+          "00",
+          "01",
+          "02"
+        ],
+        "sha256": "12ba2ce86b5e74618d08bfe58fc9fd92a337a1981110fbd489ed3dccf0f3fcf4",
+        "checks": 39,
+        "issues": [],
+        "sono": null
+      },
+      {
+        "quarter": "2026-Q3",
+        "sections": [
+          "00",
+          "01"
+        ],
+        "sha256": "ed037f2a9e11a29cbe8b2df2b5397ce162975e3de1785d4611ec2e28ae88fd20",
+        "checks": 38,
+        "issues": [],
+        "sono": null
+      },
+      {
+        "quarter": "2026-Q4",
+        "sections": [
+          "00",
+          "01",
+          "05"
+        ],
+        "sha256": "f7d4bc4c34764a965c47d79af81d0e660953aa9106cc38f3ee71e1655000e21f",
+        "checks": 39,
+        "issues": [],
+        "sono": null
+      }
+    ],
+    "annual": [
+      {
+        "year": 2025,
+        "passed": true,
+        "checks": [
+          {
+            "source": "year:02.AC+05.T",
+            "relation": "eq",
+            "passed": true,
+            "line": "00.001",
+            "expected": 2360000,
+            "actual": 2360000
+          },
+          {
+            "source": "year:02.AD+05.U",
+            "relation": "eq",
+            "passed": true,
+            "line": "00.002",
+            "expected": 1500000,
+            "actual": 1500000
+          },
+          {
+            "source": "year:02.AK+05.AB",
+            "relation": "eq",
+            "passed": true,
+            "line": "00.003",
+            "expected": 0,
+            "actual": 0
+          },
+          {
+            "source": "year:02.AJ+05.AA",
+            "relation": "eq",
+            "passed": true,
+            "line": "00.005",
+            "expected": 18648000,
+            "actual": 18648000
+          },
+          {
+            "source": "year:02.AI+05.Z",
+            "relation": "eq",
+            "passed": true,
+            "line": "00.008",
+            "expected": 16200000,
+            "actual": 16200000
+          },
+          {
+            "source": "year:02.AL+05.AC",
+            "relation": "eq",
+            "passed": true,
+            "line": "00.010",
+            "expected": 10800000,
+            "actual": 10800000
+          },
+          {
+            "source": "year:02.AE+05.V",
+            "relation": "eq",
+            "passed": true,
+            "line": "00.011",
+            "expected": 7200000,
+            "actual": 7200000
+          },
+          {
+            "source": "year:02.AM+05.AD",
+            "relation": "eq",
+            "passed": true,
+            "line": "00.013",
+            "expected": 9000000,
+            "actual": 9000000
+          },
+          {
+            "source": "year:02.P+05.H",
+            "relation": "eq",
+            "passed": true,
+            "line": "01.001",
+            "expected": 365200000,
+            "actual": 365200000
+          },
+          {
+            "source": "year:02.AB+05.S",
+            "relation": "eq",
+            "passed": true,
+            "line": "01.007",
+            "expected": 20200000,
+            "actual": 20200000
+          },
+          {
+            "source": "year:02.AG+05.X",
+            "relation": "eq",
+            "passed": true,
+            "line": "01.016",
+            "expected": 316800000,
+            "actual": 316800000
+          },
+          {
+            "source": "year:02.Z+05.Q",
+            "relation": "eq",
+            "passed": true,
+            "line": "01.003",
+            "expected": 32720000,
+            "actual": 32720000
+          }
+        ]
+      },
+      {
+        "year": 2026,
+        "passed": true,
+        "checks": [
+          {
+            "source": "year:02.Y+05.R",
+            "relation": "eq",
+            "passed": true,
+            "line": "00.001",
+            "expected": 1320000,
+            "actual": 1320000
+          },
+          {
+            "source": "year:02.Z+05.S",
+            "relation": "eq",
+            "passed": true,
+            "line": "00.002",
+            "expected": 1500000,
+            "actual": 1500000
+          },
+          {
+            "source": "year:02.AG+05.Y",
+            "relation": "eq",
+            "passed": true,
+            "line": "00.003",
+            "expected": 0,
+            "actual": 0
+          },
+          {
+            "source": "year:02.AF+05.X",
+            "relation": "eq",
+            "passed": true,
+            "line": "00.005",
+            "expected": 19008000,
+            "actual": 19008000
+          },
+          {
+            "source": "year:02.AE+05.W",
+            "relation": "eq",
+            "passed": true,
+            "line": "00.008",
+            "expected": 16200000,
+            "actual": 16200000
+          },
+          {
+            "source": "year:02.AH+05.Z",
+            "relation": "eq",
+            "passed": true,
+            "line": "00.010",
+            "expected": 10800000,
+            "actual": 10800000
+          },
+          {
+            "source": "year:02.AA+05.T",
+            "relation": "eq",
+            "passed": true,
+            "line": "00.011",
+            "expected": 7200000,
+            "actual": 7200000
+          },
+          {
+            "source": "year:02.AI+05.AA",
+            "relation": "eq",
+            "passed": true,
+            "line": "00.013",
+            "expected": 12600000,
+            "actual": 12600000
+          },
+          {
+            "source": "year:02.O+05.H",
+            "relation": "eq",
+            "passed": true,
+            "line": "01.001",
+            "expected": 360000000,
+            "actual": 360000000
+          },
+          {
+            "source": "year:02.X+05.Q",
+            "relation": "eq",
+            "passed": true,
+            "line": "01.007",
+            "expected": 15000000,
+            "actual": 15000000
+          },
+          {
+            "source": "year:02.AC+05.U",
+            "relation": "eq",
+            "passed": true,
+            "line": "01.016",
+            "expected": 316800000,
+            "actual": 316800000
+          },
+          {
+            "source": "year:02.V+05.O",
+            "relation": "eq",
+            "passed": true,
+            "line": "01.003",
+            "expected": 31680000,
+            "actual": 31680000
+          }
+        ]
+      }
+    ],
+    "ledgerCompared": 716,
+    "explained": 27,
+    "history": {
+      "sha256": "7c2551bd5db6267689a6c04979a5da058c5e6d2aa814648a5a66375d2fd35897",
+      "controls": 450,
+      "changes": 14,
+      "differences": []
+    }
+  },
+  "positive": {
+    "localPassed": true,
+    "filingVerified": false,
+    "quarters": [
+      {
+        "quarter": "2025-Q1",
+        "sections": [
+          "00",
+          "01",
+          "02",
+          "03",
+          "04",
+          "05",
+          "06"
+        ],
+        "sha256": "4e0c0e982737dbd64bcdbc25dc5510c144d0083931e6699a0990ad119d2163a7",
+        "checks": 67,
+        "issues": [],
+        "sono": {
+          "evaluations": 630,
+          "unbound": 46,
+          "radioConflicts": 2,
+          "unresolved": 0,
+          "errors": []
+        }
+      },
+      {
+        "quarter": "2026-Q1",
+        "sections": [
+          "00",
+          "01",
+          "02",
+          "03",
+          "04",
+          "05",
+          "06"
+        ],
+        "sha256": "90d4d9cf3f480d431fdd11c99faba7a08047b04396de2b25400c0357f2405edf",
+        "checks": 73,
+        "issues": [],
+        "sono": null
+      }
+    ],
+    "annual": []
+  },
+  "ordinary": {
+    "localPassed": true,
+    "filingVerified": false,
+    "quarters": [
+      {
+        "quarter": "2025-Q2",
+        "sections": [
+          "00",
+          "01",
+          "02"
+        ],
+        "sha256": "dd2f20479205606643de84b07b5a43a3f545722c645c8ee04c49da182b7d44c2",
+        "checks": 36,
+        "issues": [],
+        "sono": {
+          "evaluations": 408,
+          "unbound": 46,
+          "radioConflicts": 2,
+          "unresolved": 0,
+          "errors": []
+        }
+      }
+    ],
+    "annual": []
+  }
+}

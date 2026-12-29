@@ -26,6 +26,33 @@ from sono_wire import read_xml
 from zup200 import compare_content, reconcile_data
 
 
+def supplemented(result, ledger, quarter, c):
+    # Optional fields extend the comparison only when the original supplied them.
+    # An entered zero is evidence. Once a line is present, compare every month.
+    f = deepcopy(next(x for x in result["forms"] if x["quarter"] == quarter))
+    extra = rule("mixedSupplement", ledger)
+    for line, value in extra.get("lines", {}).items():
+        _, _, number, *suffix = line.split(".")
+        supplied = c.get("application_01", {}).get("_" + number) or {}
+        slots = suffix or [*MONTHS, "total"]
+        if any(supplied.get(k) is not None for k in slots):
+            f["lines"][line] = value
+    for person in f["persons"]:
+        if person.get("incomeCode") == "1050":
+            cols = extra.get("advance", {})
+        elif person["form"] == "200.05" and person["category"] == "1":
+            cols = extra.get("annual", {}).get(person["person"], {})
+        else:
+            continue
+        people = c.get("application_" + person["form"][-2:], [])
+        for k, v in cols.items():
+            if any(
+                r.get("C") == person["person"] and r.get(k) is not None for r in people
+            ):
+                person["columns"].setdefault(k, v)
+    return f
+
+
 def legacy(raw, inputs, result, data, args):
     doc = read_xml(raw)
     q = doc["quarter"]
@@ -45,9 +72,7 @@ def legacy(raw, inputs, result, data, args):
     template = execute(doc, args.package, faults, args.typenp_u)
     ledger = inputs[q]
     control = from_sono(doc, ledger, faults, template)
-    f = deepcopy(next(x for x in result["forms"] if x["quarter"] == q))
     c = content(forms, result["organization"], None, warnings)
-    extra = rule("mixedSupplement", ledger)
     details = forms.get("01", [{"fields": {}}])[0]["fields"]
     for suffix in "ABCDE":
         val = details.get("field_200_01_001_" + suffix)
@@ -55,16 +80,7 @@ def legacy(raw, inputs, result, data, args):
             c.setdefault("application_01", {}).setdefault("_001", {})[suffix] = Decimal(
                 val
             )
-    for line, value in extra.get("lines", {}).items():
-        if "field_" + line.replace(".", "_") in details or "_" + line.split(".")[
-            -1
-        ] in c.get("application_01", {}):
-            f["lines"][line] = value
-    for person in f["persons"]:
-        if person.get("incomeCode") == "1050":
-            person["columns"].update(extra.get("advance", {}))
-        if person["form"] == "200.05" and person["category"] == "1":
-            person["columns"].update(extra.get("annual", {}).get(person["person"], {}))
+    f = supplemented(result, ledger, q, c)
     cells = compare_content(
         c,
         result["organization"],
@@ -90,9 +106,11 @@ def legacy(raw, inputs, result, data, args):
 def native(raw, inputs, result, data):
     doc = read(raw)
     require(doc.get("fnoYear") == 2026, "wrongEdition")
-    cells = reconcile_data(doc, data, None, False, settled=result)
-    q = cells["quarter"]
+    q = f"2026-Q{doc['periodValue']}"
+    require(q in inputs, "wrongEdition")
     c = doc["fnoContent"]
+    f = supplemented(result, inputs[q], q, c)
+    cells = reconcile_data(doc, data, None, False, settled=dict(result, forms=[f]))
     amounts = {}
     for name, code in (("application_01", "01"), ("calculatedIndicators", "00")):
         for key, value in c.get(name, {}).items():

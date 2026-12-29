@@ -142,11 +142,12 @@ def control (request : Json) : R Json := do
   return obj [("status",toJson status),("checks",toJson checks),("explained",toJson explained),
     ("unexplained",toJson unexplained),("issues",toJson issues),("sources",toJson items)]
 
--- Additional money fields of ordinary 2025 returns. Apply only when the
+-- Additional money fields of ordinary 2025–26 returns. Apply only when the
 -- payroll supplies a single unmodified wage basis. Never infer a base by
 -- dividing a rounded fund payment by its rate.
 def supplement (j : Json) : R Json := do
-  ensure ((← nat j "year") == 2025) "mixedYear"
+  let year ← nat j "year"
+  ensure ([2025,2026].contains year) "mixedYear"
   let months : List String ← field j "months"
   ensure (months.length == 3) "invalidQuarter"
   let mut monthly : Array (Array Nat) := Array.replicate 3 (Array.replicate 7 0)
@@ -154,7 +155,7 @@ def supplement (j : Json) : R Json := do
   let mut wages := 0
   for o in ← rows j "obligations" do
     let label ← str o "period"
-    if has o "opening" || !label.startsWith "2025-" then continue
+    if has o "opening" || !label.startsWith (toString year ++ "-") then continue
     let t := o.getObjValD "terms"
     let r := o.getObjValD "row"
     let gross ← nat r "gross"
@@ -165,9 +166,10 @@ def supplement (j : Json) : R Json := do
     let ym ← nat t "month"
     let rules := rulesFor ym true
     let base ← ordinaryBase r ym
-    let tax ← payment rules (base * 110) 1000
+    let tax ← payment rules (base * (if rules.legacy then 110 else 60)) 1000
     let health ← nat r "vosms"
-    if tax - (← nat r "so") != (← nat r "sn") then return obj []
+    let social ← nat r "so"
+    if tax - (if rules.legacy then social else 0) != (← nat r "sn") then return obj []
     let person ← str o "person"
     let (v,x,y) := owners.getD person (0,0,0)
     owners := owners.insert person (v+health,x+base,y+tax)
@@ -175,9 +177,10 @@ def supplement (j : Json) : R Json := do
     wages := wages + gross
     let pension := if (← nat r "opv") == 0 then 0 else capBase gross (50*rules.mzp)
     let employer := if (← nat r "opvr") == 0 then 0 else max rules.mzp (capBase gross (50*rules.mzp))
-    let osms := capBase gross (10*rules.mzp)
+    let osms := capBase gross ((if rules.legacy then 10 else 40)*rules.mzp)
+    let vosms := capBase gross ((if rules.legacy then 10 else 20)*rules.mzp)
     let amounts := #[pension,0,employer,base,gross,if (← nat r "oosms") == 0 then 0 else osms,
-        if health == 0 then 0 else osms]
+        if health == 0 then 0 else vosms]
     let idx := months.idxOf label
     monthly := monthly.set! idx (monthly[idx]!.zipWith (· + ·) amounts)
   let mut extra := obj [("200.01.001.A",toJson (roundRatio wages 100)),
@@ -185,10 +188,11 @@ def supplement (j : Json) : R Json := do
   for code in ["009","010","011","016","017","019","020"], i in [:7] do
     let ms := monthly.map (fun a => roundRatio a[i]! 100)
     extra := extra.setObjVal! ("200.01." ++ code) (toJson (ms.push ms.toList.sum))
+  let (paid, income, assessed) := if year == 2025 then ("V","X","Y") else ("T","U","V")
   let detail := owners.toList.map fun (person,(v,x,y)) =>
-    (person,obj [("V",toJson (roundRatio v 100)),("X",toJson (roundRatio x 100)),
-      ("Y",toJson (roundRatio y 100))])
-  return obj [("lines",extra),("annual",obj detail),("advance",obj [("AM",toJson 0)])]
+    (person,obj [(paid,toJson (roundRatio v 100)),(income,toJson (roundRatio x 100)),
+      (assessed,toJson (roundRatio y 100))])
+  return obj [("lines",extra),("annual",obj detail),("advance",if year == 2025 then obj [("AM",toJson 0),("AH",toJson 0)] else obj [])]
 
 end Payroll.Domain.Mixed
 

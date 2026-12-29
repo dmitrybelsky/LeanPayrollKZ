@@ -1,3 +1,4 @@
+import LeanPayrollKZ.Strict200
 import LeanPayrollKZ.MixedControl
 import LeanPayrollKZ.ExistingBase
 import LeanPayrollKZ.FilingDossier
@@ -120,6 +121,8 @@ def evaluate (calculate : Json → Json) (op : String) (j : Json) : Except Strin
     return toJson true
   | "mixedSupplement" => Domain.Mixed.supplement j
   | "mixedSummary" => Domain.Mixed.summarize j
+  | "strictQuarter" => Domain.Strict200.quarter j
+  | "strictAnnual" => Domain.Strict200.annual j
   | "mixedControl" => Domain.Mixed.control j
   | "formLedger" => Domain.formLedger j
   | "coverage" => Domain.coverage j
