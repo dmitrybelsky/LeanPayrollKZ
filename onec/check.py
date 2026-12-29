@@ -12,7 +12,7 @@ import tree_sitter_bsl
 from tree_sitter import Language, Parser
 
 SRC = Path(__file__).resolve().parent / "LeanPayrollKZ"
-FORM = Path("Form/Форма")
+FORM = Path("Form/ExportForm")
 COMMANDS = ["Настроить", "СохранитьКаталог", "СохранитьДанные"]
 
 
