@@ -1,4 +1,5 @@
 import LeanPayrollKZ.Strict200
+import LeanPayrollKZ.Control016
 import LeanPayrollKZ.MixedControl
 
 namespace Payroll.Domain.IsnaEvidence
@@ -185,7 +186,8 @@ def audit (j : Json) : R Json := do
         "inconsistentTaxTotals"
     else if !(← field check "passed" : Bool) then ledgerOK := false
   ledgerOK := ledgerOK && annualBase == annualAG + annualX && exactTax
-  return obj [("ledgerPassed",toJson ledgerOK),("literalPassed",toJson literal),
+  return obj [("control016",← Control016.analyze requests result),
+    ("ledgerPassed",toJson ledgerOK),("literalPassed",toJson literal),
     ("roundingGapTiyn",toJson gap),("roundingExplained",toJson (ledgerOK && gap != 0)),
     ("monthlyIpnSumTiyn",toJson monthlySum),("annexIpnSumTiyn",toJson annexSum),
     ("issues",toJson issues.eraseDups),
